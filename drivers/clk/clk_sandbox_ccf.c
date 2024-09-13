@@ -221,6 +221,136 @@ fail:
 }
 
 /* --- Sandbox Gate --- */
+/* --- Sandbox clock which can't be enabled --- */
+static int clk_broken_enable(struct clk *clk)
+{
+	return -EBUSY;
+}
+
+static const struct clk_ops clk_broken_ops = {
+	.enable = clk_broken_enable,
+	.get_rate = clk_generic_get_rate,
+};
+
+struct clk *sandbox_clk_broken(const char *name, const char *parent_name)
+{
+	struct clk *clk;
+	int ret;
+
+	clk = kzalloc(sizeof(*clk), GFP_KERNEL);
+	if (!clk)
+		return ERR_PTR(-ENOMEM);
+
+	ret = clk_register(clk, "sandbox_clk_broken", name, parent_name);
+	if (ret) {
+		kfree(clk);
+		return ERR_PTR(ret);
+	}
+
+	return clk;
+}
+
+U_BOOT_DRIVER(sandbox_clk_broken) = {
+	.name	= "sandbox_clk_broken",
+	.id	= UCLASS_CLK,
+	.ops	= &clk_broken_ops,
+};
+
+/* --- Sandbox clock which needs its parents running to be changed --- */
+struct clk_parent_enable {
+	struct clk clk;
+	const char * const *parent_names;
+	int num_parents;
+	ulong rate;
+};
+
+#define to_clk_parent_enable(_clk) \
+	container_of(_clk, struct clk_parent_enable, clk)
+
+static int clk_parent_enable_set_parent(struct clk *clk, struct clk *parent)
+{
+	struct clk_parent_enable *pe =
+		to_clk_parent_enable(dev_get_clk_ptr(clk->dev));
+	struct clk *old_parent = clk_get_parent(clk);
+	int i;
+
+	for (i = 0; i < pe->num_parents; i++) {
+		if (!strcmp(parent->dev->name, pe->parent_names[i]))
+			break;
+	}
+
+	if (i == pe->num_parents)
+		return -EINVAL;
+
+	if (IS_ERR_OR_NULL(old_parent) ||
+	    !sandbox_clk_enable_count(old_parent) ||
+	    !sandbox_clk_enable_count(parent))
+		return -EIO;
+
+	return 0;
+}
+
+static ulong clk_parent_enable_set_rate(struct clk *clk, ulong rate)
+{
+	struct clk_parent_enable *pe =
+		to_clk_parent_enable(dev_get_clk_ptr(clk->dev));
+	struct clk *parent = clk_get_parent(clk);
+
+	if (IS_ERR_OR_NULL(parent) || !sandbox_clk_enable_count(parent))
+		return -EIO;
+
+	pe->rate = rate;
+
+	return rate;
+}
+
+static ulong clk_parent_enable_get_rate(struct clk *clk)
+{
+	struct clk_parent_enable *pe =
+		to_clk_parent_enable(dev_get_clk_ptr(clk->dev));
+
+	return pe->rate;
+}
+
+static const struct clk_ops clk_parent_enable_ops = {
+	.set_parent = clk_parent_enable_set_parent,
+	.set_rate = clk_parent_enable_set_rate,
+	.get_rate = clk_parent_enable_get_rate,
+};
+
+struct clk *sandbox_clk_parent_enable(const char *name,
+				      const char * const *parent_names,
+				      int num_parents, unsigned long flags)
+{
+	struct clk_parent_enable *pe;
+	struct clk *clk;
+	int ret;
+
+	pe = kzalloc(sizeof(*pe), GFP_KERNEL);
+	if (!pe)
+		return ERR_PTR(-ENOMEM);
+
+	pe->parent_names = parent_names;
+	pe->num_parents = num_parents;
+	clk = &pe->clk;
+	clk->flags = flags;
+
+	ret = clk_register(clk, "sandbox_clk_parent_enable", name,
+			   parent_names[0]);
+	if (ret) {
+		kfree(pe);
+		return ERR_PTR(ret);
+	}
+
+	return clk;
+}
+
+U_BOOT_DRIVER(sandbox_clk_parent_enable) = {
+	.name	= "sandbox_clk_parent_enable",
+	.id	= UCLASS_CLK,
+	.ops	= &clk_parent_enable_ops,
+};
+
 /* The CCF core driver itself */
 static const struct udevice_id sandbox_clk_ccf_test_ids[] = {
 	{ .compatible = "sandbox,clk-ccf" },
@@ -229,6 +359,8 @@ static const struct udevice_id sandbox_clk_ccf_test_ids[] = {
 
 static const char *const usdhc_sels[] = { "pll3_60m", "pll3_80m", };
 static const char *const i2c_sels[] = { "pll3_60m", "pll3_80m", };
+static const char *const pe_sels[] = { "pe_gate0", "pe_gate1", };
+static const char *const pe_broken_sels[] = { "pe_broken", "pe_gate0", };
 
 static int sandbox_clk_ccf_probe(struct udevice *dev)
 {
@@ -281,6 +413,25 @@ static int sandbox_clk_ccf_probe(struct udevice *dev)
 		   sandbox_clk_register_gate2(NULL, "axi", "pll3_80m",
 					      CLK_IS_CRITICAL, base + 0x14, 0,
 					      0x3, 0));
+
+	dev_clk_dm(dev, SANDBOX_CLK_PE_GATE0,
+		   sandbox_clk_gate2("pe_gate0", "pll3_60m", base + 0x80, 0));
+
+	dev_clk_dm(dev, SANDBOX_CLK_PE_GATE1,
+		   sandbox_clk_gate2("pe_gate1", "pll3_60m", base + 0x84, 0));
+
+	dev_clk_dm(dev, SANDBOX_CLK_PE_BROKEN,
+		   sandbox_clk_broken("pe_broken", "osc"));
+
+	dev_clk_dm(dev, SANDBOX_CLK_PE_SEL,
+		   sandbox_clk_parent_enable("pe_sel", pe_sels,
+					     ARRAY_SIZE(pe_sels),
+					     CLK_OPS_PARENT_ENABLE));
+
+	dev_clk_dm(dev, SANDBOX_CLK_PE_BROKEN_SEL,
+		   sandbox_clk_parent_enable("pe_broken_sel", pe_broken_sels,
+					     ARRAY_SIZE(pe_broken_sels),
+					     CLK_OPS_PARENT_ENABLE));
 
 	return 0;
 }

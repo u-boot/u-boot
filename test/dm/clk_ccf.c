@@ -350,4 +350,81 @@ static int dm_test_clk_ccf_set_parent(struct unit_test_state *uts)
 	return 0;
 }
 DM_TEST(dm_test_clk_ccf_set_parent, UTF_SCAN_FDT);
+
+/* The parents of a CLK_OPS_PARENT_ENABLE clock run while it is changed */
+static int dm_test_clk_ccf_parent_enable(struct unit_test_state *uts)
+{
+	struct clk *clk, *broken_clk, *g0, *g1, *broken, *p80;
+	struct udevice *dev;
+	int c80;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_CLK, "clk-ccf", &dev));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PE_SEL), &clk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PE_BROKEN_SEL),
+				  &broken_clk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PE_GATE0), &g0));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PE_GATE1), &g1));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PE_BROKEN),
+				  &broken));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_80M), &p80));
+
+	c80 = sandbox_clk_enable_count(p80);
+	ut_asserteq_ptr(g0, clk_get_parent(clk));
+	ut_asserteq_ptr(broken, clk_get_parent(broken_clk));
+	ut_asserteq(0, sandbox_clk_enable_count(g0));
+	ut_asserteq(0, sandbox_clk_enable_count(g1));
+
+	/* Without the flag the clock can't be changed, its parents are off */
+	clk->flags &= ~CLK_OPS_PARENT_ENABLE;
+	ut_asserteq(-EIO, clk_set_parent(clk, g1));
+	ut_asserteq(-EIO, clk_set_rate(clk, 1000));
+	clk->flags |= CLK_OPS_PARENT_ENABLE;
+
+	ut_assertok(clk_set_parent(clk, g1));
+	ut_asserteq_ptr(g1, clk_get_parent(clk));
+	ut_asserteq(1000, clk_set_rate(clk, 1000));
+	ut_asserteq(1000, clk_get_rate(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(g0));
+	ut_asserteq(0, sandbox_clk_enable_count(g1));
+
+	/* A parent the clock can't select */
+	ut_asserteq(-EINVAL, clk_set_parent(clk, p80));
+	ut_asserteq_ptr(g1, clk_get_parent(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(g1));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+
+	/* A new parent which can't be enabled */
+	ut_asserteq(-EBUSY, clk_set_parent(clk, broken));
+	ut_asserteq_ptr(g1, clk_get_parent(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(g1));
+	ut_asserteq(0, sandbox_clk_enable_count(broken));
+
+	/* An old parent which can't be enabled */
+	ut_asserteq(-EBUSY, clk_set_parent(broken_clk, g0));
+	ut_asserteq_ptr(broken, clk_get_parent(broken_clk));
+	ut_asserteq(-EBUSY, clk_set_rate(broken_clk, 1000));
+	ut_asserteq(0, sandbox_clk_enable_count(g0));
+	ut_asserteq(0, sandbox_clk_enable_count(broken));
+
+	/* An enabled clock keeps only the reference on its parent */
+	ut_assertok(clk_enable(clk));
+	ut_asserteq(1, sandbox_clk_enable_count(g1));
+
+	ut_assertok(clk_set_parent(clk, g0));
+	ut_asserteq_ptr(g0, clk_get_parent(clk));
+	ut_asserteq(2000, clk_set_rate(clk, 2000));
+	ut_asserteq(1, sandbox_clk_enable_count(g0));
+	ut_asserteq(0, sandbox_clk_enable_count(g1));
+
+	ut_asserteq(-EINVAL, clk_set_parent(clk, p80));
+	ut_asserteq_ptr(g0, clk_get_parent(clk));
+	ut_asserteq(1, sandbox_clk_enable_count(g0));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+
+	ut_assertok(clk_disable(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(g0));
+
+	return 0;
+}
+DM_TEST(dm_test_clk_ccf_parent_enable, UTF_SCAN_FDT);
 #endif

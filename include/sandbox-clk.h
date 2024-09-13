@@ -22,6 +22,11 @@ enum {
 	SANDBOX_CLK_I2C,
 	SANDBOX_CLK_I2C_ROOT,
 	SANDBOX_CLK_AXI,
+	SANDBOX_CLK_PE_GATE0,
+	SANDBOX_CLK_PE_GATE1,
+	SANDBOX_CLK_PE_BROKEN,
+	SANDBOX_CLK_PE_SEL,
+	SANDBOX_CLK_PE_BROKEN_SEL,
 };
 
 enum sandbox_pllv3_type {
@@ -83,6 +88,12 @@ static inline struct clk *sandbox_clk_mux(const char *name, void __iomem *reg,
 				CLK_SET_RATE_NO_REPARENT, reg, shift,
 				width, 0);
 }
+
+struct clk *sandbox_clk_broken(const char *name, const char *parent_name);
+
+struct clk *sandbox_clk_parent_enable(const char *name,
+				      const char * const *parent_names,
+				      int num_parents, unsigned long flags);
 
 int sandbox_clk_enable_count(struct clk *clk);
 
