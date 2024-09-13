@@ -48,6 +48,13 @@ config IMX8M_POWER_DOMAIN
 	  Enable support for manipulating NXP i.MX8M on-SoC power domains via
 	  requests to the ATF.
 
+config IMX8M_BLK_CTRL
+	bool "Enable i.MX8MM/i.MX8MN display block control driver"
+	depends on POWER_DOMAIN && (IMX8MM || IMX8MN)
+	help
+	  Enable support for the power domains of the display block control
+	  (DISPLAY_BLK_CTRL) on i.MX8MM and i.MX8MN.
+
 config IMX8MP_HSIOMIX_BLKCTRL
 	bool "Enable i.MX8MP HSIOMIX domain driver"
 	depends on POWER_DOMAIN && IMX8MP
