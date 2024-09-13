@@ -708,6 +708,13 @@ config VIDEO_LCD_SSD2828_RESET
 	  The reset pin of SSD2828 chip. This takes a string in the format
 	  understood by 'sunxi_name_to_gpio' function, e.g. PH1 for pin 1 of port H.
 
+config VIDEO_LCD_SYNAPTICS_R63353
+	bool "Synaptics R63353-based DSI LCD panels support"
+	select VIDEO_MIPI_DSI
+	help
+	  Say Y if you want to enable support for panels based on the
+	  Synaptics R63353 controller.
+
 config VIDEO_LCD_TDO_TL070WSH30
 	bool "TDO TL070WSH30 DSI LCD panel support"
 	select VIDEO_MIPI_DSI
