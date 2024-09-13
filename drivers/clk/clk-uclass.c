@@ -598,7 +598,9 @@ static void clk_clean_rate_cache(struct clk *clk)
 ulong clk_set_rate(struct clk *clk, ulong rate)
 {
 	const struct clk_ops *ops;
+	struct clk *pclk = NULL;
 	struct clk *clkp;
+	ulong ret;
 
 	debug("%s(clk=%p, rate=%lu)\n", __func__, clk, rate);
 	if (!clk_valid(clk))
@@ -625,7 +627,53 @@ ulong clk_set_rate(struct clk *clk, ulong rate)
 	/* Clean up cached rates for us and all child clocks */
 	clk_clean_rate_cache(clkp);
 
-	return ops->set_rate(clk, rate);
+	/* Only the registered clock of the CCF has flags */
+	if (!CONFIG_IS_ENABLED(CLK_CCF) || clkp != clk)
+		return ops->set_rate(clk, rate);
+
+	if (clkp->flags & CLK_OPS_PARENT_ENABLE) {
+		pclk = clk_get_parent(clk);
+		if (IS_ERR(pclk))
+			pclk = NULL;
+
+		if (pclk) {
+			ret = clk_enable(pclk);
+			if (ret)
+				return ret;
+		}
+	}
+
+	ret = ops->set_rate(clk, rate);
+
+	if (pclk)
+		clk_disable(pclk);
+
+	return ret;
+}
+
+/* Both the old and the new parent must be running while switching */
+static int clk_parents_enable(struct clk *old_parent, struct clk *parent)
+{
+	int ret;
+
+	if (old_parent) {
+		ret = clk_enable(old_parent);
+		if (ret)
+			return ret;
+	}
+
+	ret = clk_enable(parent);
+	if (ret && old_parent)
+		clk_disable(old_parent);
+
+	return ret;
+}
+
+static void clk_parents_disable(struct clk *old_parent, struct clk *parent)
+{
+	clk_disable(parent);
+	if (old_parent)
+		clk_disable(old_parent);
 }
 
 int clk_set_parent(struct clk *clk, struct clk *parent)
@@ -633,6 +681,7 @@ int clk_set_parent(struct clk *clk, struct clk *parent)
 	const struct clk_ops *ops;
 	struct clk *old_parent = NULL;
 	struct clk *clkp;
+	bool parents_enable = false;
 	int ret;
 
 	debug("%s(clk=%p, parent=%p)\n", __func__, clk, parent);
@@ -652,6 +701,7 @@ int clk_set_parent(struct clk *clk, struct clk *parent)
 		return ops->set_parent(clk, parent);
 
 	if (CONFIG_IS_ENABLED(CLK_CCF)) {
+		parents_enable = clk->flags & CLK_OPS_PARENT_ENABLE;
 		old_parent = clk_get_parent(clk);
 		if (IS_ERR(old_parent))
 			old_parent = NULL;
@@ -665,21 +715,33 @@ int clk_set_parent(struct clk *clk, struct clk *parent)
 		}
 	}
 
+	if (parents_enable) {
+		ret = clk_parents_enable(old_parent, parent);
+		if (ret)
+			goto err;
+	}
+
 	ret = ops->set_parent(clk, parent);
 	if (!ret && CONFIG_IS_ENABLED(CLK_CCF))
 		ret = device_reparent(clk->dev, parent->dev);
 
-	if (ret) {
-		if (clk->enable_count)
-			clk_disable(parent);
-		return ret;
-	}
+	if (parents_enable)
+		clk_parents_disable(old_parent, parent);
+
+	if (ret)
+		goto err;
 
 	/* The clock no longer keeps its old parent running */
 	if (clk->enable_count && old_parent)
 		clk_disable(old_parent);
 
 	return 0;
+
+err:
+	if (clk->enable_count)
+		clk_disable(parent);
+
+	return ret;
 }
 
 int clk_enable(struct clk *clk)
