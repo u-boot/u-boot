@@ -6,6 +6,12 @@
 
 #include "imx8mn-u-boot.dtsi"
 
+/ {
+	aliases {
+		display0 = &lcdif;
+	};
+};
+
 &{/soc@0/bus@30800000/i2c@30a20000/pmic@4b} {
 	bootph-pre-ram;
 };
@@ -28,6 +34,17 @@
 
 &i2c1 {
 	bootph-pre-ram;
+};
+
+&lcdif {
+	assigned-clocks = <&clk IMX8MN_VIDEO_PLL1>;
+	assigned-clock-rates = <63861000>;
+	display = <&display0>;
+
+	/* panel is r8g8b8 */
+	display0: display0 {
+		bits-per-pixel = <24>;
+	};
 };
 
 &pinctrl_i2c1 {
