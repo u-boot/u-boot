@@ -133,7 +133,8 @@ efi_status_t efi_init_runtime_supported(void)
 
 	if (IS_ENABLED(CONFIG_ARM_FFA_RT_MODE))
 		rt_table->runtime_services_supported |=
-			EFI_RT_SUPPORTED_SET_VARIABLE;
+			EFI_RT_SUPPORTED_SET_VARIABLE |
+			EFI_RT_SUPPORTED_QUERY_VARIABLE_INFO;
 
 	if (IS_ENABLED(CONFIG_EFI_VARIABLE_FILE_STORE))
 		rt_table->runtime_services_supported |=
