@@ -87,6 +87,24 @@ void ffa_runtime_context_reset(void);
 void ffa_copy_runtime_priv(const struct ffa_priv_runtime *priv);
 
 /**
+ * ffa_setup_efi_exit_boot_services_event() - register ExitBootServices event
+ * @priv: pointer to the FF-A private data
+ *
+ * Register an EFI event that enables the FF-A runtime context when
+ * ExitBootServices() is invoked.
+ *
+ * Return: 0 on success, -EPERM on failure to create the event.
+ */
+#if IS_ENABLED(CONFIG_ARM_FFA_RT_MODE)
+int ffa_setup_efi_exit_boot_services_event(struct ffa_priv *priv);
+#else
+static inline int ffa_setup_efi_exit_boot_services_event(struct ffa_priv *priv)
+{
+	return 0;
+}
+#endif
+
+/**
  * ffa_runtime_context_ready() - Query FF-A runtime readiness
  *
  * This helper returns whether the FF-A runtime environment has been
