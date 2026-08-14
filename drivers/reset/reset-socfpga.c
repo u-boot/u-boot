@@ -32,34 +32,32 @@ struct socfpga_reset_data {
 	void __iomem *modrst_base;
 };
 
-/*
- * For compatibility with Kernels that don't support peripheral reset, this
- * driver can keep the old behaviour of not asserting peripheral reset before
- * starting the OS and deasserting all peripheral resets (enabling all
- * peripherals).
+/**
+ * socfpga_reset_keep_enabled() - decide whether to bulk-deassert before OS
  *
- * For that, the reset driver checks the environment variable
- * "socfpga_legacy_reset_compat". If this variable is '1', perihperals are not
- * reset again once taken out of reset and all peripherals in 'permodrst' are
- * taken out of reset before booting into the OS.
- * Note that this should be required for gen5 systems only that are running
- * Linux kernels without proper peripheral reset support for all drivers used.
+ * Called from .remove (DM_FLAG_OS_PREPARE) on the U-Boot proper hand-off
+ * path. When CONFIG_SOCFPGA_RESET_LEGACY_COMPAT is disabled, always return
+ * false. Otherwise honour env "socfpga_legacy_reset_compat" if present
+ * (true only for value 1); if absent, return true so behaviour matches the
+ * former hardcoded =1 default env entries removed by this series.
  */
 static bool socfpga_reset_keep_enabled(void)
 {
+	if (!IS_ENABLED(CONFIG_SOCFPGA_RESET_LEGACY_COMPAT))
+		return false;
+
 #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(ENV_SUPPORT)
-	const char *env_str;
+	const char *env_str = env_get("socfpga_legacy_reset_compat");
 	long val;
 
-	env_str = env_get("socfpga_legacy_reset_compat");
 	if (env_str) {
 		val = simple_strtol(env_str, NULL, 0);
-		if (val == 1)
-			return true;
+		return val == 1;
 	}
 #endif
 
-	return false;
+	/* Env absent: preserve legacy bulk-deassert. */
+	return true;
 }
 
 static int socfpga_reset_assert(struct reset_ctl *reset_ctl)
