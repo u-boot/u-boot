@@ -115,12 +115,6 @@ config TARGET_P5040DS
 	imply SATA
 	imply PANIC_HANG
 
-config TARGET_MPC8548CDS
-	bool "Support MPC8548CDS"
-	select ARCH_MPC8548
-	select FSL_VIA
-	select SYS_CACHE_SHIFT_5
-
 config TARGET_P1010RDB_PA
 	bool "Support P1010RDB_PA"
 	select ARCH_P1010
@@ -426,25 +420,6 @@ config ARCH_MPC8544
 	select SYS_FSL_SEC_COMPAT_2
 	select SYS_PPC_E500_USE_DEBUG_TLB
 	select FSL_ELBC
-
-config ARCH_MPC8548
-	bool
-	select BTB
-	select FSL_LAW
-	select SYS_FSL_ERRATUM_A005125
-	select SYS_FSL_ERRATUM_NMG_DDR120
-	select SYS_FSL_ERRATUM_NMG_LBC103
-	select SYS_FSL_ERRATUM_NMG_ETSEC129
-	select SYS_FSL_ERRATUM_I2C_A004447
-	select FSL_PCIE_RESET
-	select SYS_FSL_HAS_DDR2
-	select SYS_FSL_HAS_DDR1
-	select SYS_FSL_HAS_SEC
-	select SYS_FSL_RMU
-	select SYS_FSL_SEC_BE
-	select SYS_FSL_SEC_COMPAT_2
-	select SYS_PPC_E500_USE_DEBUG_TLB
-	imply CMD_REGINFO
 
 config ARCH_MPC8560
 	bool
@@ -1031,7 +1006,6 @@ config SYS_CCSRBAR_DEFAULT
 				ARCH_MPC8536	|| \
 				ARCH_MPC8540	|| \
 				ARCH_MPC8544	|| \
-				ARCH_MPC8548	|| \
 				ARCH_MPC8560	|| \
 				ARCH_P1010	|| \
 				ARCH_P1011	|| \
@@ -1182,7 +1156,6 @@ config SYS_FSL_ERRATUM_I2C_A004447
 config SYS_FSL_A004447_SVR_REV
 	hex
 	depends on SYS_FSL_ERRATUM_I2C_A004447
-	default 0x00 if ARCH_MPC8548
 	default 0x10 if ARCH_P1010
 	default 0x11 if ARCH_P1023 || ARCH_P2041 || ARCH_BSC9132
 	default 0x20 if ARCH_P3041 || ARCH_P4080
@@ -1282,8 +1255,7 @@ config SYS_FSL_NUM_LAWS
 			ARCH_P1024	|| \
 			ARCH_P1025	|| \
 			ARCH_P2020
-	default 10 if	ARCH_MPC8544	|| \
-			ARCH_MPC8548
+	default 10 if ARCH_MPC8544
 	default 8 if	ARCH_MPC8540	|| \
 			ARCH_MPC8560
 	help
@@ -1389,7 +1361,7 @@ config FSL_ELBC
 config SYS_PPC_E500_DEBUG_TLB
 	int "Temporary TLB entry for external debugger"
 	depends on SYS_PPC_E500_USE_DEBUG_TLB
-	default 0 if	ARCH_MPC8544 || ARCH_MPC8548
+	default 0 if ARCH_MPC8544
 	default 1 if	ARCH_MPC8536
 	default 2 if	ARCH_P1011	|| \
 			ARCH_P1020	|| \
@@ -1425,7 +1397,6 @@ config SYS_FSL_IFC_CLK_DIV
 config SYS_FSL_LBC_CLK_DIV
 	int "Divider of platform clock"
 	depends on FSL_ELBC || ARCH_MPC8540 || \
-		ARCH_MPC8548 || \
 		ARCH_MPC8560
 
 	default 2 if	ARCH_P2041	|| \
@@ -1537,12 +1508,8 @@ config TPL_SYS_MPC85XX_NO_RESETVEC
 	  the section .bootpg is placed in the previous 4k of the .text section,
 	  of the SPL portion of the binary.
 
-config FSL_VIA
-	bool
-
 source "board/CZ.NIC/turris_1x/Kconfig"
 source "board/emulation/qemu-ppce500/Kconfig"
-source "board/nxp/mpc8548cds/Kconfig"
 source "board/nxp/p1010rdb/Kconfig"
 source "board/nxp/p1_p2_rdb_pc/Kconfig"
 source "board/nxp/p2041rdb/Kconfig"
