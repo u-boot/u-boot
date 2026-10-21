@@ -12,7 +12,6 @@
 #include <mapmem.h>
 #include <pci.h>
 #include <asm/fsl_pci.h>
-#include <asm/fsl_serdes.h>
 #include <asm/global_data.h>
 #include <asm/io.h>
 #include <linux/delay.h>
@@ -469,28 +468,6 @@ static int fsl_pcie_init_port(struct fsl_pcie *pcie)
 			asm("sync;isync");
 			for (i = 0; i < 100 &&
 			     !fsl_pcie_link_up(pcie); i++)
-				udelay(1000);
-		}
-	}
-#endif
-
-#ifdef CONFIG_SYS_P4080_ERRATUM_PCIE_A003
-	if (!fsl_pcie_link_up(pcie)) {
-		serdes_corenet_t *srds_regs;
-
-		srds_regs = (void *)CFG_SYS_FSL_CORENET_SERDES_ADDR;
-		val_32 = in_be32(&srds_regs->srdspccr0);
-
-		if ((val_32 >> 28) == 3) {
-			int i;
-
-			out_be32(&srds_regs->srdspccr0, 2 << 28);
-			setbits_be32(&regs->pdb_stat, 0x08000000);
-			in_be32(&regs->pdb_stat);
-			udelay(100);
-			clrbits_be32(&regs->pdb_stat, 0x08000000);
-			asm("sync;isync");
-			for (i = 0; i < 100 && !fsl_pcie_link_up(pcie); i++)
 				udelay(1000);
 		}
 	}

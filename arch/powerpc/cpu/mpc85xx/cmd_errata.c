@@ -20,7 +20,7 @@
  * Array offsets[] contains a list of offsets within DCSR.  According to the
  * erratum document, the value at each offset should be 2.
  */
-static void check_erratum_a4849(uint32_t svr)
+static void check_erratum_a4849(void)
 {
 	void __iomem *dcsr = (void *)CFG_SYS_DCSRBAR + 0xb0000;
 	unsigned int i;
@@ -28,11 +28,6 @@ static void check_erratum_a4849(uint32_t svr)
 #ifdef CONFIG_ARCH_P2041
 	static const uint8_t offsets[] = {
 		0x50, 0x54, 0x58, 0x90, 0x94, 0x98
-	};
-#endif
-#ifdef CONFIG_ARCH_P4080
-	static const uint8_t offsets[] = {
-		0x60, 0x64, 0x68, 0x6c, 0xa0, 0xa4, 0xa8, 0xac
 	};
 #endif
 	uint32_t x108; /* The value that should be at offset 0x108 */
@@ -46,17 +41,6 @@ static void check_erratum_a4849(uint32_t svr)
 
 #ifdef CONFIG_ARCH_P2041
 	x108 = 0x12;
-#endif
-
-#ifdef CONFIG_ARCH_P4080
-	/*
-	 * For P4080, the erratum document says that the value at offset 0x108
-	 * should be 0x12 on rev2, or 0x1c on rev3.
-	 */
-	if (SVR_MAJ(svr) == 2)
-		x108 = 0x12;
-	if (SVR_MAJ(svr) == 3)
-		x108 = 0x1c;
 #endif
 
 	if (in_be32(dcsr + 0x108) != x108) {
@@ -146,23 +130,9 @@ static int do_errata(struct cmd_tbl *cmdtp, int flag, int argc,
 	}
 #endif
 
-#if defined(CONFIG_SYS_P4080_ERRATUM_SERDES8)
-	puts("Work-around for Erratum SERDES8 enabled\n");
-#endif
-#if defined(CONFIG_SYS_P4080_ERRATUM_SERDES9)
-	puts("Work-around for Erratum SERDES9 enabled\n");
-#endif
-#if defined(CONFIG_SYS_P4080_ERRATUM_SERDES_A005)
-	puts("Work-around for Erratum SERDES-A005 enabled\n");
-#endif
-#if defined(CONFIG_SYS_P4080_ERRATUM_CPU22)
-	if (SVR_MAJ(svr) < 3)
-		puts("Work-around for Erratum CPU22 enabled\n");
-#endif
 #ifdef CONFIG_SYS_FSL_ERRATUM_NMG_CPU_A011
 	/*
-	 * NMG_CPU_A011 applies to P4080 rev 1.0, 2.0, fixed in 3.0
-	 * also applies to P2041 rev 1.0, 1.1
+	 * NMG_CPU_A011 applies to P2041 rev 1.0, 1.1, fixed in 2.0.
 	 * The SVR has been checked by cpu_init_r().
 	 */
 	if (enable_cpu_a011_workaround)
@@ -258,14 +228,11 @@ static int do_errata(struct cmd_tbl *cmdtp, int flag, int argc,
 #endif
 #ifdef CONFIG_SYS_FSL_ERRATUM_A004849
 	/* This work-around is implemented in PBI, so just check for it */
-	check_erratum_a4849(svr);
+	check_erratum_a4849();
 #endif
 #ifdef CONFIG_SYS_FSL_ERRATUM_A004580
 	/* This work-around is implemented in PBI, so just check for it */
 	check_erratum_a4580(svr);
-#endif
-#ifdef CONFIG_SYS_P4080_ERRATUM_PCIE_A003
-	puts("Work-around for Erratum PCIe-A003 enabled\n");
 #endif
 #ifdef CONFIG_SYS_FSL_ERRATUM_USB14
 	puts("Work-around for Erratum USB14 enabled\n");
