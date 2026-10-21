@@ -157,16 +157,6 @@ config TARGET_P1020RDB_PD
 	imply SATA
 	imply PANIC_HANG
 
-config TARGET_P2020RDB
-	bool "Support P2020RDB-PC"
-	select SUPPORT_SPL
-	select SUPPORT_TPL
-	select ARCH_P2020
-	select SYS_L2_SIZE_512KB
-	imply CMD_EEPROM
-	imply SATA
-	imply SATA_SIL
-
 config TARGET_TURRIS_1X
 	bool "Support Turris 1.x"
 	select SUPPORT_SPL

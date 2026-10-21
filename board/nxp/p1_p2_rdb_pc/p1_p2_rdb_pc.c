@@ -220,8 +220,6 @@ int board_early_init_f(void)
 #define BOARD_NAME "P1020RDB-PC"
 #elif defined(CONFIG_TARGET_P1020RDB_PD)
 #define BOARD_NAME "P1020RDB-PD"
-#elif defined(CONFIG_TARGET_P2020RDB)
-#define BOARD_NAME "P2020RDB-PC"
 #endif
 
 int checkboard_p1_p2(void)
