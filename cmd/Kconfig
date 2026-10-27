@@ -745,6 +745,7 @@ config CMD_SAVEENV
 config CMD_ERASEENV
 	bool "eraseenv"
 	depends on CMD_SAVEENV
+	depends on ENV_SUPPORTS_ERASE
 	help
 	  Erase environment variables from the compiled-in persistent
 	  storage.

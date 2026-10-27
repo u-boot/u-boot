@@ -100,6 +100,12 @@ config ENV_IS_DEFAULT
 		     !ENV_IS_IN_UBI && !ENV_IS_IN_MTD && !ENV_IS_IN_SCSI
 	select ENV_IS_NOWHERE
 
+config ENV_SUPPORTS_ERASE
+	bool
+	help
+	  Selected by the environment drivers that implement the erase
+	  operation used by the "env erase" command.
+
 config ENV_IS_NOWHERE
 	bool "Environment is not stored"
 	help
@@ -143,6 +149,7 @@ config ENV_IS_IN_FAT
 config ENV_IS_IN_EXT4
 	bool "Environment is in a EXT4 filesystem"
 	depends on !CHAIN_OF_TRUST
+	select ENV_SUPPORTS_ERASE
 	select FS_EXT4
 	select EXT4_WRITE
 	help
@@ -230,6 +237,7 @@ config ENV_IS_IN_MMC
 	bool "Environment in an MMC device"
 	depends on !CHAIN_OF_TRUST
 	depends on MMC
+	select ENV_SUPPORTS_ERASE
 	default y if ARCH_EXYNOS4
 	default y if MX6SX || MX7D
 	default y if TEGRA30 || TEGRA124
@@ -313,6 +321,7 @@ config ENV_IS_IN_NAND
 config ENV_IS_IN_SCSI
 	bool "Environment in an SCSI device"
 	depends on SCSI
+	select ENV_SUPPORTS_ERASE
 	help
 	  Define this if you have an SCSI device which you want to use for the
 	  environment.
@@ -393,6 +402,7 @@ config ENV_IS_IN_REMOTE
 config ENV_IS_IN_SPI_FLASH
 	bool "Environment is in SPI flash"
 	depends on !CHAIN_OF_TRUST && (SPI_FLASH || DM_SPI_FLASH)
+	select ENV_SUPPORTS_ERASE
 	default y if ARMADA_XP
 	default y if INTEL_BAYTRAIL
 	default y if INTEL_BRASWELL
@@ -427,6 +437,7 @@ config ENV_IS_IN_SPI_FLASH
 config ENV_IS_IN_MTD
 	bool "Environment is in MTD flash"
 	depends on !CHAIN_OF_TRUST && MTD
+	select ENV_SUPPORTS_ERASE
 	default y if ARCH_AIROHA
 	help
 	  Define this if you have a MTD Flash memory device which you
@@ -499,6 +510,7 @@ config ENV_IS_IN_UBI
 	depends on !CHAIN_OF_TRUST
 	depends on MTD_UBI
 	depends on CMD_UBI
+	select ENV_SUPPORTS_ERASE
 	help
 	  Define this if you have an UBI volume that you want to use for the
 	  environment.  This has the benefit of wear-leveling the environment
