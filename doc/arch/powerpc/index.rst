@@ -10,3 +10,4 @@ PowerPC
    powerpc
    boot
    pbl
+   porting

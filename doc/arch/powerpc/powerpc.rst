@@ -153,13 +153,15 @@ Four things:
 
 * a dts in arch/powerpc/dts/ if OF_CONTROL is used
 
-No magic here, other architectures do the same.
+No magic here, other architectures do the same. The long version, with
+the files and the commands, is in :doc:`/arch/powerpc/porting`.
 
 More reading
 ------------
 
 * :doc:`/arch/powerpc/boot`
 * :doc:`/arch/powerpc/pbl`
+* :doc:`/arch/powerpc/porting`
 * doc/README.pblimage
 * doc/README.ramboot-ppc85xx
 * doc/README.mpc85xx-sd-spi-boot
