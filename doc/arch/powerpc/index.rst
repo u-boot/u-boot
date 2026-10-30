@@ -9,3 +9,4 @@ PowerPC
 
    powerpc
    boot
+   pbl
