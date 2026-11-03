@@ -252,6 +252,23 @@ done:
 }
 #endif /* CMD_SAVEENV */
 
+#ifdef LOADENV
+static void env_flash_set_flag(env_t *env, char value)
+{
+	ulong	addr = (ulong)env;
+	ulong	end = addr + CONFIG_ENV_SECT_SIZE - 1;
+	int	rc;
+
+	if (!flash_sect_protect(0, addr, end)) {
+		rc = flash_write(&value, (ulong)&env->flags, sizeof(value));
+		if (rc)
+			flash_perror(rc);
+	}
+
+	flash_sect_protect(1, addr, end);
+}
+#endif /* LOADENV */
+
 #else /* ! CONFIG_ENV_ADDR_REDUND */
 
 #ifdef INITENV
@@ -316,26 +333,14 @@ static int env_flash_load(void)
 
 	if (flash_addr_new->flags != ENV_REDUND_OBSOLETE &&
 	    crc32(0, flash_addr_new->data, ENV_SIZE) == flash_addr_new->crc) {
-		char flag = ENV_REDUND_OBSOLETE;
-
 		gd->env_valid = ENV_REDUND;
-		flash_sect_protect(0, (ulong)flash_addr_new, end_addr_new);
-		flash_write(&flag,
-			    (ulong)&(flash_addr_new->flags),
-			    sizeof(flash_addr_new->flags));
-		flash_sect_protect(1, (ulong)flash_addr_new, end_addr_new);
+		env_flash_set_flag(flash_addr_new, ENV_REDUND_OBSOLETE);
 	}
 
 	if (flash_addr->flags != ENV_REDUND_ACTIVE &&
 	    (flash_addr->flags & ENV_REDUND_ACTIVE) == ENV_REDUND_ACTIVE) {
-		char flag = ENV_REDUND_ACTIVE;
-
 		gd->env_valid = ENV_REDUND;
-		flash_sect_protect(0, (ulong)flash_addr, end_addr);
-		flash_write(&flag,
-			    (ulong)&(flash_addr->flags),
-			    sizeof(flash_addr->flags));
-		flash_sect_protect(1, (ulong)flash_addr, end_addr);
+		env_flash_set_flag(flash_addr, ENV_REDUND_ACTIVE);
 	}
 
 	if (gd->env_valid == ENV_REDUND)
