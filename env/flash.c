@@ -325,7 +325,8 @@ static int env_flash_load(void)
 	}
 
 	if (flash_addr->flags != ENV_REDUND_ACTIVE &&
-	    (flash_addr->flags & ENV_REDUND_ACTIVE) == ENV_REDUND_ACTIVE) {
+	    (flash_addr->flags & ENV_REDUND_ACTIVE) == ENV_REDUND_ACTIVE &&
+	    crc32(0, flash_addr->data, ENV_SIZE) == flash_addr->crc) {
 		gd->env_valid = ENV_REDUND;
 		env_flash_set_flag(flash_addr, ENV_REDUND_ACTIVE);
 	}
