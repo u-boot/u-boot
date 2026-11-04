@@ -414,12 +414,23 @@ int spl_load(struct spl_image_info *spl_image,
 
 __weak void __noreturn jump_to_image(struct spl_image_info *spl_image)
 {
+	typedef void __noreturn (*image_entry_args_t)(ulong, ulong, ulong, ulong);
 	typedef void __noreturn (*image_entry_noargs_t)(void);
+
+	debug("image entry point: 0x%lx\n", spl_image->entry_point);
+
+	if (CONFIG_IS_ENABLED(BLOBLIST_PASS_REGS) &&
+	    spl_image->bloblist_args_valid) {
+		const ulong *args = spl_image->bloblist_args;
+		image_entry_args_t image_entry_args =
+			(image_entry_args_t)spl_image->entry_point;
+
+		image_entry_args(args[0], args[1], args[2], args[3]);
+	}
 
 	image_entry_noargs_t image_entry =
 		(image_entry_noargs_t)spl_image->entry_point;
 
-	debug("image entry point: 0x%lx\n", spl_image->entry_point);
 	image_entry();
 }
 
@@ -858,6 +869,14 @@ void board_init_r(gd_t *dummy1, ulong dummy2)
 		if (ret)
 			printf("Warning: Failed to finish bloblist (ret=%d)\n",
 			       ret);
+	}
+	if (CONFIG_IS_ENABLED(BLOBLIST_PASS_REGS)) {
+		ret = xferlist_to_boot_arg(spl_image.bloblist_args);
+		if (ret)
+			printf("Warning: Failed to pass bloblist (ret=%d)\n",
+			       ret);
+		else
+			spl_image.bloblist_args_valid = true;
 	}
 
 	spl_board_prepare_for_boot();
