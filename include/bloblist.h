@@ -564,4 +564,15 @@ int bloblist_get_reg_conv(ulong *rfdt, ulong *rsig, ulong *xlist);
  */
 int xferlist_from_boot_arg(ulong *addr);
 
+/**
+ * xferlist_to_boot_arg() - Get the boot args for passing on the bloblist
+ *
+ * Fills in the arguments for the first four registers of the next stage
+ * according to the register conventions of the Firmware Handoff spec.
+ *
+ * @args: Returns the four register values, in register order
+ * Return: 0 if OK, -ENOSYS if not supported, else on error
+ */
+int xferlist_to_boot_arg(ulong *args);
+
 #endif /* __BLOBLIST_H */

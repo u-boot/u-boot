@@ -21,3 +21,26 @@ int xferlist_from_boot_arg(ulong *addr)
 
 	return 0;
 }
+
+int xferlist_to_boot_arg(ulong *args)
+{
+	ulong fdt, sig, xlist;
+	int ret;
+
+	ret = bloblist_get_reg_conv(&fdt, &sig, &xlist);
+	if (ret)
+		return ret;
+
+	if (IS_ENABLED(CONFIG_ARM64)) {
+		args[0] = fdt;
+		args[1] = sig;
+		args[2] = 0;
+	} else {
+		args[0] = 0;
+		args[1] = sig;
+		args[2] = fdt;
+	}
+	args[3] = xlist;
+
+	return 0;
+}

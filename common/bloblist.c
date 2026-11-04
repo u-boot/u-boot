@@ -592,6 +592,14 @@ int __weak xferlist_from_boot_arg(ulong __always_unused *addr)
 	return -ENOENT;
 }
 
+/*
+ * Weak default function for passing the bloblist in the boot args.
+ */
+int __weak xferlist_to_boot_arg(ulong __always_unused *args)
+{
+	return -ENOSYS;
+}
+
 bool bloblist_exists(void)
 {
 	int ret;
