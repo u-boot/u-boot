@@ -678,22 +678,36 @@ int bloblist_init(void)
 	return 0;
 }
 
-int bloblist_check_reg_conv(ulong rfdt, ulong rzero, ulong rsig, ulong xlist)
+static ulong bloblist_reg_conv_sig(void)
 {
 	u64 version = BLOBLIST_REGCONV_VER;
-	ulong sigval;
-	int ret;
 
 	if ((IS_ENABLED(CONFIG_64BIT) && !IS_ENABLED(CONFIG_SPL_BUILD)) ||
-			(IS_ENABLED(CONFIG_SPL_64BIT) && IS_ENABLED(CONFIG_SPL_BUILD))) {
-		sigval = ((BLOBLIST_MAGIC & ((1ULL << BLOBLIST_REGCONV_SHIFT_64) - 1)) |
-			 ((version  & BLOBLIST_REGCONV_MASK) << BLOBLIST_REGCONV_SHIFT_64));
-	} else {
-		sigval = ((BLOBLIST_MAGIC & ((1UL << BLOBLIST_REGCONV_SHIFT_32) - 1)) |
-			 ((version  & BLOBLIST_REGCONV_MASK) << BLOBLIST_REGCONV_SHIFT_32));
-	}
+			(IS_ENABLED(CONFIG_SPL_64BIT) && IS_ENABLED(CONFIG_SPL_BUILD)))
+		return ((BLOBLIST_MAGIC & ((1ULL << BLOBLIST_REGCONV_SHIFT_64) - 1)) |
+			((version  & BLOBLIST_REGCONV_MASK) << BLOBLIST_REGCONV_SHIFT_64));
 
-	if (rzero || rsig != sigval)
+	return ((BLOBLIST_MAGIC & ((1UL << BLOBLIST_REGCONV_SHIFT_32) - 1)) |
+		((version  & BLOBLIST_REGCONV_MASK) << BLOBLIST_REGCONV_SHIFT_32));
+}
+
+int bloblist_get_reg_conv(ulong *rfdt, ulong *rsig, ulong *xlist)
+{
+	if (!gd->bloblist)
+		return -ENOENT;
+
+	*rfdt = (ulong)bloblist_find(BLOBLISTT_CONTROL_FDT, 0);
+	*rsig = bloblist_reg_conv_sig();
+	*xlist = bloblist_get_base();
+
+	return 0;
+}
+
+int bloblist_check_reg_conv(ulong rfdt, ulong rzero, ulong rsig, ulong xlist)
+{
+	int ret;
+
+	if (rzero || rsig != bloblist_reg_conv_sig())
 		return -EIO;
 
 	ret = bloblist_check(xlist, 0);
