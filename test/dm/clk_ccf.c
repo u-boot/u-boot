@@ -278,4 +278,76 @@ static int dm_test_clk_ccf_set_parent_handle(struct unit_test_state *uts)
 	return 0;
 }
 DM_TEST(dm_test_clk_ccf_set_parent_handle, UTF_SCAN_FDT);
+
+/* A clock moves its reference from the old parent to the new one */
+static int dm_test_clk_ccf_set_parent(struct unit_test_state *uts)
+{
+	struct clk *clk, *p60, *p80, *bad;
+	struct clk clk_h, p60_h, p80_h;
+	struct udevice *dev;
+	int c60, c80;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_CLK, "clk-ccf", &dev));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_USDHC1_SEL), &clk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_60M), &p60));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_80M), &p80));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_ECSPI_ROOT), &bad));
+
+	c60 = sandbox_clk_enable_count(p60);
+	c80 = sandbox_clk_enable_count(p80);
+	ut_asserteq_ptr(p60, clk_get_parent(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(clk));
+	ut_asserteq(0, sandbox_clk_enable_count(bad));
+
+	/* A disabled clock holds no reference on its parents */
+	ut_assertok(clk_set_parent(clk, p80));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq(c60, sandbox_clk_enable_count(p60));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+
+	ut_asserteq(-EINVAL, clk_set_parent(clk, bad));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+	ut_asserteq(0, sandbox_clk_enable_count(bad));
+
+	ut_assertok(clk_set_parent(clk, p60));
+
+	/* An enabled clock holds one */
+	ut_assertok(clk_enable(clk));
+	ut_asserteq(c60 + 1, sandbox_clk_enable_count(p60));
+
+	ut_assertok(clk_set_parent(clk, p80));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq(c60, sandbox_clk_enable_count(p60));
+	ut_asserteq(c80 + 1, sandbox_clk_enable_count(p80));
+
+	ut_asserteq(-EINVAL, clk_set_parent(clk, bad));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq(c80 + 1, sandbox_clk_enable_count(p80));
+	ut_asserteq(0, sandbox_clk_enable_count(bad));
+
+	/* The same through consumer handles */
+	clk_h.dev = dev;
+	clk_h.id = clk->id;
+	p60_h.dev = dev;
+	p60_h.id = p60->id;
+	p80_h.dev = dev;
+	p80_h.id = p80->id;
+
+	ut_assertok(clk_set_parent(&clk_h, &p60_h));
+	ut_asserteq_ptr(p60, clk_get_parent(clk));
+	ut_asserteq(c60 + 1, sandbox_clk_enable_count(p60));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+
+	ut_assertok(clk_set_parent(&clk_h, &p80_h));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq(c60, sandbox_clk_enable_count(p60));
+	ut_asserteq(c80 + 1, sandbox_clk_enable_count(p80));
+
+	ut_assertok(clk_disable(clk));
+	ut_asserteq(c80, sandbox_clk_enable_count(p80));
+
+	return 0;
+}
+DM_TEST(dm_test_clk_ccf_set_parent, UTF_SCAN_FDT);
 #endif
