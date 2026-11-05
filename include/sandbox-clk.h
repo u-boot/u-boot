@@ -21,6 +21,7 @@ enum {
 	SANDBOX_CLK_USDHC2_SEL,
 	SANDBOX_CLK_I2C,
 	SANDBOX_CLK_I2C_ROOT,
+	SANDBOX_CLK_AXI,
 };
 
 enum sandbox_pllv3_type {

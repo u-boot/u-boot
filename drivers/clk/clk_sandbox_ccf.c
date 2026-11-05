@@ -277,6 +277,11 @@ static int sandbox_clk_ccf_probe(struct udevice *dev)
 	dev_clk_dm(dev, SANDBOX_CLK_I2C_ROOT,
 		   sandbox_clk_gate2("i2c_root", "i2c", base + 0x7c, 0));
 
+	dev_clk_dm(dev, SANDBOX_CLK_AXI,
+		   sandbox_clk_register_gate2(NULL, "axi", "pll3_80m",
+					      CLK_IS_CRITICAL, base + 0x14, 0,
+					      0x3, 0));
+
 	return 0;
 }
 

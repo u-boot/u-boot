@@ -209,3 +209,39 @@ static int dm_test_clk_ccf(struct unit_test_state *uts)
 	return 1;
 }
 DM_TEST(dm_test_clk_ccf, UTF_SCAN_FDT);
+
+#if CONFIG_IS_ENABLED(CLK_CCF)
+/* The parents of a critical clock are kept enabled */
+static int dm_test_clk_ccf_critical(struct unit_test_state *uts)
+{
+	struct clk *clk, *pclk, *pll, *sibling;
+	struct udevice *dev;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_CLK, "clk-ccf", &dev));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_AXI), &clk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_80M), &pclk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3), &pll));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_USDHC2_SEL),
+				  &sibling));
+
+	ut_asserteq_str("axi", clk->dev->name);
+	ut_asserteq(1, sandbox_clk_enable_count(clk));
+	ut_asserteq(1, sandbox_clk_enable_count(pclk));
+	ut_asserteq(1, sandbox_clk_enable_count(pll));
+
+	/* A sibling going away does not turn the shared parent off */
+	ut_asserteq_ptr(pclk, clk_get_parent(sibling));
+	ut_assertok(clk_enable(sibling));
+	ut_asserteq(2, sandbox_clk_enable_count(pclk));
+	ut_assertok(clk_disable(sibling));
+	ut_asserteq(1, sandbox_clk_enable_count(pclk));
+	ut_asserteq(1, sandbox_clk_enable_count(pll));
+
+	ut_assertok(clk_disable(clk));
+	ut_asserteq(1, sandbox_clk_enable_count(clk));
+	ut_asserteq(1, sandbox_clk_enable_count(pclk));
+
+	return 0;
+}
+DM_TEST(dm_test_clk_ccf_critical, UTF_SCAN_FDT);
+#endif
