@@ -170,7 +170,7 @@ static efi_status_t efi_run_image(void *source_buffer, efi_uintn_t source_size,
 				  struct efi_device_path *dp_dev,
 				  struct efi_device_path *dp_img)
 {
-	efi_handle_t handle;
+	efi_handle_t handle = NULL;
 	struct efi_device_path *msg_path, *file_path;
 	efi_status_t ret;
 	u16 *load_options;
@@ -192,9 +192,15 @@ static efi_status_t efi_run_image(void *source_buffer, efi_uintn_t source_size,
 	if (ret != EFI_SUCCESS)
 		goto out;
 
-	ret = do_bootefi_exec(handle, load_options);
+	return do_bootefi_exec(handle, load_options);
 
 out:
+	/*
+	 * The image has not been started. efi_load_image() also returns a
+	 * handle for an image that fails authentication.
+	 */
+	if (handle && EFI_CALL(efi_unload_image(handle)) != EFI_SUCCESS)
+		log_err("Unloading image failed\n");
 
 	return ret;
 }
