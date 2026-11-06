@@ -39,7 +39,7 @@ DECLARE_GLOBAL_DATA_PTR;
  */
 unsigned long __section(".data") fw_dtb_pointer;
 
-static phys_addr_t discovered_ram_size;
+static phys_addr_t __section(".data") discovered_ram_size;
 
 /* TODO(sjg@chromium.org): Move these to the msg.c file */
 struct msg_get_arm_mem {
