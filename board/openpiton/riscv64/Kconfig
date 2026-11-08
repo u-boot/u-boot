@@ -30,6 +30,7 @@ config BOARD_SPECIFIC_OPTIONS # dummy
 	imply CPU_RISCV
 	imply RISCV_TIMER
 	imply SPL_RISCV_ACLINT
+	imply SPL_RISCV_ACLINT_IPI
 	imply CMD_CPU
 	imply SPL_CPU
 	imply SPL_SMP
