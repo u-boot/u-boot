@@ -425,6 +425,22 @@ config SPL_RISCV_ACLINT_IPI
 	help
 	  Use the MSWI block in ACLINT for IPI in M-Mode U-boot SPL.
 
+config RISCV_MIMSIC_IPI
+	bool
+	depends on RISCV_MMODE
+	select REGMAP
+	select SYSCON
+	help
+	  Use M-Mode IMSIC for IPI in M-Mode U-boot.
+
+config SPL_RISCV_MIMSIC_IPI
+	bool
+	depends on SPL_RISCV_MMODE
+	select SPL_REGMAP
+	select SPL_SYSCON
+	help
+	  Use M-Mode IMSIC for IPI in M-Mode U-boot SPL.
+
 config SIFIVE_CACHE
 	bool
 	help

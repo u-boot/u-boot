@@ -26,6 +26,11 @@ struct arch_global_data {
 #ifdef CONFIG_ANDES_PLICSW
 	void __iomem *plicsw;	/* andes plicsw base address */
 #endif
+#if CONFIG_IS_ENABLED(RISCV_MIMSIC_IPI)
+	void __iomem *mimsic;
+	u32 mimsic_guest_index_bits;
+	unsigned int mimsic_ipi_pending[CONFIG_NR_CPUS];
+#endif
 #if CONFIG_IS_ENABLED(SMP)
 	struct ipi_data ipi[CONFIG_NR_CPUS];
 #endif

@@ -14,6 +14,7 @@ enum {
 	RISCV_NONE,
 	RISCV_SYSCON_ACLINT,	/* Advanced Core Local Interruptor (ACLINT) */
 	RISCV_SYSCON_PLICSW,	/* Andes PLICSW */
+	RISCV_SYSCON_MIMSIC,	/* M-mode IMSIC on AIA Compatible Machine */
 };
 
 #endif /* _ASM_SYSCON_H */

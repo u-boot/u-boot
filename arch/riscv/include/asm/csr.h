@@ -93,9 +93,17 @@
 
 /* SIE (Interrupt Enable) and SIP (Interrupt Pending) flags */
 #define MIE_MSIE		(_AC(0x1, UL) << IRQ_M_SOFT)
+#define MIE_MEIE		(_AC(0x1, UL) << IRQ_M_EXT)
 #define SIE_SSIE		(_AC(0x1, UL) << IRQ_S_SOFT)
 #define SIE_STIE		(_AC(0x1, UL) << IRQ_S_TIMER)
 #define SIE_SEIE		(_AC(0x1, UL) << IRQ_S_EXT)
+
+/* IMSIC indirect register addresses (indexed via CSR_MISELECT) */
+#define IMSIC_EIDELIVERY	0x70
+#define IMSIC_EITHRESHOLD	0x72
+#define IMSIC_EIE0		0xC0
+
+#define IMSIC_IPI_ID		1
 
 #define CSR_FCSR		0x003
 #define CSR_CYCLE		0xc00
@@ -131,6 +139,9 @@
 #define CSR_MCAUSE		0x342
 #define CSR_MTVAL		0x343
 #define CSR_MIP			0x344
+#define CSR_MISELECT		0x350
+#define CSR_MIREG		0x351
+#define CSR_MTOPEI		0x35C
 #ifdef CONFIG_RISCV_PRIV_1_9
 #define CSR_MBASE		0x380
 #define CSR_MBOUND		0x381
