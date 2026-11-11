@@ -75,6 +75,7 @@ static int sp804_timer_probe(struct udevice *dev)
 	}
 
 	uc_priv->clock_rate = clk_get_rate(&base_clk) / divider;
+	uc_priv->end_value = U32_MAX;
 
 	/* keep divider, free-running, wrapping, no IRQs, 32-bit mode */
 	ctlr |= SP804_CTRL_TIMER_32BIT | SP804_CTRL_TIMER_ENABLE;

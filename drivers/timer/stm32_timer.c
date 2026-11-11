@@ -109,6 +109,9 @@ static int stm32_timer_probe(struct udevice *dev)
 	/* load value for auto reload */
 	writel(GPT_FREE_RUNNING, &regs->arr);
 
+	/* Upper bits of ARR are read-only zero on 16-bit timers */
+	uc_priv->end_value = readl(&regs->arr);
+
 	/* start timer */
 	setbits_le32(&regs->cr1, CR1_CEN);
 

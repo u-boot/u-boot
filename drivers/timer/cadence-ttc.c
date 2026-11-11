@@ -67,6 +67,13 @@ static u64 cadence_ttc_get_count(struct udevice *dev)
 static int cadence_ttc_probe(struct udevice *dev)
 {
 	struct cadence_ttc_priv *priv = dev_get_priv(dev);
+	struct timer_dev_priv *uc_priv = dev_get_uclass_priv(dev);
+	u32 width;
+
+	width = dev_read_u32_default(dev, "timer-width", 16);
+	if (!width || width > 32)
+		return -EINVAL;
+	uc_priv->end_value = GENMASK_ULL(width - 1, 0);
 
 	/* Disable interrupts for sure */
 	writel(0, &priv->regs->interrupt_enable1);
