@@ -1015,6 +1015,21 @@ So our final format of the FilePathList[] is::
 
     Loaded image - end node (0xff) - VenMedia - initrd_1 - [end node (0x01) - initrd_n ...] - end node (0xff)
 
+Timestamp protocol
+~~~~~~~~~~~~~~~~~~
+
+The EFI_TIMESTAMP_PROTOCOL gives UEFI applications access to a monotonic
+timestamp counter, e.g. for performance measurements. It requires
+CONFIG_TIMER and is enabled by default unless the board has a size limit
+(CONFIG_HAS_BOARD_SIZE_LIMIT). It can be disabled with::
+
+    CONFIG_EFI_TIMESTAMP_PROTOCOL=n
+
+GetTimestamp() returns U-Boot's tick counter (get_ticks()). GetProperties()
+reports the tick frequency (get_tbclk()) and the end value of the counter
+(get_ticks_end_value()), i.e. the last value before it wraps to zero.
+Applications must handle the wraparound themselves when computing intervals.
+
 Links
 -----
 
