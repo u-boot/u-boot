@@ -15,6 +15,7 @@
 #include <time.h>
 #include <dm/device-internal.h>
 #include <linux/compat.h>
+#include <linux/time.h>
 #include "nvme.h"
 
 #define NVME_Q_DEPTH		2
@@ -23,8 +24,8 @@
 #define NVME_CQ_SIZE(depth)	(depth * sizeof(struct nvme_completion))
 #define NVME_CQ_ALLOCATION	ALIGN(NVME_CQ_SIZE(NVME_Q_DEPTH), \
 				      ARCH_DMA_MINALIGN)
-#define ADMIN_TIMEOUT		60
-#define IO_TIMEOUT		30
+#define ADMIN_TIMEOUT		60	/* seconds */
+#define IO_TIMEOUT		30	/* seconds */
 #define MAX_PRP_POOL		512
 
 /**
@@ -191,7 +192,7 @@ static int nvme_submit_sync_cmd(struct nvme_queue *nvmeq,
 	u16 phase = nvmeq->cq_phase;
 	u16 status;
 	ulong start_time;
-	ulong timeout_us = timeout * 100000;
+	ulong timeout_us = timeout * USEC_PER_SEC;
 
 	cmd->common.command_id = nvme_get_cmd_id();
 	nvme_submit_cmd(nvmeq, cmd);
