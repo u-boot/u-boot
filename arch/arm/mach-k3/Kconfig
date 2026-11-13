@@ -175,12 +175,16 @@ config NR_DRAM_BANKS
 	default 2
 
 config K3_REMOTEPROC_R5F
-	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_AM654 || SOC_K3_J721E || SOC_K3_J784S4 || SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_AM62P5 || SOC_K3_AM642)
+	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_AM62P5 || \
+				SOC_K3_AM642 || SOC_K3_AM654 || \
+				SOC_K3_J721E || SOC_K3_J721S2 || \
+				SOC_K3_J722S || SOC_K3_J784S4)
 	imply REMOTEPROC
 	imply REMOTEPROC_TI_K3_R5F
 
 config K3_REMOTEPROC_DSP
-	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_J721E || SOC_K3_J784S4 || SOC_K3_J721S2 || SOC_K3_J722S)
+	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_J721E || \
+				SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_J784S4)
 	imply REMOTEPROC
 	imply REMOTEPROC_TI_K3_DSP
 
@@ -196,7 +200,7 @@ config K3_REMOTEPROC_PRU
 
 config K3_HSM_FW
 	bool "Package firmware for HSM core"
-	depends on (SOC_K3_J721S2 || SOC_K3_J784S4 || SOC_K3_J722S)
+	depends on (SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_J784S4)
 	help
 	  Enabling this will indicate that the system has a HSM (High Security
 	  Module) M4 Core and the firmware for the core is available. When
