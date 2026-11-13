@@ -1571,6 +1571,7 @@ S:	Maintained
 F:	drivers/clk/clk_rpmi.c
 F:	drivers/firmware/rpmi/
 F:	include/rpmi*
+F:	test/dm/rpmi.c
 
 SANDBOX
 M:	Tom Rini <trini@konsulko.com>
