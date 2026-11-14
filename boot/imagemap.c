@@ -265,7 +265,9 @@ static void *imagemap_extend(struct imagemap_priv *priv,
 	}
 	base = map_sysmem(addr, alloc_size);
 
-	ret = spl_load_region(&priv->info, img_offset, size, base);
+	memcpy(base, r->ram, r->size);
+	ret = spl_load_region(&priv->info, r->img_offset + r->size,
+			      read_size - r->size, (char *)base + r->size);
 	if (ret < 0) {
 		lmb_free(addr, alloc_size, LMB_NONE);
 		goto err_read;

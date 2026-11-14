@@ -250,6 +250,8 @@ static int imagemap_test_map_extend(struct unit_test_state *uts)
 	p2 = imagemap_map(dev, 0, 256);
 	ut_assert(!IS_ERR(p2));
 	ut_asserteq(2, mock->read_count);
+	ut_asserteq(64, mock->last_off);
+	ut_asserteq(192, mock->last_size);
 	ut_asserteq_mem(image, p2, 256);
 
 	/* Region count should still be 1 (updated, not added) */
@@ -281,6 +283,44 @@ static int imagemap_test_map_extend(struct unit_test_state *uts)
 }
 
 IMAGEMAP_TEST(imagemap_test_map_extend, UTF_DM);
+
+static int imagemap_test_map_extend_move(struct unit_test_state *uts)
+{
+	struct imagemap_priv *priv;
+	struct mock_priv *mock;
+	u8 image[IMAGE_SIZE];
+	struct udevice *dev;
+	void *p1, *p2;
+	int i;
+
+	for (i = 0; i < IMAGE_SIZE; i++)
+		image[i] = (u8)(i & 0xff);
+
+	ut_assertok(create_mock_loader_bl(image, IMAGE_SIZE, 512, &dev));
+	mock = get_mock_priv(dev);
+	priv = dev_get_uclass_priv(dev);
+
+	p1 = imagemap_map(dev, 612, 200);
+	ut_assert(!IS_ERR(p1));
+	ut_asserteq_mem(image + 612, p1, 200);
+	ut_asserteq(512, mock->last_off);
+	ut_asserteq(512, mock->last_size);
+
+	p2 = imagemap_map(dev, 612, 900);
+	ut_assert(!IS_ERR(p2));
+	ut_assert(p1 != p2);
+	ut_asserteq(2, mock->read_count);
+	ut_asserteq(1024, mock->last_off);
+	ut_asserteq(512, mock->last_size);
+	ut_asserteq_mem(image + 612, p2, 900);
+	ut_asserteq(1, priv->regions.count);
+
+	imagemap_cleanup(dev);
+
+	return 0;
+}
+
+IMAGEMAP_TEST(imagemap_test_map_extend_move, UTF_DM);
 
 /* Test: a failed extend leaves the original mapping intact */
 static int imagemap_test_map_extend_fail(struct unit_test_state *uts)
