@@ -10,6 +10,7 @@
 #include <bootm.h>
 #include <command.h>
 #include <dm.h>
+#include <errno.h>
 #include <fdt_support.h>
 #include <hang.h>
 #include <log.h>
@@ -75,7 +76,7 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 
 	/* No need for those on RISC-V */
 	if (flag & BOOTM_STATE_OS_BD_T || flag & BOOTM_STATE_OS_CMDLINE)
-		return -1;
+		return -ENOSYS;
 
 	if (flag & BOOTM_STATE_OS_PREP) {
 		boot_prep_linux(images);
