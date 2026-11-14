@@ -96,8 +96,8 @@ void *imagemap_lookup(struct udevice *dev, loff_t img_offset, ulong size)
 /**
  * imagemap_record() - Record a region in the translation table
  *
- * If an entry with the same img_offset already exists and the new size
- * is larger, update the existing entry. Otherwise add a new entry.
+ * An entry with the same img_offset is replaced, releasing a reservation
+ * it owns at a different address. Otherwise a new entry is added.
  *
  * @dev:		The imagemap device
  * @img_offset:		Byte offset within the source image
@@ -114,7 +114,7 @@ imagemap_record(struct udevice *dev, loff_t img_offset, ulong size,
 	struct imagemap_region *r;
 	struct imagemap_region entry;
 
-	/* Check for an existing entry at the same base that we can extend */
+	/* Each image offset has one entry */
 	alist_for_each(r, &priv->regions) {
 		if (r->img_offset != img_offset)
 			continue;

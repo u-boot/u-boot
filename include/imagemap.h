@@ -74,8 +74,9 @@ void *imagemap_lookup(struct udevice *dev, loff_t img_offset, ulong size);
  * new pointer.
  *
  * If the requested range starts at the same offset as an existing
- * region but is larger, the existing region is extended (LMB
- * reservation adjusted, data re-read).
+ * region but is larger, the existing region is extended and only the
+ * added bytes are read. The region may move to a new address, after
+ * which pointers returned for it earlier are no longer valid.
  *
  * @dev:	The imagemap device
  * @img_offset:	Byte offset within the source image
@@ -88,8 +89,12 @@ void *imagemap_map(struct udevice *dev, loff_t img_offset, ulong size);
  * imagemap_map_to() - Load an image region to a specific RAM address
  *
  * Like imagemap_map() but reads into a caller-specified address
- * instead of allocating from the scratch area. Used when the sub-image
- * has a known load address for a zero-copy path.
+ * instead of allocating one. Used when the sub-image has a known load
+ * address for a zero-copy path.
+ *
+ * Each image offset has one region. A region already recorded at
+ * @img_offset is replaced: a reservation it owns is released and
+ * pointers returned for it earlier are no longer valid.
  *
  * @dev:	The imagemap device
  * @img_offset:	Byte offset within the source image
