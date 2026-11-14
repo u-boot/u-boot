@@ -282,6 +282,51 @@ static int imagemap_test_map_extend(struct unit_test_state *uts)
 
 IMAGEMAP_TEST(imagemap_test_map_extend, UTF_DM);
 
+/* Test: a failed extend leaves the original mapping intact */
+static int imagemap_test_map_extend_fail(struct unit_test_state *uts)
+{
+	const struct imagemap_region *r;
+	struct imagemap_priv *priv;
+	u8 image[IMAGE_SIZE];
+	struct udevice *dev;
+	phys_addr_t other;
+	void *p1, *p2;
+	int i;
+
+	for (i = 0; i < IMAGE_SIZE; i++)
+		image[i] = (u8)(i & 0xff);
+
+	ut_assertok(create_mock_loader(image, IMAGE_SIZE, &dev));
+	priv = dev_get_uclass_priv(dev);
+
+	p1 = imagemap_map(dev, 0, 64);
+	ut_assert(!IS_ERR(p1));
+
+	/* The mock refuses a read past the end of the image */
+	p2 = imagemap_map(dev, 0, IMAGE_SIZE + 64);
+	ut_assert(IS_ERR(p2));
+
+	ut_asserteq(1, priv->regions.count);
+	r = alist_get(&priv->regions, 0, struct imagemap_region);
+	ut_assert(r->lmb_reserved);
+	ut_asserteq_ptr(p1, r->ram);
+	ut_asserteq(64, (int)r->size);
+	ut_assert(lmb_is_reserved_flags(map_to_sysmem(p1), LMB_NONE));
+	ut_asserteq_ptr(p1, imagemap_lookup(dev, 0, 64));
+	ut_asserteq_mem(image, p1, 64);
+
+	/* Memory handed out afterwards belongs to its new owner */
+	ut_assertok(lmb_alloc_mem(LMB_MEM_ALLOC_ANY, ARCH_DMA_MINALIGN, &other,
+				  ARCH_DMA_MINALIGN, LMB_NONE));
+	imagemap_cleanup(dev);
+	ut_assert(lmb_is_reserved_flags(other, LMB_NONE));
+	ut_assertok(lmb_free(other, ARCH_DMA_MINALIGN, LMB_NONE));
+
+	return 0;
+}
+
+IMAGEMAP_TEST(imagemap_test_map_extend_fail, UTF_DM);
+
 /* Test: map_to() reads to a specified address and records it */
 static int imagemap_test_map_to(struct unit_test_state *uts)
 {
