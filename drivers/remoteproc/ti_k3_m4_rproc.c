@@ -187,7 +187,7 @@ static void *k3_m4_da_to_va(struct udevice *dev, ulong da, ulong len, bool *is_i
 	phys_addr_t bus_addr, dev_addr;
 	void __iomem *va = NULL;
 	size_t size;
-	u32 offset;
+	u64 offset;
 	int i;
 
 	if (len <= 0)
@@ -198,16 +198,20 @@ static void *k3_m4_da_to_va(struct udevice *dev, ulong da, ulong len, bool *is_i
 		dev_addr = m4->mem[i].dev_addr;
 		size = m4->mem[i].size;
 
-		if (da >= dev_addr && ((da + len) <= (dev_addr + size))) {
+		if (da >= dev_addr) {
 			offset = da - dev_addr;
-			va = m4->mem[i].cpu_addr + offset;
-			return (__force void *)va;
+			if (offset <= size && len <= size - offset) {
+				va = m4->mem[i].cpu_addr + offset;
+				return (__force void *)va;
+			}
 		}
 
-		if (da >= bus_addr && (da + len) <= (bus_addr + size)) {
+		if (da >= bus_addr) {
 			offset = da - bus_addr;
-			va = m4->mem[i].cpu_addr + offset;
-			return (__force void *)va;
+			if (offset <= size && len <= size - offset) {
+				va = m4->mem[i].cpu_addr + offset;
+				return (__force void *)va;
+			}
 		}
 	}
 
