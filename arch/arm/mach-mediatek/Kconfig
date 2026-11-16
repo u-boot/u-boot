@@ -362,6 +362,19 @@ config MTK_GENIO_DA_FIT_MAX_SIZE
 
 endif
 
+config MTK_DRAM_DESC_HANDOFF
+	bool "Require the DRAM description in a transfer list"
+	depends on BLOBLIST
+	depends on SPL_BLOBLIST || !SPL
+	help
+	  The DRAM size and the memory reserved for the DRAM controller depend
+	  on the DRAM fitted to the board, so the devicetree built into U-Boot
+	  cannot describe them. The boot stage that initializes the DRAM
+	  describes them instead, with a devicetree overlay in a Firmware
+	  Handoff transfer list.
+
+	  Make SPL stop if it does not receive such an overlay.
+
 config MTK_TZ_MOVABLE
 	select ARCH_MISC_INIT
 	select OF_SYSTEM_SETUP
