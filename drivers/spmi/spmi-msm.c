@@ -246,7 +246,7 @@ static int msm_spmi_read(struct udevice *dev, int usid, int pid, int off)
 				SPMI_REG_RDATA) & 0xFF;
 }
 
-static struct dm_spmi_ops msm_spmi_ops = {
+static const struct dm_spmi_ops msm_spmi_ops = {
 	.read = msm_spmi_read,
 	.write = msm_spmi_write,
 };

@@ -104,7 +104,7 @@ static int sandbox_spmi_read(struct udevice *dev, int usid, int pid, int off)
 	}
 }
 
-static struct dm_spmi_ops sandbox_spmi_ops = {
+static const struct dm_spmi_ops sandbox_spmi_ops = {
 	.read = sandbox_spmi_read,
 	.write = sandbox_spmi_write,
 };
