@@ -64,7 +64,10 @@ static int get_path_in_subvol(struct btrfs_root *root, u64 ino, char *path_ret)
 				   (unsigned long)(iref + 1), name_len);
 		path_ret[name_len] = '/';
 		path_ret[name_len + 1] = '\0';
-		strncat(path_ret, tmp, PATH_MAX);
+		if (strlcat(path_ret, tmp, PATH_MAX) >= PATH_MAX) {
+			ret = -ENAMETOOLONG;
+			goto out;
+		}
 
 		btrfs_item_key_to_cpu(path.nodes[0], &key, path.slots[0]);
 		cur = key.offset;
@@ -128,7 +131,10 @@ static int list_one_subvol(struct btrfs_root *root, char *path_ret)
 				   (unsigned long)(rr + 1), name_len);
 		path_ret[name_len] = '/';
 		path_ret[name_len + 1] = '\0';
-		strncat(path_ret, tmp, PATH_MAX);
+		if (strlcat(path_ret, tmp, PATH_MAX) >= PATH_MAX) {
+			ret = -ENAMETOOLONG;
+			goto out;
+		}
 
 		/* Get the path inside the parent subvolume */
 		btrfs_item_key_to_cpu(path.nodes[0], &key, path.slots[0]);
@@ -146,9 +152,12 @@ static int list_one_subvol(struct btrfs_root *root, char *path_ret)
 		cur = key.offset;
 	}
 	/* Add the leading '/' */
-	strncpy(tmp, path_ret, PATH_MAX);
-	strncpy(path_ret, "/", PATH_MAX);
-	strncat(path_ret, tmp, PATH_MAX);
+	strlcpy(tmp, path_ret, PATH_MAX);
+	strlcpy(path_ret, "/", PATH_MAX);
+	if (strlcat(path_ret, tmp, PATH_MAX) >= PATH_MAX) {
+		ret = -ENAMETOOLONG;
+		goto out;
+	}
 out:
 	btrfs_release_path(&path);
 	free(tmp);
