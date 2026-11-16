@@ -34,7 +34,7 @@ static void sandbox_iommu_unmap(struct udevice *dev, dma_addr_t addr,
 	psize = ALIGN(psize, SANDBOX_IOMMU_PAGE_SIZE);
 }
 
-static struct iommu_ops sandbox_iommu_ops = {
+static const struct iommu_ops sandbox_iommu_ops = {
 	.map = sandbox_iommu_map,
 	.unmap = sandbox_iommu_unmap,
 };

@@ -165,7 +165,7 @@ static void apple_dart_unmap(struct udevice *dev, dma_addr_t addr, size_t size)
 	io_lmb_free(&priv->io_lmb, dva, psize);
 }
 
-static struct iommu_ops apple_dart_ops = {
+static const struct iommu_ops apple_dart_ops = {
 	.map = apple_dart_map,
 	.unmap = apple_dart_unmap,
 };
