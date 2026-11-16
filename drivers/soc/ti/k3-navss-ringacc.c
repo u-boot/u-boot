@@ -143,7 +143,7 @@ struct k3_nav_ring {
 	struct k3_nav_ring_fifo_regs __iomem *fifos;
 	dma_addr_t	ring_mem_dma;
 	void		*ring_mem_virt;
-	struct k3_nav_ring_ops *ops;
+	const struct k3_nav_ring_ops *ops;
 	u32		size;
 	enum k3_nav_ring_size elm_size;
 	enum k3_nav_ring_mode mode;
@@ -223,17 +223,17 @@ static int k3_nav_ringacc_ring_pop_mem(struct k3_nav_ring *ring, void *elem);
 static int k3_dmaring_ring_fwd_pop_mem(struct k3_nav_ring *ring, void *elem);
 static int k3_dmaring_ring_reverse_pop_mem(struct k3_nav_ring *ring, void *elem);
 
-static struct k3_nav_ring_ops k3_nav_mode_ring_ops = {
+static const struct k3_nav_ring_ops k3_nav_mode_ring_ops = {
 		.push_tail = k3_nav_ringacc_ring_push_mem,
 		.pop_head = k3_nav_ringacc_ring_pop_mem,
 };
 
-static struct k3_nav_ring_ops k3_dmaring_fwd_ring_ops = {
+static const struct k3_nav_ring_ops k3_dmaring_fwd_ring_ops = {
 		.push_tail = k3_nav_ringacc_ring_push_mem,
 		.pop_head = k3_dmaring_ring_fwd_pop_mem,
 };
 
-static struct k3_nav_ring_ops k3_dmaring_reverse_ring_ops = {
+static const struct k3_nav_ring_ops k3_dmaring_reverse_ring_ops = {
 		.pop_head = k3_dmaring_ring_reverse_pop_mem,
 };
 
