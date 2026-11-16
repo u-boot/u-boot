@@ -55,7 +55,7 @@ static int ti_sci_sysreset_request(struct udevice *dev, enum sysreset_t type)
 	return ret;
 }
 
-static struct sysreset_ops ti_sci_sysreset_ops = {
+static const struct sysreset_ops ti_sci_sysreset_ops = {
 	.request = ti_sci_sysreset_request,
 };
 

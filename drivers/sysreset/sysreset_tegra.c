@@ -29,7 +29,7 @@ static int tegra_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops tegra_sysreset = {
+static const struct sysreset_ops tegra_sysreset = {
 	.request = tegra_sysreset_request,
 };
 

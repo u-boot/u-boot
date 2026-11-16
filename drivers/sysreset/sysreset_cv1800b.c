@@ -63,7 +63,7 @@ static int cv1800b_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops cv1800b_sysreset = {
+static const struct sysreset_ops cv1800b_sysreset = {
 	.request = cv1800b_sysreset_request,
 };
 

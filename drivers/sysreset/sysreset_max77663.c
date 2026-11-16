@@ -41,7 +41,7 @@ static int max77663_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops max77663_sysreset = {
+static const struct sysreset_ops max77663_sysreset = {
 	.request = max77663_sysreset_request,
 };
 

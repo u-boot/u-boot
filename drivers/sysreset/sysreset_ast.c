@@ -46,7 +46,7 @@ static int ast_sysreset_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops ast_sysreset = {
+static const struct sysreset_ops ast_sysreset = {
 	.request	= ast_sysreset_request,
 };
 

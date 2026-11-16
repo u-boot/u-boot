@@ -25,7 +25,7 @@ static int xtfpga_reset_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops xtfpga_sysreset_ops = {
+static const struct sysreset_ops xtfpga_sysreset_ops = {
 	.request	= xtfpga_reset_request,
 };
 

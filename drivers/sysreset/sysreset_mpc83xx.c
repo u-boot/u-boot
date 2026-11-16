@@ -203,7 +203,7 @@ static int mpc83xx_sysreset_get_status(struct udevice *dev, char *buf, int size)
 	return 0;
 }
 
-static struct sysreset_ops mpc83xx_sysreset = {
+static const struct sysreset_ops mpc83xx_sysreset = {
 	.request	= mpc83xx_sysreset_request,
 	.get_status	= mpc83xx_sysreset_get_status,
 };

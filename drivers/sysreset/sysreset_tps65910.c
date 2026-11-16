@@ -43,7 +43,7 @@ static int tps65910_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops tps65910_sysreset = {
+static const struct sysreset_ops tps65910_sysreset = {
 	.request = tps65910_sysreset_request,
 };
 

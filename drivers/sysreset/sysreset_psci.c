@@ -30,7 +30,7 @@ static int psci_sysreset_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops psci_sysreset_ops = {
+static const struct sysreset_ops psci_sysreset_ops = {
 	.request = psci_sysreset_request,
 	.get_status = psci_sysreset_get_status,
 };

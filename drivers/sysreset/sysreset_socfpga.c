@@ -43,7 +43,7 @@ static int socfpga_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops socfpga_sysreset = {
+static const struct sysreset_ops socfpga_sysreset = {
 	.request = socfpga_sysreset_request,
 };
 

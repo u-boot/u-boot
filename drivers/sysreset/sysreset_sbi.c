@@ -38,7 +38,7 @@ static int sbi_sysreset_probe(struct udevice *dev)
 	return -ENOENT;
 }
 
-static struct sysreset_ops sbi_sysreset_ops = {
+static const struct sysreset_ops sbi_sysreset_ops = {
 	.request = sbi_sysreset_request,
 };
 

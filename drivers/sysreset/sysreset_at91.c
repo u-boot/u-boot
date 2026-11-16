@@ -51,7 +51,7 @@ static int at91_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops at91_sysreset = {
+static const struct sysreset_ops at91_sysreset = {
 	.request = at91_sysreset_request,
 };
 

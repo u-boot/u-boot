@@ -35,7 +35,7 @@ static int syscon_reboot_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops syscon_reboot_ops = {
+static const struct sysreset_ops syscon_reboot_ops = {
 	.request = syscon_reboot_request,
 };
 
