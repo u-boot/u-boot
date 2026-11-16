@@ -982,6 +982,7 @@ struct scmi_rd_reset_out {
  */
 
 enum scmi_voltage_domain_message_id {
+	SCMI_VOLTAGE_DOMAIN_VERSION = 0x0,
 	SCMI_VOLTAGE_DOMAIN_ATTRIBUTES = 0x3,
 	SCMI_VOLTAGE_DOMAIN_CONFIG_SET = 0x5,
 	SCMI_VOLTAGE_DOMAIN_CONFIG_GET = 0x6,
