@@ -70,7 +70,7 @@ static int mmio_write32(struct udevice *dev, u32 addr, u32 value)
 	return 0;
 }
 
-static struct tpm_tis_phy_ops phy_ops = {
+static const struct tpm_tis_phy_ops phy_ops = {
 	.read_bytes = mmio_read_bytes,
 	.write_bytes = mmio_write_bytes,
 	.read32 = mmio_read32,

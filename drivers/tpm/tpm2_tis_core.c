@@ -37,7 +37,7 @@ int tpm_tis_get_desc(struct udevice *dev, char *buf, int size)
 static bool tpm_tis_check_locality(struct udevice *dev, int loc)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	u8 locality;
 
 	phy_ops->read_bytes(dev, TPM_ACCESS(loc), 1, &locality);
@@ -62,7 +62,7 @@ static bool tpm_tis_check_locality(struct udevice *dev, int loc)
 int tpm_tis_request_locality(struct udevice *dev, int loc)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	u8 buf = TPM_ACCESS_REQUEST_USE;
 	unsigned long start, stop;
 
@@ -92,7 +92,7 @@ int tpm_tis_request_locality(struct udevice *dev, int loc)
 static int tpm_tis_status(struct udevice *dev, u8 *status)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 
 	if (chip->locality < 0)
 		return -EINVAL;
@@ -118,7 +118,7 @@ static int tpm_tis_status(struct udevice *dev, u8 *status)
 int tpm_tis_release_locality(struct udevice *dev, int loc)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	u8 buf = TPM_ACCESS_ACTIVE_LOCALITY;
 	int ret;
 
@@ -172,7 +172,7 @@ static int tpm_tis_wait_for_stat(struct udevice *dev, u8 mask,
 static int tpm_tis_get_burstcount(struct udevice *dev, size_t *burstcount)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	unsigned long start, stop;
 	u32 burst;
 
@@ -208,7 +208,7 @@ static int tpm_tis_get_burstcount(struct udevice *dev, size_t *burstcount)
 static int tpm_tis_ready(struct udevice *dev)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	u8 data = TPM_STS_COMMAND_READY;
 
 	/* This will cancel any pending commands */
@@ -218,7 +218,7 @@ static int tpm_tis_ready(struct udevice *dev)
 int tpm_tis_send(struct udevice *dev, const u8 *buf, size_t len)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	size_t burstcnt, wr_size, sent = 0;
 	u8 data = TPM_STS_GO;
 	u8 status;
@@ -301,7 +301,7 @@ release_locality:
 static int tpm_tis_recv_data(struct udevice *dev, u8 *buf, size_t count)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	int size = 0, len, ret;
 	size_t burstcnt;
 	u8 status;
@@ -403,14 +403,14 @@ int tpm_tis_open(struct udevice *dev)
 	return ret;
 }
 
-void tpm_tis_ops_register(struct udevice *dev, struct tpm_tis_phy_ops *ops)
+void tpm_tis_ops_register(struct udevice *dev, const struct tpm_tis_phy_ops *ops)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
 
 	chip->phy_ops = ops;
 }
 
-static bool tis_check_ops(struct tpm_tis_phy_ops *phy_ops)
+static bool tis_check_ops(const struct tpm_tis_phy_ops *phy_ops)
 {
 	if (!phy_ops || !phy_ops->read_bytes || !phy_ops->write_bytes ||
 	    !phy_ops->read32 || !phy_ops->write32)
@@ -444,7 +444,7 @@ static int tpm_tis_wait_init(struct udevice *dev, int loc)
 int tpm_tis_init(struct udevice *dev)
 {
 	struct tpm_chip *chip = dev_get_priv(dev);
-	struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops = chip->phy_ops;
 	int ret;
 	u32 tmp;
 
