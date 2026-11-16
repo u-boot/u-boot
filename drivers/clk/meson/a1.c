@@ -224,7 +224,7 @@ static const struct udevice_id meson_clk_ids[] = {
 	{ }
 };
 
-static struct clk_ops meson_clk_ops = {
+static const struct clk_ops meson_clk_ops = {
 	.disable	= meson_clk_disable,
 	.enable		= meson_clk_enable,
 	.get_rate	= meson_clk_get_rate,

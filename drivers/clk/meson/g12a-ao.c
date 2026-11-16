@@ -60,7 +60,7 @@ static int meson_clk_request(struct clk *clk)
 	return 0;
 }
 
-static struct clk_ops meson_clk_ops = {
+static const struct clk_ops meson_clk_ops = {
 	.disable	= meson_g12a_ao_clk_disable,
 	.enable		= meson_g12a_ao_clk_enable,
 	.request	= meson_clk_request,
