@@ -937,6 +937,18 @@ enum scmi_reset_domain_message_id {
 #define SCMI_RD_RESET_FLAG_ASSERT	BIT(1)
 #define SCMI_RD_RESET_FLAG_CYCLE	BIT(0)
 
+#define SCMI_RD_PROTO_ATTRS_NUM_RD(attributes) ((attributes) & GENMASK(15, 0))
+
+/**
+ * struct scmi_rd_protocol_attr_out
+ * @status:		SCMI command status
+ * @attributes:		Protocol attributes
+ */
+struct scmi_rd_protocol_attr_out {
+	s32 status;
+	u32 attributes;
+};
+
 /**
  * struct scmi_rd_attr_in - Payload for RESET_DOMAIN_ATTRIBUTES message
  * @domain_id:	SCMI reset domain ID
@@ -1414,6 +1426,33 @@ int scmi_clk_get_permissions(struct udevice *dev, int id, u32 *perm);
  * Return: clock rate in Hz
  */
 ulong scmi_clk_get_rate_id(struct udevice *dev, int id);
+
+/**
+ * scmi_reset_protocol_attrs - get protocol attributes
+ * @dev:	SCMI protocol device
+ * @num_rddoms:	Number of reset domains
+ *
+ * Obtain the protocol attributes, the number of reset domains.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_reset_protocol_attrs(struct udevice *dev, int *num_rddoms);
+
+/**
+ * scmi_reset_attrs - get reset domain attributes
+ * @dev:	SCMI protocol device
+ * @domain_id:	Identifier of reset domain
+ * @attributes:	Power domain attributes
+ * @latency:	Power domain latency
+ * @name:	Name of reset domain
+ *
+ * Obtain the attributes of the given reset domain, @domain_id, in @attributes
+ * as well as its name in @name.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_reset_attrs(struct udevice *dev, u32 domain_id, u32 *attributes,
+		     u32 *latency, u8 **name);
 
 /**
  * scmi_pinctrl_protocol_attrs - get pinctrl information
