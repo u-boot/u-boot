@@ -1010,6 +1010,18 @@ enum scmi_voltage_domain_message_id {
 #define SCMI_VOLTD_CONFIG_OFF		0
 #define SCMI_VOLTD_CONFIG_ON		0x7
 
+#define SCMI_VOLTD_PROTO_ATTRS_NUM_VOLTD(attributes) ((attributes) & GENMASK(15, 0))
+
+/**
+ * struct scmi_voltd_protocol_attr_out
+ * @status:		SCMI command status
+ * @attributes:		Protocol attributes
+ */
+struct scmi_voltd_protocol_attr_out {
+	s32 status;
+	u32 attributes;
+};
+
 /**
  * struct scmi_voltd_attr_in - Payload for VOLTAGE_DOMAIN_ATTRIBUTES message
  * @domain_id:	SCMI voltage domain ID
@@ -1593,5 +1605,30 @@ int scmi_pinctrl_settings_configure_one(struct udevice *dev, enum select_type se
  */
 int scmi_pinctrl_set_function(struct udevice *dev, enum select_type select_type,
 			      unsigned int selector, u32 function_id);
+
+/**
+ * scmi_voltd_protocol_attrs - get protocol attributes
+ * @dev:		SCMI protocol device
+ * @num_voltdoms:	Number of voltd domains
+ *
+ * Obtain the protocol attributes, the number of voltd domains.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_voltd_protocol_attrs(struct udevice *dev, int *num_voltdoms);
+
+/**
+ * scmi_voltd_attrs - get voltd domain attributes
+ * @dev:	SCMI protocol device
+ * @domain_id:	Identifier of voltd domain
+ * @attributes:	Power domain attributes
+ * @name:	Name of voltd domain
+ *
+ * Obtain the attributes of the given voltd domain, @domain_id, in @attributes
+ * as well as its name in @name.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_voltd_attrs(struct udevice *dev, u32 domain_id, u32 *attributes, u8 **name);
 
 #endif /* _SCMI_PROTOCOLS_H */
