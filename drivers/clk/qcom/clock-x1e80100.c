@@ -376,7 +376,7 @@ static int tcsrcc_x1e80100_clk_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct clk_ops tcsrcc_x1e80100_clk_ops = {
+static const struct clk_ops tcsrcc_x1e80100_clk_ops = {
 	.enable = tcsrcc_x1e80100_clk_enable,
 	.get_rate = tcsrcc_x1e80100_clk_get_rate,
 };

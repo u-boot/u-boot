@@ -345,7 +345,7 @@ static int tcsrcc_sm8550_clk_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct clk_ops tcsrcc_sm8550_clk_ops = {
+static const struct clk_ops tcsrcc_sm8550_clk_ops = {
 	.enable = tcsrcc_sm8550_clk_enable,
 	.get_rate = tcsrcc_sm8550_clk_get_rate,
 };
