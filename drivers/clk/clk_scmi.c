@@ -26,7 +26,7 @@ struct scmi_clock_priv {
 	u32 version;
 };
 
-static int scmi_clk_get_permissions(struct udevice *dev, int clkid, u32 *perm)
+int scmi_clk_get_permissions(struct udevice *dev, int clkid, u32 *perm)
 {
 	struct scmi_clock_priv *priv = dev_get_priv(dev);
 	int ret;
@@ -67,7 +67,7 @@ static int scmi_clk_get_permissions(struct udevice *dev, int clkid, u32 *perm)
 	return 0;
 }
 
-static int scmi_clk_get_num_clock(struct udevice *dev, size_t *num_clocks)
+int scmi_clk_get_num_clock(struct udevice *dev, size_t *num_clocks)
 {
 	struct scmi_clk_protocol_attr_out out;
 	struct scmi_msg msg = {
@@ -87,8 +87,7 @@ static int scmi_clk_get_num_clock(struct udevice *dev, size_t *num_clocks)
 	return 0;
 }
 
-static int scmi_clk_get_attribute(struct udevice *dev, int clkid, char *name,
-				  u32 *attr)
+int scmi_clk_get_attribute(struct udevice *dev, int clkid, char *name, u32 *attr)
 {
 	struct scmi_clock_priv *priv = dev_get_priv(dev);
 	struct scmi_clk_attribute_in in = {
@@ -262,10 +261,10 @@ static int scmi_clk_disable(struct clk *clk)
 	return 0;
 }
 
-static ulong scmi_clk_get_rate(struct clk *clk)
+ulong scmi_clk_get_rate_id(struct udevice *dev, int id)
 {
 	struct scmi_clk_rate_get_in in = {
-		.clock_id = clk_get_id(clk),
+		.clock_id = id,
 	};
 	struct scmi_clk_rate_get_out out;
 	struct scmi_msg msg = SCMI_MSG_IN(SCMI_PROTOCOL_ID_CLOCK,
@@ -273,7 +272,7 @@ static ulong scmi_clk_get_rate(struct clk *clk)
 					  in, out);
 	int ret;
 
-	ret = devm_scmi_process_msg(clk->dev, &msg);
+	ret = devm_scmi_process_msg(dev, &msg);
 	if (ret < 0)
 		return ret;
 
@@ -282,6 +281,11 @@ static ulong scmi_clk_get_rate(struct clk *clk)
 		return ret;
 
 	return (ulong)(((u64)out.rate_msb << 32) | out.rate_lsb);
+}
+
+static ulong scmi_clk_get_rate(struct clk *clk)
+{
+	return scmi_clk_get_rate_id(clk->dev, clk_get_id(clk));
 }
 
 static ulong __scmi_clk_set_rate(struct clk *clk, ulong rate)

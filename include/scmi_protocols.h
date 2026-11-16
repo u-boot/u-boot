@@ -1369,6 +1369,53 @@ enum scmi_config_type {
 };
 
 /**
+ * scmi_clk_get_num_clock - get clock count
+ * @dev: SCMI protocol device
+ * @num_clocks: Number of clocks
+ *
+ * Obtain the number of clocks.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_num_clock(struct udevice *dev, size_t *num_clocks);
+
+/**
+ * scmi_clk_get_attribute - get clock attributes
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ * @name: SCMI clock name
+ * @attr: SCMI clock attributes
+ *
+ * Obtain the clock name and attributes from SCMI clock ID.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_attribute(struct udevice *dev, int id, char *name, u32 *attr);
+
+/**
+ * scmi_clk_get_permissions - get clock permissions
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ * @perm: SCMI clock permissions
+ *
+ * Obtain the clock permissions from SCMI clock ID.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_permissions(struct udevice *dev, int id, u32 *perm);
+
+/**
+ * scmi_clk_get_rate_id - get clock rate
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ *
+ * Obtain the clock rate in Hz from SCMI clock ID.
+ *
+ * Return: clock rate in Hz
+ */
+ulong scmi_clk_get_rate_id(struct udevice *dev, int id);
+
+/**
  * scmi_pinctrl_protocol_attrs - get pinctrl information
  * @dev: SCMI protocol device
  * @num_pins: Number of pins
