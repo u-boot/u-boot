@@ -48,7 +48,7 @@ static int exynos7420_pinctrl_request(struct udevice *dev, int peripheral,
 	return 0;
 }
 
-static struct pinctrl_ops exynos7420_pinctrl_ops = {
+static const struct pinctrl_ops exynos7420_pinctrl_ops = {
 	.set_state	= exynos_pinctrl_set_state,
 	.request	= exynos7420_pinctrl_request,
 };

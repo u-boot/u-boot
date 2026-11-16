@@ -327,7 +327,7 @@ static int pic32_pinctrl_set_state_simple(struct udevice *dev,
 	return pic32_pinctrl_request(dev, func, 0);
 }
 
-static struct pinctrl_ops pic32_pinctrl_ops = {
+static const struct pinctrl_ops pic32_pinctrl_ops = {
 	.set_state_simple	= pic32_pinctrl_set_state_simple,
 	.request		= pic32_pinctrl_request,
 	.get_periph_id		= pic32_pinctrl_get_periph_id,

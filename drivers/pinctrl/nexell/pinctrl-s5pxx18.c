@@ -179,7 +179,7 @@ static int s5pxx18_pinctrl_set_state(struct udevice *dev,
 	return 0;
 }
 
-static struct pinctrl_ops s5pxx18_pinctrl_ops = {
+static const struct pinctrl_ops s5pxx18_pinctrl_ops = {
 	.set_state	= s5pxx18_pinctrl_set_state,
 };
 

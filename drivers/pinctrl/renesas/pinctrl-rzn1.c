@@ -341,7 +341,7 @@ static int rzn1_pinctrl_set_state(struct udevice *dev, struct udevice *config)
 	return 0;
 }
 
-static struct pinctrl_ops rzn1_pinctrl_ops = {
+static const struct pinctrl_ops rzn1_pinctrl_ops = {
 	.set_state = rzn1_pinctrl_set_state,
 };
 

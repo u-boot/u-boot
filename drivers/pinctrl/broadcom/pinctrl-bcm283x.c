@@ -254,7 +254,7 @@ int bcm283x_pinctl_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct pinctrl_ops bcm283x_pinctrl_ops = {
+static const struct pinctrl_ops bcm283x_pinctrl_ops = {
 	.set_state	= bcm283x_pinctrl_set_state,
 	.get_gpio_mux	= bcm283x_pinctrl_get_gpio_mux,
 };

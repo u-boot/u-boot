@@ -692,7 +692,7 @@ static int sx150x_gpio_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct dm_gpio_ops sx150x_gpio_ops = {
+static const struct dm_gpio_ops sx150x_gpio_ops = {
 	.get_value = sx150x_gpio_get_value,
 	.set_value = sx150x_gpio_set_value,
 	.get_function = sx150x_gpio_get_direction,
@@ -886,7 +886,7 @@ static int sx150x_pinctrl_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct pinctrl_ops sx150x_pinctrl_ops = {
+static const struct pinctrl_ops sx150x_pinctrl_ops = {
 	.set_state = pinctrl_generic_set_state,
 	.get_pins_count = sx150x_pinctrl_get_pins_count,
 	.get_pin_name = sx150x_pinctrl_get_pin_name,

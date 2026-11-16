@@ -96,7 +96,7 @@ static int apple_gpio_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct dm_gpio_ops apple_gpio_ops = {
+static const struct dm_gpio_ops apple_gpio_ops = {
 	.get_value = apple_gpio_get_value,
 	.set_value = apple_gpio_set_value,
 	.get_function = apple_gpio_get_direction,
@@ -182,7 +182,7 @@ static int apple_pinctrl_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct pinctrl_ops apple_pinctrl_ops = {
+static const struct pinctrl_ops apple_pinctrl_ops = {
 	.set_state = pinctrl_generic_set_state,
 	.get_pins_count = apple_pinctrl_get_pins_count,
 	.get_pin_name = apple_pinctrl_get_pin_name,

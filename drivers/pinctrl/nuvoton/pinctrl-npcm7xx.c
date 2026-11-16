@@ -1594,7 +1594,7 @@ static int npcm7xx_pinconf_set(struct udevice *dev, unsigned int pin,
 
 #endif
 
-static struct pinctrl_ops npcm7xx_pinctrl_ops = {
+static const struct pinctrl_ops npcm7xx_pinctrl_ops = {
 	.set_state	= pinctrl_generic_set_state,
 	.get_pins_count = npcm7xx_get_pins_count,
 	.get_pin_name = npcm7xx_get_pin_name,

@@ -196,7 +196,7 @@ static int pinctrl_scmi_pinconf_group_set(struct udevice *dev, u32 group, u32 pa
 	return scmi_pinctrl_settings_configure_one(dev, SCMI_GROUP, group, param, argument);
 }
 
-static struct pinctrl_ops scmi_pinctrl_ops = {
+static const struct pinctrl_ops scmi_pinctrl_ops = {
 	.get_pins_count = pinctrl_scmi_get_pins_count,
 	.get_pin_name = pinctrl_scmi_get_pin_name,
 
