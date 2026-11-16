@@ -59,7 +59,7 @@ static int ls_ep_set_bar(struct udevice *dev, uint fn, struct pci_bar *ep_bar)
 	return 0;
 }
 
-static struct pci_ep_ops ls_pcie_ep_ops = {
+static const struct pci_ep_ops ls_pcie_ep_ops = {
 	.set_bar = ls_ep_set_bar,
 };
 
