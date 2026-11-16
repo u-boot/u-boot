@@ -258,6 +258,93 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 
 	ut_assert_console_end();
 
+	/* scmi info */
+	ut_assertok(run_command("scmi info -v", 0));
+
+	ut_assert_nextline("SCMI device: scmi");
+	snprintf(cmd_out, 30, "  protocol version: 0x%x",
+		 SCMI_BASE_PROTOCOL_VERSION);
+	ut_assert_nextline(cmd_out);
+	ut_assert_nextline("  # of agents: 2");
+	ut_assert_nextline("      0: platform");
+	ut_assert_nextline("    > 1: OSPM");
+	snprintf(cmd_out, 30, "  # of protocols: %d", num_proto);
+	ut_assert_nextline(cmd_out);
+	if (CONFIG_IS_ENABLED(SCMI_POWER_DOMAIN)) {
+		ut_assert_nextline("      Power domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Statistics address: 0x0");
+		ut_assert_nextline("          Statistics length: 0x0");
+		ut_assert_nextline("          Number of power domains: 3");
+		ut_assert_nextline("                 0: Name: power-domain--0");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--0-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+		ut_assert_nextline("                 1: Name: power-domain--1");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--1-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+		ut_assert_nextline("                 2: Name: power-domain--2");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--2-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+	}
+	if (CONFIG_IS_ENABLED(CLK_SCMI)) {
+		ut_assert_nextline("      Clock management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of clocks: 3");
+		ut_assert_nextline("                 0: Name: clk0");
+		ut_assert_nextline("                    Rate: 333 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+		ut_assert_nextline("                 1: Name: clk1");
+		ut_assert_nextline("                    Rate: 200 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+		ut_assert_nextline("                 2: Name: clk2");
+		ut_assert_nextline("                    Rate: 1000 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+
+	}
+	if (CONFIG_IS_ENABLED(RESET_SCMI)) {
+		ut_assert_nextline("      Reset domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of reset domains: 1");
+		ut_assert_nextline("                 0: Name: rd0");
+		ut_assert_nextline("                    Latency: 0 us");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+	}
+	if (CONFIG_IS_ENABLED(DM_REGULATOR_SCMI)) {
+		ut_assert_nextline("      Voltage domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of voltd domains: 2");
+		ut_assert_nextline("                 0: Name: regu0");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+		ut_assert_nextline("                 1: Name: regu1");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+	}
+	ut_assert_nextline("  vendor: U-Boot");
+	ut_assert_nextline("  sub vendor: Sandbox");
+	ut_assert_nextline("  impl version: 0x1");
+
+	ut_assert_console_end();
+
 	/* scmi perm_dev */
 	ut_assertok(run_command("scmi perm_dev 1 0 1", 0));
 	ut_assert_console_end();

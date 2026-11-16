@@ -101,6 +101,267 @@ static const char *get_proto_name(enum scmi_std_protocol id)
 }
 
 /**
+ * print_pwd_proto_details() - print details of SCMI power domain protocol
+ * @proto:	SCMI proto device
+ *
+ * Print SCMI power domain protocol details.
+ */
+static void print_pwd_proto_details(struct udevice *proto)
+{
+	int i, num_pwdoms, ret;
+	size_t stats_len;
+	u64 stats_addr;
+
+	ret = scmi_pwd_protocol_attrs(proto, &num_pwdoms, &stats_addr, &stats_len);
+	if (ret) {
+		printf("          Power domain attributes UNKNOWN (ret=%d)\n", ret);
+		return;
+	}
+
+	printf("          Statistics address: 0x%llx\n", stats_addr);
+	printf("          Statistics length: 0x%zx\n", stats_len);
+	printf("          Number of power domains: %d\n", num_pwdoms);
+
+	for (i = 0; i < num_pwdoms; i++) {
+		u32 attributes;
+		u8 *name;
+
+		ret = scmi_pwd_attrs(proto, i, &attributes, &name);
+		if (ret) {
+			printf("          %8d: UNKNOWN (ret=%d)\n", i, ret);
+			continue;
+		}
+
+		printf("          %8d: Name: %s\n", i, name);
+		free(name);
+
+		printf("                    Attributes: 0x%08x\n", attributes);
+
+		if (attributes & BIT(27)) {
+			printf("                    - bit 27: Extended power domain name\n");
+			ret = scmi_pwd_name_get(proto, i, &name);
+			if (ret) {
+				printf("                      Name UNKNOWN (ret=%d)\n", ret);
+			} else {
+				printf("                      Name: %s\n", name);
+				free(name);
+			}
+		}
+		if (attributes & BIT(28))
+			printf("                    - bit 28: Power state change requested notification support\n");
+		if (attributes & BIT(29))
+			printf("                    - bit 29: Power state synchronous support\n");
+		if (attributes & BIT(30))
+			printf("                    - bit 30: Power state asynchronous support\n");
+		if (attributes & BIT(31))
+			printf("                    - bit 31: Power state change notification support\n");
+	}
+}
+
+/**
+ * print_clock_proto_details() - print details of SCMI clock protocol
+ * @proto:	SCMI proto device
+ *
+ * Print SCMI clock protocol details.
+ */
+static void print_clock_proto_details(struct udevice *proto)
+{
+	size_t i, num_clocks;
+	int ret;
+
+	ret = scmi_clk_get_num_clock(proto, &num_clocks);
+	if (ret)
+		return;
+
+	printf("          Number of clocks: %zu\n", num_clocks);
+
+	for (i = 0; i < num_clocks; i++) {
+		char name[SCMI_CLOCK_NAME_LENGTH_MAX];
+		u32 attributes, perm;
+
+		ret = scmi_clk_get_attribute(proto, i, name, &attributes);
+		if (ret) {
+			printf("          %8zu: UNKNOWN (ret=%d)\n", i, ret);
+			continue;
+		}
+
+		printf("          %8zu: Name: %s\n", i, name);
+		printf("                    Rate: %ld Hz\n", scmi_clk_get_rate_id(proto, i));
+		printf("                    Attributes: 0x%08x\n", attributes);
+
+		if (attributes & BIT(0))
+			printf("                    - bit 0: Enabled\n");
+		if (attributes & BIT(1)) {
+			printf("                    - bit 1: Restricted\n");
+			ret = scmi_clk_get_permissions(proto, i, &perm);
+			if (ret) {
+				printf("                      Permissions UNKNOWN (ret=%d)\n", ret);
+			} else {
+				printf("                      Permissions: 0x%08x\n", perm);
+				if (perm & SUPPORT_CLK_RATE_CONTROL)
+					printf("                      - bit 29: Clock rate control\n");
+				if (perm & SUPPORT_CLK_PARENT_CONTROL)
+					printf("                      - bit 30: Clock parent control\n");
+				if (perm & SUPPORT_CLK_STAT_CONTROL)
+					printf("                      - bit 31: Clock state control\n");
+			}
+		}
+		if (attributes & BIT(27))
+			printf("                    - bit 27: Extended configuration support\n");
+		if (attributes & BIT(28))
+			printf("                    - bit 28: Parent clock identifier support\n");
+		if (attributes & BIT(29))
+			printf("                    - bit 29: Extended clock name\n");
+		if (attributes & BIT(30))
+			printf("                    - bit 30: Clock rate change requested notification support\n");
+		if (attributes & BIT(31))
+			printf("                    - bit 31: Clock rate change notification support\n");
+	}
+}
+
+/**
+ * print_rd_proto_details() - print details of SCMI reset domain protocol
+ * @proto:	SCMI proto device
+ *
+ * Print SCMI reset domain protocol details.
+ */
+#ifdef CONFIG_RESET_SCMI
+static void print_rd_proto_details(struct udevice *proto)
+{
+	int i, num_rddoms, ret;
+
+	ret = scmi_reset_protocol_attrs(proto, &num_rddoms);
+	if (ret) {
+		printf("          Reset domain attributes UNKNOWN (ret=%d)\n", ret);
+		return;
+	}
+
+	printf("          Number of reset domains: %d\n", num_rddoms);
+
+	for (i = 0; i < num_rddoms; i++) {
+		u32 attributes, latency;
+		u8 *name;
+
+		ret = scmi_reset_attrs(proto, i, &attributes, &latency, &name);
+		if (ret) {
+			printf("          %8d: UNKNOWN (ret=%d)\n", i, ret);
+			continue;
+		}
+
+		printf("          %8d: Name: %s\n", i, name);
+		free(name);
+
+		printf("                    Latency: %d us\n", latency);
+		printf("                    Attributes: 0x%08x\n", attributes);
+
+		if (attributes & BIT(29))
+			printf("                    - bit 29: Extended reset domain name\n");
+		if (attributes & BIT(30))
+			printf("                    - bit 30: Reset notification support\n");
+		if (attributes & BIT(31))
+			printf("                    - bit 31: Asynchronous reset support\n");
+	}
+}
+#else
+static void print_rd_proto_details(struct udevice *proto) { }
+#endif
+
+/**
+ * print_voltd_proto_details() - print details of SCMI voltd domain protocol
+ * @proto:	SCMI proto device
+ *
+ * Print SCMI voltd domain protocol details.
+ */
+#ifdef CONFIG_DM_REGULATOR_SCMI
+static void print_voltd_proto_details(struct udevice *proto)
+{
+	int i, num_voltdoms, ret;
+
+	ret = scmi_voltd_protocol_attrs(proto, &num_voltdoms);
+	if (ret) {
+		printf("          Reset domain attributes UNKNOWN (ret=%d)\n", ret);
+		return;
+	}
+
+	printf("          Number of voltd domains: %d\n", num_voltdoms);
+
+	for (i = 0; i < num_voltdoms; i++) {
+		u32 attributes;
+		u8 *name;
+
+		ret = scmi_voltd_attrs(proto, i, &attributes, &name);
+		if (ret) {
+			printf("          %8d: UNKNOWN (ret=%d)\n", i, ret);
+			continue;
+		}
+
+		printf("          %8d: Name: %s\n", i, name);
+		free(name);
+
+		printf("                    Attributes: 0x%08x\n", attributes);
+
+		if (attributes & BIT(30))
+			printf("                    - bit 30: Extended voltage domain name\n");
+		if (attributes & BIT(31))
+			printf("                    - bit 31: Asynchronous voltage level set support\n");
+	}
+}
+#else
+static void print_voltd_proto_details(struct udevice *proto) { };
+#endif
+
+/**
+ * print_proto_details() - print details of SCMI protocol
+ * @agent:	SCMI agent device
+ * @id:		SCMI Protocol ID
+ * @verbose:	Print verbose details of each protocol
+ *
+ * Print SCMI protocol details. By default, print only the
+ * protocol name. In case verbose printing is requested,
+ * print as much information about each protocol as possible.
+ */
+static void print_proto_details(struct udevice *agent,
+				enum scmi_std_protocol id,
+				const bool verbose)
+{
+	struct udevice *proto;
+	u32 version;
+	int ret;
+
+	printf("      %s\n", get_proto_name(id));
+
+	if (!verbose)
+		return;
+
+	proto = scmi_get_protocol(agent, id);
+	if (!proto) {
+		printf("          SCMI protocol 0x%x not found\n", id);
+		return;
+	}
+
+	ret = scmi_generic_protocol_version(proto, id, &version);
+	if (!ret)
+		printf("          Version: 0x%08x\n", version);
+
+	switch (id) {
+	case SCMI_PROTOCOL_ID_POWER_DOMAIN:
+		print_pwd_proto_details(proto);
+		break;
+	case SCMI_PROTOCOL_ID_CLOCK:
+		print_clock_proto_details(proto);
+		break;
+	case SCMI_PROTOCOL_ID_RESET_DOMAIN:
+		print_rd_proto_details(proto);
+		break;
+	case SCMI_PROTOCOL_ID_VOLTAGE_DOMAIN:
+		print_voltd_proto_details(proto);
+		break;
+	default:
+		break;
+	}
+}
+
+/**
  * do_scmi_info() - get the information of SCMI services
  *
  * @cmdtp:	Command table
@@ -119,10 +380,14 @@ static int do_scmi_info(struct cmd_tbl *cmdtp, int flag, int argc,
 	struct udevice *agent, *base_proto;
 	u32 agent_id, num_protocols;
 	u8 *agent_name, *protocols;
+	bool verbose = false;
 	int i, ret;
 
-	if (argc != 1)
+	if (argc != 1 && argc != 2)
 		return CMD_RET_USAGE;
+
+	if (argc == 2)
+		verbose = true;
 
 	agent = get_agent();
 	if (!agent)
@@ -152,7 +417,7 @@ static int do_scmi_info(struct cmd_tbl *cmdtp, int flag, int argc,
 	protocols = scmi_protocols(agent);
 	if (protocols)
 		for (i = 0; i < num_protocols; i++)
-			printf("      %s\n", get_proto_name(protocols[i]));
+			print_proto_details(agent, protocols[i], verbose);
 	printf("  vendor: %s\n", scmi_vendor(agent));
 	printf("  sub vendor: %s\n", scmi_sub_vendor(agent));
 	printf("  impl version: 0x%x\n", scmi_impl_version(agent));
@@ -377,7 +642,8 @@ static int do_scmi(struct cmd_tbl *cmdtp, int flag,
 
 U_BOOT_LONGHELP(scmi,
 	" - SCMI utility\n"
-	" info - get the info of SCMI services\n"
+	" info [-v] - get the info of SCMI services\n"
+	"   - -v ... print verbose information\n"
 	" perm_dev <agent-id in hex> <device-id in hex> <flags in hex>\n"
 	"   - set access permission to device\n"
 	" perm_proto <agent-id in hex> <device-id in hex> <protocol-id in hex> <flags in hex>\n"
