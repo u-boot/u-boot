@@ -921,6 +921,7 @@ struct scmi_clk_get_permissions_out {
  */
 
 enum scmi_reset_domain_message_id {
+	SCMI_RESET_DOMAIN_VERSION = 0x0,
 	SCMI_RESET_DOMAIN_ATTRIBUTES = 0x3,
 	SCMI_RESET_DOMAIN_RESET = 0x4,
 };
