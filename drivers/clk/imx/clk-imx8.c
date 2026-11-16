@@ -78,7 +78,7 @@ static void imx8_clk_dump(struct udevice *dev)
 }
 #endif
 
-static struct clk_ops imx8_clk_ops = {
+static const struct clk_ops imx8_clk_ops = {
 	.set_rate = imx8_clk_set_rate,
 	.get_rate = imx8_clk_get_rate,
 	.enable = imx8_clk_enable,

@@ -39,7 +39,7 @@ static int imx6q_clk_request(struct clk *clk)
 	return 0;
 }
 
-static struct clk_ops imx6q_clk_ops = {
+static const struct clk_ops imx6q_clk_ops = {
 	.request = imx6q_clk_request,
 	.set_rate = ccf_clk_set_rate,
 	.get_rate = ccf_clk_get_rate,
