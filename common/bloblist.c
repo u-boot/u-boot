@@ -613,7 +613,7 @@ bool bloblist_exists(void)
 	 * If Firmware Handoff is mandatory but no transfer list is
 	 * observed, report it as an error.
 	 */
-	if (IS_ENABLED(CONFIG_BLOBLIST_PASSAGE_MANDATORY))
+	if (CONFIG_IS_ENABLED(BLOBLIST_PASSAGE_MANDATORY))
 		return false;
 
 	/*
@@ -659,7 +659,7 @@ int bloblist_init(void)
 	 * If Firmware Handoff is mandatory but no transfer list has been
 	 * observed by fdtdec_setup, report it as an error.
 	 */
-	if (IS_ENABLED(CONFIG_BLOBLIST_PASSAGE_MANDATORY))
+	if (CONFIG_IS_ENABLED(BLOBLIST_PASSAGE_MANDATORY))
 		return -ENOENT;
 
 	/*
