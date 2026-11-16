@@ -178,7 +178,7 @@ static const struct udevice_id ti_sci_reset_of_match[] = {
 	{ /* sentinel */ },
 };
 
-static struct reset_ops ti_sci_reset_ops = {
+static const struct reset_ops ti_sci_reset_ops = {
 	.of_xlate = ti_sci_reset_of_xlate,
 	.rst_assert = ti_sci_reset_assert,
 	.rst_deassert = ti_sci_reset_deassert,
