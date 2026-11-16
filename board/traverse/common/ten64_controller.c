@@ -222,7 +222,7 @@ int ten64_controller_call(struct udevice *dev, int msgid, void *tx_msg, int tx_s
 	return -EINVAL;
 }
 
-static struct misc_ops ten64_ctrl_ops  = {
+static const struct misc_ops ten64_ctrl_ops  = {
 	.call = ten64_controller_call
 };
 
