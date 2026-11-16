@@ -1074,7 +1074,7 @@ static int mpc83xx_sdram_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops mpc83xx_sdram_ops = {
+static const struct ram_ops mpc83xx_sdram_ops = {
 	.get_info = mpc83xx_sdram_get_info,
 };
 

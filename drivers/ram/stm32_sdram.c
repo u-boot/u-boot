@@ -395,7 +395,7 @@ static int stm32_fmc_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops stm32_fmc_ops = {
+static const struct ram_ops stm32_fmc_ops = {
 	.get_info = stm32_fmc_get_info,
 };
 

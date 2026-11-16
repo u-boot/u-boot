@@ -250,7 +250,7 @@ static int cadence_ddr_get_info(struct udevice *udev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops cadence_ddr_ops = {
+static const struct ram_ops cadence_ddr_ops = {
 	.get_info = cadence_ddr_get_info,
 };
 

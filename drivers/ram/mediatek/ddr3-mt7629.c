@@ -750,7 +750,7 @@ static int mtk_ddr3_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops mtk_ddr3_ops = {
+static const struct ram_ops mtk_ddr3_ops = {
 	.get_info = mtk_ddr3_get_info,
 };
 

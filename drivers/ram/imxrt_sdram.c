@@ -434,7 +434,7 @@ static int imxrt_semc_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops imxrt_semc_ops = {
+static const struct ram_ops imxrt_semc_ops = {
 	.get_info = imxrt_semc_get_info,
 };
 

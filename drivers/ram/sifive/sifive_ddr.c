@@ -387,7 +387,7 @@ static int sifive_ddr_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops sifive_ddr_ops = {
+static const struct ram_ops sifive_ddr_ops = {
 	.get_info = sifive_ddr_get_info,
 };
 

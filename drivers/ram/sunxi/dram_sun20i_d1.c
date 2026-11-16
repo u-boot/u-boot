@@ -1431,7 +1431,7 @@ static int sunxi_ram_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops sunxi_ram_ops = {
+static const struct ram_ops sunxi_ram_ops = {
 	.get_info = sunxi_ram_get_info,
 };
 
