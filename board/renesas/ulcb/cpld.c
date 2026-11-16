@@ -172,7 +172,7 @@ static int renesas_ulcb_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops renesas_ulcb_sysreset = {
+static const struct sysreset_ops renesas_ulcb_sysreset = {
 	.request	= renesas_ulcb_sysreset_request,
 };
 
