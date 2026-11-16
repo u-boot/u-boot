@@ -29,7 +29,7 @@
 static z_stream stream;
 
 /* Returns length of decompressed data. */
-int cramfs_uncompress_block (void *dst, void *src, int srclen)
+int cramfs_uncompress_block (void *dst, int dstlen, void *src, int srclen)
 {
 	int err;
 
@@ -39,7 +39,7 @@ int cramfs_uncompress_block (void *dst, void *src, int srclen)
 	stream.avail_in = srclen;
 
 	stream.next_out = dst;
-	stream.avail_out = 4096 * 2;
+	stream.avail_out = dstlen;
 
 	err = inflate (&stream, Z_FINISH);
 

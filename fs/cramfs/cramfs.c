@@ -211,13 +211,20 @@ static int cramfs_uncompress (unsigned long begin, unsigned long offset,
 	unsigned long curr_block = (CRAMFS_GET_OFFSET (inode) +
 				    (((CRAMFS_24 (inode->size)) +
 				      4095) >> 12)) << 2;
+	int inode_size = CRAMFS_24 (inode->size);
 	int size, total_size = 0;
 	int i;
 
 	cramfs_uncompress_init ();
 
-	for (i = 0; i < ((CRAMFS_24 (inode->size) + 4095) >> 12); i++) {
+	for (i = 0; i < ((inode_size + 4095) >> 12); i++) {
+		/*
+		 * Bound each block's decompressed output to the remaining
+		 * declared size. Otherwise a crafted block can inflate past
+		 * the destination buffer (which is sized from inode->size).
+		 */
 		size = cramfs_uncompress_block ((void *) loadoffset,
+						inode_size - total_size,
 						(void *) (begin + curr_block),
 						(CRAMFS_32 (block_ptrs[i]) -
 						 curr_block));

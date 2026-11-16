@@ -93,7 +93,7 @@ struct cramfs_super {
 #define CRAMFS_SET_NAMELEN(x,y) ((x)->namelen = (y))
 
 /* Uncompression interfaces to the underlying zlib */
-int cramfs_uncompress_block(void *dst, void *src, int srclen);
+int cramfs_uncompress_block(void *dst, int dstlen, void *src, int srclen);
 int cramfs_uncompress_init(void);
 int cramfs_uncompress_exit(void);
 
