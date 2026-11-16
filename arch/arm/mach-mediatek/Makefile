@@ -4,6 +4,9 @@ obj-$(CONFIG_ARM64) += armv8-mem-map.o
 obj-y	+= cpu.o
 obj-$(CONFIG_MTK_TZ_MOVABLE)	+= tzcfg.o
 obj-$(CONFIG_XPL_BUILD)	+= spl.o
+ifndef CONFIG_XPL_BUILD
+obj-$(CONFIG_MTK_DRAM_DESC_HANDOFF) += dram_desc.o
+endif
 obj-$(CONFIG_$(PHASE_)MTK_FIRMWARE_AB) += spl_ab.o mtk_ab.o
 obj-$(CONFIG_$(PHASE_)MTK_BROM_DOWNLOAD_AGENT_FASTBOOT) += download_agent.o
 obj-$(CONFIG_$(PHASE_)MTK_EARLY_DCACHE) += early_caches.o

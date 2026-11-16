@@ -366,6 +366,8 @@ config MTK_DRAM_DESC_HANDOFF
 	bool "Require the DRAM description in a transfer list"
 	depends on BLOBLIST
 	depends on SPL_BLOBLIST || !SPL
+	depends on !MTK_TZ_MOVABLE
+	select OF_SYSTEM_SETUP
 	help
 	  The DRAM size and the memory reserved for the DRAM controller depend
 	  on the DRAM fitted to the board, so the devicetree built into U-Boot
@@ -373,7 +375,9 @@ config MTK_DRAM_DESC_HANDOFF
 	  describes them instead, with a devicetree overlay in a Firmware
 	  Handoff transfer list.
 
-	  Make SPL stop if it does not receive such an overlay.
+	  Make SPL stop if it does not receive such an overlay, and pass the
+	  no-map reserved memory regions of the control devicetree on to the
+	  OS.
 
 config MTK_TZ_MOVABLE
 	select ARCH_MISC_INIT
