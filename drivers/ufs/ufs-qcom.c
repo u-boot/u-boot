@@ -679,7 +679,7 @@ static int ufs_qcom_mcq_config_resource(struct ufs_hba *hba)
 	return 0;
 }
 
-static struct ufs_hba_ops ufs_qcom_hba_ops = {
+static const struct ufs_hba_ops ufs_qcom_hba_ops = {
 	.init			= ufs_qcom_init,
 	.get_max_pwr_mode	= ufs_get_max_pwr_mode,
 	.hce_enable_notify	= ufs_qcom_hce_enable_notify,

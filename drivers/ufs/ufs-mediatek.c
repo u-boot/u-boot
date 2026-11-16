@@ -373,7 +373,7 @@ static int ufs_mtk_device_reset(struct ufs_hba *hba)
 	return 0;
 }
 
-static struct ufs_hba_ops ufs_mtk_hba_ops = {
+static const struct ufs_hba_ops ufs_mtk_hba_ops = {
 	.init			= ufs_mtk_init,
 	.hce_enable_notify	= ufs_mtk_hce_enable_notify,
 	.link_startup_notify	= ufs_mtk_link_startup_notify,

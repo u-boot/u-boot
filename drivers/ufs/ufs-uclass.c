@@ -2276,7 +2276,7 @@ static void ufshcd_mcq_init(struct ufs_hba *hba)
 	dev_dbg(hba->dev, "using MCQ\n");
 }
 
-int ufshcd_probe(struct udevice *ufs_dev, struct ufs_hba_ops *hba_ops)
+int ufshcd_probe(struct udevice *ufs_dev, const struct ufs_hba_ops *hba_ops)
 {
 	struct ufs_hba *hba = dev_get_uclass_priv(ufs_dev);
 	struct scsi_plat *scsi_plat;
@@ -2396,7 +2396,7 @@ static int ufs_scsi_buffer_aligned(struct udevice *scsi_dev, struct bounce_buffe
 }
 #endif	/* CONFIG_BOUNCE_BUFFER */
 
-static struct scsi_ops ufs_ops = {
+static const struct scsi_ops ufs_ops = {
 	.exec		= ufs_scsi_exec,
 #if IS_ENABLED(CONFIG_BOUNCE_BUFFER)
 	.buffer_aligned	= ufs_scsi_buffer_aligned,
