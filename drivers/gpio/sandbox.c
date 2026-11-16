@@ -561,7 +561,7 @@ static int sandbox_pinctrl_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct pinctrl_ops sandbox_pinctrl_gpio_ops = {
+static const struct pinctrl_ops sandbox_pinctrl_gpio_ops = {
 	.get_pin_name		= sb_pinctrl_get_pin_name,
 	.get_pins_count		= sb_pinctrl_get_pins_count,
 	.get_pin_muxing		= sb_pinctrl_get_pin_muxing,
