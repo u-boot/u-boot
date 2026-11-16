@@ -237,7 +237,7 @@ static int imx8ulp_mu_bind(struct udevice *dev)
 	return 0;
 }
 
-static struct misc_ops imx8ulp_mu_ops = {
+static const struct misc_ops imx8ulp_mu_ops = {
 	.call = imx8ulp_mu_call,
 };
 

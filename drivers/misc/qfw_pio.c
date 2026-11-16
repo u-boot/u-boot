@@ -56,7 +56,7 @@ static int qfw_pio_probe(struct udevice *dev)
 	return qfw_register(dev);
 }
 
-static struct dm_qfw_ops qfw_pio_ops = {
+static const struct dm_qfw_ops qfw_pio_ops = {
 	.read_entry_io = qfw_pio_read_entry_io,
 	.read_entry_dma = qfw_pio_read_entry_dma,
 };

@@ -219,7 +219,7 @@ static int cros_ec_probe(struct udevice *dev)
 	return cros_ec_register(dev);
 }
 
-static struct dm_cros_ec_ops cros_ec_ops = {
+static const struct dm_cros_ec_ops cros_ec_ops = {
 	.command = cros_ec_i2c_command,
 	.packet = cros_ec_i2c_packet,
 };

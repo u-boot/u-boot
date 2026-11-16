@@ -109,7 +109,7 @@ static int qfw_sandbox_probe(struct udevice *dev)
 	return qfw_register(dev);
 }
 
-static struct dm_qfw_ops qfw_sandbox_ops = {
+static const struct dm_qfw_ops qfw_sandbox_ops = {
 	.read_entry_io = qfw_sandbox_read_entry_io,
 	.read_entry_dma = qfw_sandbox_read_entry_dma,
 };

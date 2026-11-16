@@ -242,7 +242,7 @@ static int sandbox_p2sb_emul_map_physmem(struct udevice *dev,
 	return 0;
 }
 
-static struct dm_pci_emul_ops sandbox_p2sb_emul_emul_ops = {
+static const struct dm_pci_emul_ops sandbox_p2sb_emul_emul_ops = {
 	.read_config = sandbox_p2sb_emul_read_config,
 	.write_config = sandbox_p2sb_emul_write_config,
 	.read_io = sandbox_p2sb_emul_read_io,
