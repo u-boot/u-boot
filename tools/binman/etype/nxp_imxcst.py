@@ -78,7 +78,9 @@ class Entry_nxp_imxcst(Entry_mkimage):
         Returns:
             ConfigParser instance
         """
-        config = configparser.ConfigParser()
+        # Disable interpolation, since values like PKCS#11 URIs may contain
+        # percent-encoded characters
+        config = configparser.ConfigParser(interpolation=None)
         # Do not make key names lowercase
         config.optionxform = str
         config.read_string(template)
