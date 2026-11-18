@@ -251,7 +251,7 @@ void fastboot_spi_flash_erase(const char *cmd, char *response)
 
 	ret = spi_flash_erase(flash, part_info.start, part_info.size);
 	if (ret < 0) {
-		pr_err("failed erasing from SPI flash");
+		pr_err("failed erasing from SPI flash\n");
 		goto fail;
 	}
 
