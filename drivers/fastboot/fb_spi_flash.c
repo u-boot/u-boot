@@ -12,6 +12,7 @@
 #include <spi_flash.h>
 #include <dm.h>
 #include <dm/device-internal.h>
+#include <linux/errno.h>
 
 static struct spi_flash *flash;
 
@@ -70,13 +71,16 @@ static int fastboot_spi_flash_probe(void)
 	if (!ret)
 		device_remove(new, DM_REMOVE_NORMAL);
 
-	spi_flash_probe_bus_cs(bus, cs, &new);
-	flash = dev_get_uclass_priv(new);
-	if (!flash) {
+	ret = spi_flash_probe_bus_cs(bus, cs, &new);
+	if (ret) {
 		printf("Failed to initialize SPI flash at %u:%u (error %d)\n",
 		       bus, cs, ret);
-		return 1;
+		return ret;
 	}
+
+	flash = dev_get_uclass_priv(new);
+	if (!flash)
+		return -ENODEV;
 
 	return 0;
 }
