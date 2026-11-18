@@ -52,6 +52,7 @@ static int raw_part_get_info_by_name(const char *name,
 
 	part_info->start = simple_strtoul(argv[0], NULL, 0);
 	part_info->size = simple_strtoul(argv[1], NULL, 0);
+	part_info->blksz = 1;
 	strlcpy((char *)part_info->name, name, PART_NAME_LEN);
 
 	return 0;
