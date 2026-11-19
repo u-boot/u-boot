@@ -367,7 +367,7 @@ int pci_bus_read_config(const struct udevice *bus, pci_dev_t bdf, int offset,
 	struct dm_pci_ops *ops;
 
 	ops = pci_get_ops(bus);
-	if (!ops->read_config) {
+	if (!ops || !ops->read_config) {
 		*valuep = pci_conv_32_to_size(~0, offset, size);
 		return -ENOSYS;
 	}
