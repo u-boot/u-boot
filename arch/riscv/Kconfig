@@ -513,8 +513,8 @@ config SBI_V02
 	  single hart needs to boot and enter the operating system. The booting
 	  hart can bring up secondary harts one by one afterwards.
 
-	  Choose this option if OpenSBI release v0.7 or above is used together
-	  with U-Boot.
+	  Choose this option if the SBI implementation used with U-Boot conforms
+	  to RISC-V SBI specification v0.2 or later.
 
 endchoice
 
