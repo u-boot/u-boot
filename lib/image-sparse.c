@@ -303,6 +303,7 @@ int write_sparse_image(struct sparse_storage *info,
 			info->mssg("Unknown chunk type", response);
 			return -1;
 		}
+		schedule();
 	}
 
 	debug("Wrote %d blocks, expected to write %d blocks\n",
