@@ -72,6 +72,26 @@ To examine the boot process with the QEMU virt machine, you can follow the
 steps in the "Running U-Boot SPL" section of the following document:
 :doc:`../board/emulation/qemu-riscv`.
 
+SBI firmware
+------------
+
+Set ``OPENSBI`` to the path to the SBI firmware binary when building an
+image that packages external SBI firmware. With ``CONFIG_SPL_OPENSBI``,
+SPL starts the firmware using the ``FW_DYNAMIC`` handoff.
+
+* `OpenSBI <https://github.com/riscv-software-src/opensbi>`_
+* `RustSBI <https://github.com/rustsbi/rustsbi/>`_
+
+To build with RustSBI dynamic firmware, use::
+
+    make OPENSBI=/path/to/rustsbi-prototyper-dynamic.bin
+
+For firmware that requires a fixed link address, use the firmware load
+address configured for the board.
+
+SPL passes ``CONFIG_SPL_OPENSBI_SCRATCH_OPTIONS`` in the ``FW_DYNAMIC``
+handoff. The print flags described in the Kconfig help apply to OpenSBI.
+
 Toolchain
 ---------
 
