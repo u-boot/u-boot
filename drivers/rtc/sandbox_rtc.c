@@ -28,6 +28,8 @@ static int sandbox_rtc_get(struct udevice *dev, struct rtc_time *time)
 	time->tm_mon  = buf[REG_MON - REG_SEC];
 	time->tm_year = buf[REG_YEAR - REG_SEC] + 1900;
 	time->tm_wday = buf[REG_WDAY - REG_SEC];
+	time->tm_yday = 0;
+	time->tm_isdst = 0;
 
 	return 0;
 }
