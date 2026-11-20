@@ -20,6 +20,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #include "memmap/t6002.h"
 #include "memmap/t6020.h"
 #include "memmap/t6022.h"
+#include "memmap/t6030.h"
 #include "memmap/t8103.h"
 #include "memmap/t8122.h"
 
@@ -72,6 +73,10 @@ void build_mem_map(void)
 		mem_map = t6022_mem_map;
 	else if (of_machine_is_compatible("apple,t8122"))
 		mem_map = t8122_mem_map;
+	else if (of_machine_is_compatible("apple,t6030") ||
+		 of_machine_is_compatible("apple,t6031") ||
+		 of_machine_is_compatible("apple,t6034"))
+		mem_map = t6030_mem_map;
 	else
 		panic("Unsupported SoC\n");
 
