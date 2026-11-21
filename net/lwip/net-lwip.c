@@ -83,8 +83,8 @@ static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 	}
 
 	if (CONFIG_IS_ENABLED(LWIP_DEBUG_RXTX)) {
-		printf("net_lwip_tx: %u bytes, udev %s\n", plen, udev->name);
-		print_hex_dump("net_lwip_tx: ", 0, 16, 1, pp, plen, true);
+		printf("%s: %u bytes, udev %s\n", __func__, plen, udev->name);
+		print_hex_dump("TX: ", 0, 16, 1, pp, plen, true);
 	}
 
 	err = eth_get_ops(udev)->send(udev, pp, plen);
@@ -641,9 +641,9 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 				pcap_post(packet, len, false);
 
 			if (CONFIG_IS_ENABLED(LWIP_DEBUG_RXTX)) {
-				printf("net_lwip_tx: %u bytes, udev %s \n", len,
+				printf("%s: %u bytes, udev %s \n", __func__, len,
 				       udev->name);
-				print_hex_dump("net_lwip_rx: ", 0, 16, 1,
+				print_hex_dump("RX: ", 0, 16, 1,
 					       packet, len, true);
 			}
 
