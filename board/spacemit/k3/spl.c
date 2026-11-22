@@ -96,7 +96,7 @@ int spl_board_init_f(void)
 
 u32 spl_boot_device(void)
 {
-	return BOOT_DEVICE_NONE;
+	return BOOT_DEVICE_SPI;
 }
 
 void *board_spl_fit_buffer_addr(ulong fit_size, int sectors, int bl_len)
