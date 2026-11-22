@@ -98,3 +98,8 @@ u32 spl_boot_device(void)
 {
 	return BOOT_DEVICE_NONE;
 }
+
+void *board_spl_fit_buffer_addr(ulong fit_size, int sectors, int bl_len)
+{
+	return (void *)CONFIG_SPL_LOAD_FIT_ADDRESS;
+}
