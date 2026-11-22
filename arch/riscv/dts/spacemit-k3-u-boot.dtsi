@@ -63,6 +63,14 @@
 	bootph-pre-ram;
 };
 
+&uart0_0_cfg {
+	bootph-pre-ram;
+
+	uart0-0-pins {
+		bootph-pre-ram;
+	};
+};
+
 &vctcxo_1m {
 	bootph-pre-ram;
 };
@@ -73,4 +81,24 @@
 
 &vctcxo_3m {
 	bootph-pre-ram;
+};
+
+&qspi {
+	bootph-pre-ram;
+
+	flash@0 {
+		bootph-pre-ram;
+	};
+};
+
+&qspi_cfg {
+	bootph-pre-ram;
+
+	qspi-pins {
+		bootph-pre-ram;
+	};
+
+	qspi-cs0-pins {
+		bootph-pre-ram;
+	};
 };
