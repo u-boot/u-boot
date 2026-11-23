@@ -19,3 +19,13 @@ void mtk_early_enable_dcache(void)
 	gd->arch.tlb_size = MTK_EARLY_TLB_SIZE;
 	dcache_enable();
 }
+
+/*
+ * Turn the data cache off and clear tlb_fillptr, so that the next
+ * dcache_enable() sets up the page tables reserved by arch_reserve_mmu()
+ */
+void mtk_early_disable_dcache(void)
+{
+	dcache_disable();
+	gd->arch.tlb_fillptr = 0;
+}

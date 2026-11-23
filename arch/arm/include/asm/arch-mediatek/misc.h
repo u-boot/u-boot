@@ -15,5 +15,6 @@
 #define APSW_VER		0x0c
 
 void mtk_early_enable_dcache(void);
+void mtk_early_disable_dcache(void);
 
 #endif /* __MEDIATEK_MISC_H_ */

@@ -221,6 +221,14 @@ config MTK_BROM_HEADER_INFO
 	default "media=emmc" if TARGET_MT8516 || TARGET_MT8365 || TARGET_MT8366 || TARGET_MT8183 || TARGET_MT8195
 	default "lk=1" if TARGET_MT7623
 
+config MTK_EARLY_DCACHE
+	bool "Enable caches before relocation"
+	depends on ARM64 && !SYS_DCACHE_OFF
+	default y if TARGET_MT8188
+	help
+	  Enable the MMU and caches before relocation, using temporary
+	  page tables.
+
 config SPL_MTK_EARLY_DCACHE
 	bool "Enable caches in SPL"
 	depends on SPL && ARM64 && !SPL_SYS_DCACHE_OFF
@@ -231,7 +239,7 @@ config SPL_MTK_EARLY_DCACHE
 
 config MTK_EARLY_TLB_ADDR
 	hex "Address of the early page tables"
-	depends on SPL_MTK_EARLY_DCACHE
+	depends on MTK_EARLY_DCACHE || SPL_MTK_EARLY_DCACHE
 	default 0x401f8000 if TARGET_MT8188
 	help
 	  Address of the 32 KiB of page tables used while the early
