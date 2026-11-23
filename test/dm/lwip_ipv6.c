@@ -832,19 +832,38 @@ static int ip6_test_config(struct unit_test_state *uts, struct ip6_test *test)
 		"2001:db8:0:0:0:0:1:", ":2001:db8:0:0:0:0:1", "2001:db8:::1",
 		"2001:db8:0:0:0:0:0:1::", "::2001:db8:0:0:0:0:0:1",
 		"2001:db8::10/18446744073709551680", "2001:db8::10/4294967360",
+		"::ffff:192.0.2.1", "::192.0.2.1", "ff02::192.0.2.1",
+		"2001:db8::192.0.2", "2001:db8::192..2.1", "2001:db8::192.00.2.1",
+		"2001:db8::192.0.2.256", "2001:db8::192.0.2.1:2", "2001:db8::192.0.2.1x",
+		"1:2:3:4:5:192.0.2.1", "1:2:3:4:5:6::192.0.2.1", "1:2:3:4:5:6:7:192.0.2.1",
 	};
 	static const char *const valid[] = {
 		"2001:db8:0:0:0:0:0:1", "2001:db8::1", "2001:db8:0:0:0:0:1::",
 		"::2001:db8:0:0:0:0:1", "2001::", "2001:0:0:0:0:0:0:0",
 	};
+	static const struct {
+		const char *mixed, *hex;
+	} literals[] = {
+		{ "2001:db8::192.0.2.1", "2001:db8::c000:201" },
+		{ "2001::abcd:0.0.0.0", "2001::abcd:0:0" },
+		{ "1:2:3:4:5:6:255.0.0.255", "1:2:3:4:5:6:ff00:ff" },
+	};
 	struct net_lwip_ctx other = {};
 	ip6_addr_t expected;
+	ip_addr_t addr;
 	ip4_addr_t ip4;
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(valid); i++)
 		ut_assertok(net_lwip_ip6_aton(valid[i], &expected));
 	ut_assertok(net_lwip_start(&test->net, NET_LWIP_ADDR_ENV_FLEXIBLE));
+	for (i = 0; i < ARRAY_SIZE(literals); i++) {
+		ut_assert(ip6addr_aton(literals[i].hex, &expected));
+		ut_assertok(net_lwip_resolve(&test->net, literals[i].mixed, &addr,
+					     IPADDR_TYPE_ANY));
+		ut_assert(IP_IS_V6(&addr));
+		ut_assert(ip6_addr_zoneless_eq(&expected, ip_2_ip6(&addr)));
+	}
 	ip4 = *netif_ip4_addr(test->net.netif);
 	for (i = 0; i < ARRAY_SIZE(invalid); i++) {
 		ut_assertok(env_set("ip6addr", invalid[i]));
@@ -852,12 +871,12 @@ static int ip6_test_config(struct unit_test_state *uts, struct ip6_test *test)
 		ut_assert(ip6_addr_isinvalid(netif_ip6_addr_state(test->net.netif, 0)));
 		ut_assert(ip4_addr_cmp(&ip4, netif_ip4_addr(test->net.netif)));
 	}
-	ut_assertok(env_set("ip6addr", "2001:db8:1::10/00064"));
+	ut_assertok(env_set("ip6addr", "2001:0db8:1234:5678:9abc:def0:192.168.100.200/00064"));
 	ut_assertok(env_set("gatewayip6", "ff02::1"));
 	ut_asserteq(-EINVAL, net_lwip_ip6_init(&test->net));
 	ut_assertok(env_set("gatewayip6", "fe80::1"));
 	ut_assertok(net_lwip_ip6_init(&test->net));
-	ip6addr_aton("2001:db8:1::10", &expected);
+	ip6addr_aton("2001:db8:1234:5678:9abc:def0:c0a8:64c8", &expected);
 	ut_assert(ip6_addr_zoneless_eq(&expected, netif_ip6_addr(test->net.netif, 1)));
 	ut_asserteq(IP6_ADDR_TENTATIVE, netif_ip6_addr_state(test->net.netif, 1));
 	ut_assertok(net_lwip_ip6_init(&test->net));
@@ -1379,7 +1398,7 @@ static int ip6_test_dns(struct unit_test_state *uts, struct ip6_test *test)
 	ulong start;
 
 	ut_assertok(env_set("ipaddr", NULL));
-	ut_assertok(env_set("dnsip6", "fe80::2"));
+	ut_assertok(env_set("dnsip6", "fe80::0.0.0.2"));
 	ut_assertok(run_command("dns ipv6.test dnsresult -ipv6", 0));
 	ut_asserteq_str("FE80::2", env_get("dnsresult"));
 	ut_assertok(run_command("ping6 ping.test", 0));

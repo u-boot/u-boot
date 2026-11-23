@@ -403,43 +403,88 @@ void net_lwip_ip6_update_lifetimes(void)
 	nd6_age_lifetimes(min_t(u64, elapsed, U32_MAX));
 }
 
+static int parse_ip4_tail(const char *p, u8 *bytes)
+{
+	for (int i = 0; i < 4; i++) {
+		const char *start = p;
+		unsigned int value;
+
+		while (isdigit(*p))
+			p++;
+		if ((p - start > 1 && *start == '0') ||
+		    net_lwip_parse_decimal(start, p - start, 255, &value))
+			return -EINVAL;
+		bytes[i] = value;
+		if (i != 3 && *p++ != '.')
+			return -EINVAL;
+	}
+
+	return *p ? -EINVAL : 0;
+}
+
 int net_lwip_ip6_aton(const char *text, ip6_addr_t *addr)
 {
 	const char *p = text;
-	unsigned int groups = 0;
-	bool compressed = false;
+	__be16 words[8];
+	int nr = 0, gap = -1;
 
-	/* Validate groups and compression before using lwIP's permissive parser. */
 	if (*p == ':') {
 		if (*++p != ':')
 			return -EINVAL;
-		compressed = true;
+		gap = 0;
 		p++;
 	}
 	while (*p) {
 		const char *start = p;
+		unsigned int value = 0;
 
-		while (isxdigit(*p))
-			p++;
-		if (p == start || p - start > 4 || ++groups > 8)
+		if (nr == ARRAY_SIZE(words))
 			return -EINVAL;
+		while (isxdigit(*p)) {
+			if (p - start == 4)
+				return -EINVAL;
+			value = (value << 4) | hex_to_bin(*p++);
+		}
+		if (*p == '.') {
+			u8 bytes[4];
+
+			/* A final dotted quad occupies two 16-bit groups. */
+			if (nr + 2 > ARRAY_SIZE(words) || parse_ip4_tail(start, bytes))
+				return -EINVAL;
+			words[nr] = htons((bytes[0] << 8) | bytes[1]);
+			words[nr + 1] = htons((bytes[2] << 8) | bytes[3]);
+			nr += 2;
+			break;
+		}
+		if (p == start)
+			return -EINVAL;
+		words[nr++] = htons(value);
 		if (!*p)
 			break;
 		if (*p++ != ':')
 			return -EINVAL;
 		if (*p == ':') {
-			if (compressed)
+			if (gap >= 0)
 				return -EINVAL;
-			compressed = true;
+			gap = nr;
 			p++;
 		} else if (!*p) {
 			return -EINVAL;
 		}
 	}
-	if (compressed ? groups >= 8 : groups != 8)
+	if (gap >= 0) {
+		int zeros = ARRAY_SIZE(words) - nr;
+
+		if (!zeros)
+			return -EINVAL;
+		memmove(words + gap + zeros, words + gap, (nr - gap) * sizeof(*words));
+		memset(words + gap, 0, zeros * sizeof(*words));
+	} else if (nr != ARRAY_SIZE(words)) {
 		return -EINVAL;
-	if (!ip6addr_aton(text, addr) || ip6_addr_isany(addr) ||
-	    ip6_addr_ismulticast(addr) || ip6_addr_isloopback(addr) ||
+	}
+	memcpy(addr->addr, words, sizeof(words));
+	ip6_addr_clear_zone(addr);
+	if (ip6_addr_isany(addr) || ip6_addr_ismulticast(addr) || ip6_addr_isloopback(addr) ||
 	    ip6_addr_isipv4mappedipv6(addr) || ip6_addr_isipv4compat(addr))
 		return -EINVAL;
 
@@ -450,7 +495,8 @@ static int net_lwip_ip6_env(const char *name, ip6_addr_t *addr, unsigned int *pr
 {
 	const char *value = env_get(name);
 	char text[IP6ADDR_STRLEN_MAX];
-	char *slash;
+	const char *slash;
+	size_t len;
 	unsigned int bits;
 
 	ip6_addr_set_zero(addr);
@@ -458,15 +504,17 @@ static int net_lwip_ip6_env(const char *name, ip6_addr_t *addr, unsigned int *pr
 		*prefix = 64;
 	if (!value || !*value)
 		return 0;
-	if (strlcpy(text, value, sizeof(text)) >= sizeof(text))
+	slash = strchr(value, '/');
+	len = slash ? slash - value : strlen(value);
+	if (len >= sizeof(text))
 		goto invalid;
-	slash = strchr(text, '/');
+	memcpy(text, value, len);
+	text[len] = '\0';
 	if (slash) {
 		if (!prefix || net_lwip_parse_decimal(slash + 1, strlen(slash + 1),
 						      128, &bits))
 			goto invalid;
 		*prefix = bits;
-		*slash = '\0';
 	}
 	if (net_lwip_ip6_aton(text, addr))
 		goto invalid;
@@ -1063,16 +1111,23 @@ int net_lwip_poll(void)
 	return ret;
 }
 
+bool net_lwip_parse_ip(const char *text, ip_addr_t *addr)
+{
+#if CONFIG_IS_ENABLED(IPV6)
+	if (strchr(text, ':')) {
+		IP_SET_TYPE_VAL(*addr, IPADDR_TYPE_V6);
+		return !net_lwip_ip6_aton(text, ip_2_ip6(addr));
+	}
+#endif
+	return ipaddr_aton(text, addr);
+}
+
 int net_lwip_resolve(struct net_lwip_ctx *ctx, const char *name,
 		     ip_addr_t *addr, u8 type)
 {
-	if (ipaddr_aton(name, addr)) {
+	if (net_lwip_parse_ip(name, addr)) {
 		if (type != IPADDR_TYPE_ANY && IP_GET_TYPE(addr) != type)
 			return -EAFNOSUPPORT;
-#if CONFIG_IS_ENABLED(IPV6)
-		if (IP_IS_V6(addr))
-			return net_lwip_ip6_aton(name, ip_2_ip6(addr));
-#endif
 		return 0;
 	}
 	/* A malformed address is not a DNS hostname. */

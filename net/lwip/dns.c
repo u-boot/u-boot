@@ -85,13 +85,8 @@ int net_lwip_dns_refresh(struct net_lwip_ctx *net)
 		if (!value || !*value)
 			continue;
 		configured++;
-		if (!ipaddr_aton(value, &servers[count]) || ip_addr_isany(&servers[count]))
+		if (!net_lwip_parse_ip(value, &servers[count]) || ip_addr_isany(&servers[count]))
 			return -EINVAL;
-#if CONFIG_IS_ENABLED(IPV6)
-		if (IP_IS_V6(&servers[count]) &&
-		    net_lwip_ip6_aton(value, ip_2_ip6(&servers[count])))
-			return -EINVAL;
-#endif
 		ret = dns_server_ready(net, &servers[count]);
 		if (ret) {
 			pending |= ret == -EAGAIN;

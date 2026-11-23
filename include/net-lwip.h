@@ -82,6 +82,7 @@ void net_lwip_stop(struct net_lwip_ctx *ctx);
 int net_lwip_restart(struct net_lwip_ctx *ctx);
 int net_lwip_refresh(struct net_lwip_ctx *ctx);
 int net_lwip_poll(void);
+bool net_lwip_parse_ip(const char *text, ip_addr_t *addr);
 int net_lwip_resolve(struct net_lwip_ctx *ctx, const char *name,
 		     ip_addr_t *addr, u8 type);
 int net_lwip_prepare_addr(struct net_lwip_ctx *ctx, ip_addr_t *addr);
