@@ -184,7 +184,7 @@ struct lwip_test_http_ctx {
 };
 
 static void lwip_test_http_result(void *arg, httpc_result_t result,
-				  u32_t rx_content_len, u32_t server_response,
+				  u64_t rx_content_len, u32_t server_response,
 				  err_t err)
 {
 	struct lwip_test_http_ctx *ctx = arg;

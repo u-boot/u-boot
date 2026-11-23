@@ -141,8 +141,8 @@ typedef struct _httpc_state
   altcp_recv_fn recv_fn;
   const httpc_connection_t *conn_settings;
   void* callback_arg;
-  u32_t rx_content_len;
-  u32_t hdr_content_len;
+  u64_t rx_content_len;
+  u64_t hdr_content_len;
   httpc_parse_state_t parse_state;
 #if LWIP_DNS
   u8_t dns_pending;
@@ -296,7 +296,7 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
 
 /** Wait for all headers to be received, return its length and content-length (if available) */
 static err_t
-http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len)
+http_wait_headers(struct pbuf *p, u64_t *content_length, u16_t *total_header_len)
 {
   u16_t end1 = pbuf_memfind(p, "\r\n\r\n", 4, 0);
   if (end1 < (0xFFFF - 2)) {
@@ -314,11 +314,15 @@ http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len
         u16_t content_len_num_len = (u16_t)(content_len_line_end - content_len_hdr - 16);
         if (content_len_num_len < sizeof(content_len_num)) {
           if (pbuf_copy_partial(p, content_len_num, content_len_num_len, content_len_hdr + 16) == content_len_num_len) {
-            int len;
-            content_len_num[content_len_num_len] = 0;
-            len = atoi(content_len_num);
-            if ((len >= 0) && ((u32_t)len < HTTPC_CONTENT_LEN_INVALID)) {
-              *content_length = (u32_t)len;
+            u64_t len = 0;
+            u16_t i;
+            /* at most 15 digits fit in content_len_num: no overflow */
+            for (i = 0; (i < content_len_num_len) &&
+                 (content_len_num[i] >= '0') && (content_len_num[i] <= '9'); i++) {
+              len = len * 10 + (u64_t)(content_len_num[i] - '0');
+            }
+            if (i > 0) {
+              *content_length = len;
             }
           }
         }
@@ -802,7 +806,7 @@ typedef struct _httpc_filestate
   void *callback_arg;
 } httpc_filestate_t;
 
-static void httpc_fs_result(void *arg, httpc_result_t httpc_result, u32_t rx_content_len,
+static void httpc_fs_result(void *arg, httpc_result_t httpc_result, u64_t rx_content_len,
   u32_t srv_res, err_t err);
 
 /** Initialize http client state for download to file system */
@@ -862,7 +866,7 @@ httpc_fs_free(httpc_filestate_t *filestate)
 
 /** Connection closed (success or error) */
 static void
-httpc_fs_result(void *arg, httpc_result_t httpc_result, u32_t rx_content_len,
+httpc_fs_result(void *arg, httpc_result_t httpc_result, u64_t rx_content_len,
                 u32_t srv_res, err_t err)
 {
   httpc_filestate_t *filestate = (httpc_filestate_t *)arg;

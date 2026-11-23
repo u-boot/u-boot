@@ -21,6 +21,7 @@
 #define SERVER_NAME_SIZE 254
 #define HTTP_PORT_DEFAULT 80
 #define HTTPS_PORT_DEFAULT 443
+#define HASHES_PER_LINE 65
 
 enum done_state {
 	NOT_DONE = 0,
@@ -39,6 +40,7 @@ struct wget_ctx {
 	ulong start_time;
 	u64 content_len;
 	ulong hash_count;
+	ulong blocks;
 	enum done_state done;
 	bool aborted;
 };
@@ -190,6 +192,16 @@ static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
 	if (wget_info->silent)
 		return 0;
 
+	if (ctx->content_len == HTTPC_CONTENT_LEN_INVALID) {
+		/* no length to scale to: a mark every 10 blocks */
+		if (++ctx->blocks % 10)
+			return 0;
+		putc('#');
+		if (++ctx->hash_count % HASHES_PER_LINE == 0)
+			putc('\n');
+		return 0;
+	}
+
 	pos = min(ctx->size, ctx->content_len);
 
 	while (ctx->content_len &&
@@ -229,7 +241,7 @@ out:
 }
 
 static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
-			    u32_t rx_content_len, u32_t srv_res, err_t err)
+			    u64_t rx_content_len, u32_t srv_res, err_t err)
 {
 	struct wget_ctx *ctx = arg;
 	ulong elapsed;
@@ -257,7 +269,8 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	}
 
 	/* Print hash marks for the last packet received */
-	if (!wget_info->silent) {
+	if (!wget_info->silent &&
+	    ctx->content_len != HTTPC_CONTENT_LEN_INVALID) {
 		while (ctx->hash_count < 49) {
 			putc('#');
 			ctx->hash_count++;
@@ -268,7 +281,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	if (!elapsed)
 		elapsed = 1;
 	if (!wget_info->silent) {
-		printf("\n%u bytes transferred in %lu ms (", rx_content_len,
+		printf("\n%llu bytes transferred in %lu ms (", rx_content_len,
 		       elapsed);
 		print_size(div_u64(rx_content_len, elapsed) * 1000, "/s)\n");
 		printf("Bytes transferred = %llu (%llx hex)\n", ctx->size,
@@ -289,7 +302,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 }
 
 static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct pbuf *hdr,
-				   u16_t hdr_len, u32_t content_len)
+				   u16_t hdr_len, u64_t content_len)
 {
 	struct wget_ctx *ctx = arg;
 
@@ -437,6 +450,7 @@ int wget_do_request(ulong dst_addr, char *uri)
 	ctx.start_time = 0;
 	ctx.content_len = 0;
 	ctx.hash_count = 0;
+	ctx.blocks = 0;
 	ctx.aborted = false;
 
 	ret = parse_url(uri, ctx.server_name, &ctx.port, &ctx.path, &is_https);
