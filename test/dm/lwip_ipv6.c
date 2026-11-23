@@ -87,6 +87,7 @@ struct ip6_test {
 	bool console_no_reply;
 	const char *http_host;
 	const char *http_target;
+	bool empty_http;
 	const char *boot_url;
 	const char *renew_boot_url;
 	const char *lease_dns;
@@ -615,6 +616,8 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 	struct ip6_test *test = ((struct eth_sandbox_priv *)dev_get_priv(dev))->priv;
 	static const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
 				       "Connection: close\r\n\r\nipv6-http";
+	static const char empty[] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n"
+				    "Connection: close\r\n\r\n";
 	u8 *tcp = (void *)(ip + 1), packet[20 + sizeof(response)] = {};
 	ip6_addr_t src, dst;
 	unsigned int header = (tcp[12] >> 4) * 4, len = IP6H_PLEN(ip), size = 20;
@@ -633,6 +636,9 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 		put_unaligned_be32(seq + 1, packet + 8);
 		packet[13] = 0x12;
 	} else if (len > header) {
+		const char *reply = test->empty_http ? empty : response;
+		size_t reply_len = strlen(reply);
+
 		if (!test->http_host ||
 		    !strnstr((char *)tcp + header, test->http_host, len - header) ||
 		    (test->http_target &&
@@ -642,8 +648,8 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 		put_unaligned_be32(1001, packet + 4);
 		put_unaligned_be32(seq + len - header, packet + 8);
 		packet[13] = 0x19;
-		memcpy(packet + 20, response, sizeof(response) - 1);
-		size += sizeof(response) - 1;
+		memcpy(packet + 20, reply, reply_len);
+		size += reply_len;
 	} else {
 		return 0;
 	}
@@ -1290,6 +1296,38 @@ static int dm_test_lwip_ip6_http_scheme(struct unit_test_state *uts)
 	return ip6_test_run(uts, ip6_test_http_scheme);
 }
 DM_TEST(dm_test_lwip_ip6_http_scheme, UTF_SCAN_FDT | UTF_CONSOLE);
+
+static int ip6_test_wget_autostart(struct unit_test_state *uts, struct ip6_test *test)
+{
+	const char *cmd = "wget 2100000 http://[fe80::2]:8080/ipv6.bin";
+	struct wget_http_info info = { .method = WGET_HTTP_METHOD_GET };
+
+	test->http_host = "Host: [fe80::2]:8080\r\n";
+	ut_assertok(env_set("autostart", "yes"));
+	image_load_addr = 0x2000000;
+	/* Internal clients fetch the same file without trying to boot it. */
+	ut_assertok(wget_request(0x2100000, "http://[fe80::2]:8080/ipv6.bin", &info));
+	ut_asserteq(0x2000000, image_load_addr);
+	ut_asserteq(CMD_RET_FAILURE, run_command(cmd, 0));
+	ut_assert_skip_to_line("Automatic boot of image at addr 0x02100000 ...");
+	ut_asserteq(0x2100000, image_load_addr);
+	image_load_addr = 0x2000000;
+	test->empty_http = true;
+	ut_assertok(run_command(cmd, 0));
+	ut_asserteq(0x2000000, image_load_addr);
+	ut_asserteq(3, test->http_requests);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_wget_autostart(struct unit_test_state *uts)
+{
+	if (!CONFIG_IS_ENABLED(CMD_WGET) || !CONFIG_IS_ENABLED(CMD_BOOTM))
+		return -EAGAIN;
+
+	return ip6_test_run(uts, ip6_test_wget_autostart);
+}
+
+DM_TEST(dm_test_lwip_ip6_wget_autostart, UTF_SCAN_FDT | UTF_CONSOLE);
 
 #if CONFIG_IS_ENABLED(WGET_CACERT) || CONFIG_IS_ENABLED(WGET_BUILTIN_CACERT)
 static int ip6_test_https_run(struct unit_test_state *uts,

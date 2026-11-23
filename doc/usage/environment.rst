@@ -139,6 +139,7 @@ autostart
     * scsiboot - boot from SCSI device
     * tftpboot - boot image via network using TFTP protocol
     * usbboot - boot from USB device
+    * wget - boot an image downloaded over HTTP or HTTPS
 
     If the environment variable autostart is not set to a value starting with
     1, y, Y, t, or T, an image passed to the "bootm" command will be copied to
