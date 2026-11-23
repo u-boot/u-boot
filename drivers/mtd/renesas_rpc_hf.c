@@ -136,6 +136,7 @@
 #define PRC_PHYCNT_OCTA_SA	BIT(23)
 #define PRC_PHYCNT_EXDS		BIT(21)
 #define RPC_PHYCNT_OCT		BIT(20)
+#define RPC_PHYCNT_HS		BIT(18)
 #define RPC_PHYCNT_WBUF2	BIT(4)
 #define RPC_PHYCNT_WBUF		BIT(2)
 #define RPC_PHYCNT_MEM(v)	(((v) & 0x3) << 0)
@@ -174,7 +175,7 @@ static int rpc_hf_mode(bool man)
 		return ret;
 
 	clrsetbits_le32(rpc_base + RPC_PHYCNT,
-		 RPC_PHYCNT_WBUF | RPC_PHYCNT_WBUF2 |
+		 RPC_PHYCNT_WBUF | RPC_PHYCNT_WBUF2 | RPC_PHYCNT_HS |
 		 RPC_PHYCNT_CAL | RPC_PHYCNT_MEM(3),
 		 RPC_PHYCNT_CAL | RPC_PHYCNT_MEM(3));
 
