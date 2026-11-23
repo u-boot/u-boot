@@ -12,6 +12,8 @@
 #include <dm.h>
 #include <i2c.h>
 #include <log.h>
+#include <mapmem.h>
+#include <memalign.h>
 #include <asm/cache.h>
 #include <asm/io.h>
 #include <linux/delay.h>
@@ -505,7 +507,11 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 			       struct i2c_msg *msgs,
 			       int num, int left_num)
 {
+	ALLOC_CACHE_ALIGN_BUFFER(u8, tx_buf, MAX_I2C_LEN);
+	ALLOC_CACHE_ALIGN_BUFFER(u8, rx_buf, MAX_I2C_LEN);
 	struct i2c_msg *msg_rx = NULL;
+	u64 tx_addr = map_to_sysmem(tx_buf);
+	u64 rx_addr = map_to_sysmem(rx_buf);
 	uint restart_flag = 0;
 	uint trans_error = 0;
 	uint irq_stat = 0;
@@ -567,32 +573,32 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	/* Clear DMA interrupt flag */
 	writel(I2C_DMA_INT_FLAG_NONE, priv->pdmabase + REG_INT_FLAG);
 
-	/* Flush cache for first msg */
-	flush_cache((ulong)msgs->buf, msgs->len);
-
 	/*
 	 * prepare buffer data to start transfer
 	 * three cases here: read, write, write then read
 	 */
 	if (priv->op & I2C_MASTER_WR) {
+		if (msgs->len)
+			memcpy(tx_buf, msgs->buf, msgs->len);
+		flush_cache((ulong)tx_buf, ALIGN(MAX_I2C_LEN, ARCH_DMA_MINALIGN));
+
 		/* Set DMA direction TX (w/ or w/o RX) */
 		writel(I2C_DMA_CON_TX, priv->pdmabase + REG_CON);
 
 		/* Write the tx buffer address to dma register */
-		writel((ulong)msgs->buf, priv->pdmabase + REG_TX_MEM_ADDR);
+		writel(lower_32_bits(tx_addr), priv->pdmabase + REG_TX_MEM_ADDR);
 		/* Write the tx length to dma register */
 		writel(msgs->len, priv->pdmabase + REG_TX_LEN);
 
 		if (priv->op & I2C_MASTER_RD) {
 			/* write then read */
 			msg_rx = msgs + 1;
-
-			/* Flush cache for second msg */
-			flush_cache((ulong)msg_rx->buf, msg_rx->len);
 		}
 	}
 
 	if (priv->op & I2C_MASTER_RD) {
+		flush_cache((ulong)rx_buf, ALIGN(MAX_I2C_LEN, ARCH_DMA_MINALIGN));
+
 		if (!msg_rx) {
 			/* Set DMA direction RX */
 			writel(I2C_DMA_CON_RX, priv->pdmabase + REG_CON);
@@ -601,7 +607,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 		}
 
 		/* Write the rx buffer address to dma register */
-		writel((ulong)msg_rx->buf, priv->pdmabase + REG_RX_MEM_ADDR);
+		writel(lower_32_bits(rx_addr), priv->pdmabase + REG_RX_MEM_ADDR);
 		/* Write the rx length to dma register */
 		writel(msg_rx->len, priv->pdmabase + REG_RX_LEN);
 	}
@@ -658,6 +664,12 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 				      msgs->addr, irq_stat);
 		}
 		mtk_i2c_init_hw(priv);
+	}
+
+	if (!ret && msg_rx && msg_rx->len) {
+		invalidate_dcache_range((ulong)rx_buf,
+					(ulong)rx_buf + ALIGN(MAX_I2C_LEN, ARCH_DMA_MINALIGN));
+		memcpy(msg_rx->buf, rx_buf, msg_rx->len);
 	}
 
 	return ret;
