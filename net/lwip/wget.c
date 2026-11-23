@@ -292,7 +292,9 @@ static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct 
 
 	wget_lwip_fill_info(hdr, hdr_len, content_len);
 
-	if (wget_info->check_buffer_size && (ulong)content_len > wget_info->buffer_size)
+	if (wget_info->check_buffer_size &&
+	    content_len != HTTPC_CONTENT_LEN_INVALID &&
+	    (ulong)content_len > wget_info->buffer_size)
 		return ERR_BUF;
 
 	ctx->content_len = content_len;
