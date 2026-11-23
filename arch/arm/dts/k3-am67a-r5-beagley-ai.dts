@@ -11,7 +11,7 @@
 
 #include "k3-am67a-beagley-ddr-lp4.dtsi"
 #include "k3-am62a-ddr.dtsi"
-#include "k3-am67a-r5.dtsi"
+#include "k3-j722s-r5.dtsi"
 
 /* WKUP UART0 is used for DM firmware logs */
 &wkup_uart0 {
