@@ -526,7 +526,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 		restart_flag = I2C_RS_TRANSFER;
 
 	control_reg = i2c_readl(priv, REG_CONTROL) &
-		~(I2C_CONTROL_DIR_CHANGE | I2C_CONTROL_RS);
+		~(I2C_CONTROL_DIR_CHANGE | I2C_CONTROL_RS | I2C_CONTROL_DMA_EN);
 
 	if (priv->speed > MAX_FS_MODE_SPEED || num > 1)
 		control_reg |= I2C_CONTROL_RS;
@@ -534,7 +534,8 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	if (priv->op == I2C_MASTER_WRRD)
 		control_reg |= I2C_CONTROL_DIR_CHANGE | I2C_CONTROL_RS;
 
-	control_reg |= I2C_CONTROL_DMA_EN;
+	if (!priv->zero_len)
+		control_reg |= I2C_CONTROL_DMA_EN;
 	i2c_writel(priv, REG_CONTROL, control_reg);
 
 	/* set start condition */
@@ -569,6 +570,10 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 		i2c_writel(priv, REG_TRANSFER_LEN, msgs->len);
 		i2c_writel(priv, REG_TRANSAC_LEN, num);
 	}
+
+	/* Address-only probes have no data for DMA to transfer. */
+	if (priv->zero_len)
+		goto start;
 
 	/* Clear DMA interrupt flag */
 	writel(I2C_DMA_INT_FLAG_NONE, priv->pdmabase + REG_INT_FLAG);
@@ -614,6 +619,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 
 	writel(I2C_DMA_START_EN, priv->pdmabase + REG_EN);
 
+start:
 	if (!priv->auto_restart) {
 		start_reg = I2C_TRANSAC_START;
 	} else {
