@@ -16,8 +16,34 @@
 #include <memalign.h>
 #include <asm/cache.h>
 #include <asm/io.h>
+#include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
+#include <linux/iopoll.h>
+#include <linux/math64.h>
+#include <linux/time.h>
+
+#define I2C_DMA_WARM_RST		BIT(0)
+#define I2C_DMA_HANDSHAKE_RST		BIT(2)
+#define I2C_DMA_ASYNC_MODE		BIT(2)
+#define I2C_DMAACK_ENABLE		BIT(3)
+#define I2C_DMA_SKIP_CONFIG		BIT(4)
+#define I2C_RELIABILITY			BIT(4)
+#define I2C_HANDSHAKE_RST		BIT(5)
+#define I2C_DMA_DIR_CHANGE		BIT(9)
+
+#define I2C_TIMING_HIGH_CNT		GENMASK(5, 0)
+#define I2C_TIMING_SAMPLE_CNT		GENMASK(10, 8)
+#define I2C_HS_HIGH_CNT			GENMASK(10, 8)
+#define I2C_HS_SAMPLE_CNT		GENMASK(14, 12)
+#define I2C_LTIMING_LOW_CNT		GENMASK(5, 0)
+#define I2C_LTIMING_SAMPLE_CNT		GENMASK(8, 6)
+#define I2C_LTIMING_HS_LOW_CNT		GENMASK(11, 9)
+#define I2C_LTIMING_HS_SAMPLE_CNT	GENMASK(14, 12)
+#define I2C_EXT_HS_START_CNT		GENMASK(7, 1)
+#define I2C_EXT_START_CNT		GENMASK(15, 8)
+#define I2C_SDA_CNT			GENMASK(5, 0)
+#define I2C_SDA_HS_CNT			GENMASK(11, 6)
 
 #define I2C_RS_TRANSFER			BIT(4)
 #define I2C_HS_NACKERR			BIT(2)
@@ -54,6 +80,7 @@
 #define MAX_STEP_CNT_DIV		64
 #define MAX_HS_STEP_CNT_DIV		8
 #define I2C_DEFAULT_CLK_DIV		4
+#define MAX_CLOCK_DIV_5BITS		32
 
 #define MAX_I2C_ADDR			0x7f
 #define MAX_I2C_LEN			0xff
@@ -201,9 +228,11 @@ static const uint mt_i2c_regs_v3[] = {
 	[REG_HS] = 0x30,
 	[REG_IO_CONFIG] = 0x34,
 	[REG_FIFO_ADDR_CLR] = 0x38,
+	[REG_DATA_TIME] = 0x3c,
 	[REG_TRANSFER_LEN_AUX] = 0x44,
 	[REG_CLOCK_DIV] = 0x48,
 	[REG_SOFTRESET] = 0x50,
+	[REG_SCL_MIS_COMP_POINT] = 0x90,
 	[REG_SLAVE_ADDR] = 0x94,
 	[REG_DEBUGSTAT] = 0xe4,
 	[REG_DEBUGCTRL] = 0xe8,
@@ -217,6 +246,46 @@ struct mtk_i2c_soc_data {
 	uint dma_sync: 1;
 	uint ltiming_adjust: 1;
 	uint dma_36bit: 1;
+	uint apdma_sync: 1;
+	uint timing_adjust: 1;
+};
+
+struct mtk_i2c_ac_timing {
+	u16 timing;
+	u16 ltiming;
+	u16 hs;
+	u16 ext;
+	u16 sda;
+	u16 clk_div;
+};
+
+struct mtk_i2c_timing_spec {
+	uint min_low_ns;
+	uint min_su_sta_ns;
+	uint max_hd_dat_ns;
+	uint min_su_dat_ns;
+};
+
+/* Timing limits include the margins used by the MT8188 controller. */
+static const struct mtk_i2c_timing_spec standard_mode_spec = {
+	.min_low_ns = 4700 + 1000 / 3,
+	.min_su_sta_ns = 4700 + 1000 / 3,
+	.max_hd_dat_ns = 3450 - 1000 / 3,
+	.min_su_dat_ns = 250 + 1000 / 3,
+};
+
+static const struct mtk_i2c_timing_spec fast_mode_spec = {
+	.min_low_ns = 1300 + 300 / 3,
+	.min_su_sta_ns = 600 + 300 / 3,
+	.max_hd_dat_ns = 900 - 300 / 3,
+	.min_su_dat_ns = 100 + 300 / 3,
+};
+
+static const struct mtk_i2c_timing_spec fast_mode_plus_spec = {
+	.min_low_ns = 500 + 20 / 3,
+	.min_su_sta_ns = 260 + 20 / 3,
+	.max_hd_dat_ns = 400 - 20 / 3,
+	.min_su_dat_ns = 50 + 20 / 3,
 };
 
 struct mtk_i2c_priv {
@@ -235,6 +304,10 @@ struct mtk_i2c_priv {
 	bool auto_restart;		/* restart mode */
 	bool ignore_restart_irq;	/* ignore restart IRQ */
 	uint speed;			/* i2c speed, unit: hz */
+	uint clk_src_div;
+	uint scl_int_delay_ns;
+	bool timing_valid;
+	struct mtk_i2c_ac_timing ac_timing;
 };
 
 static inline void i2c_writel(struct mtk_i2c_priv *priv, uint reg, uint value)
@@ -307,9 +380,22 @@ static void mtk_i2c_init_hw(struct mtk_i2c_priv *priv)
 {
 	uint control_reg;
 
-	writel(I2C_DMA_HARD_RST, priv->pdmabase + REG_RST);
-	writel(I2C_DMA_CLR_FLAG, priv->pdmabase + REG_RST);
-	i2c_writel(priv, REG_SOFTRESET, I2C_SOFT_RST);
+	if (priv->soc_data->apdma_sync) {
+		writel(I2C_DMA_WARM_RST, priv->pdmabase + REG_RST);
+		udelay(10);
+		writel(I2C_DMA_CLR_FLAG, priv->pdmabase + REG_RST);
+		udelay(10);
+		writel(I2C_DMA_HANDSHAKE_RST | I2C_DMA_HARD_RST,
+		       priv->pdmabase + REG_RST);
+		i2c_writel(priv, REG_SOFTRESET, I2C_HANDSHAKE_RST | I2C_SOFT_RST);
+		udelay(10);
+		writel(I2C_DMA_CLR_FLAG, priv->pdmabase + REG_RST);
+		i2c_writel(priv, REG_SOFTRESET, 0);
+	} else {
+		writel(I2C_DMA_HARD_RST, priv->pdmabase + REG_RST);
+		writel(I2C_DMA_CLR_FLAG, priv->pdmabase + REG_RST);
+		i2c_writel(priv, REG_SOFTRESET, I2C_SOFT_RST);
+	}
 	/* set ioconfig */
 	if (priv->pushpull)
 		i2c_writel(priv, REG_IO_CONFIG, I2C_IO_CONFIG_PUSH_PULL);
@@ -317,11 +403,174 @@ static void mtk_i2c_init_hw(struct mtk_i2c_priv *priv)
 		i2c_writel(priv, REG_IO_CONFIG, I2C_IO_CONFIG_OPEN_DRAIN);
 
 	i2c_writel(priv, REG_DCM_EN, I2C_DCM_DISABLE);
+	if (priv->soc_data->timing_adjust && priv->timing_valid) {
+		i2c_writel(priv, REG_TIMING, priv->ac_timing.timing);
+		i2c_writel(priv, REG_LTIMING, priv->ac_timing.ltiming);
+		i2c_writel(priv, REG_HS, priv->ac_timing.hs);
+		i2c_writel(priv, REG_EXT_CONF, priv->ac_timing.ext);
+		i2c_writel(priv, REG_DATA_TIME, priv->ac_timing.sda);
+		i2c_writel(priv, REG_CLOCK_DIV, priv->ac_timing.clk_div);
+		i2c_writel(priv, REG_SCL_MIS_COMP_POINT, 0);
+	}
 	control_reg = I2C_CONTROL_ACKERR_DET_EN | I2C_CONTROL_CLK_EXT_EN;
 	if (priv->soc_data->dma_sync)
 		control_reg |= I2C_CONTROL_DMAACK | I2C_CONTROL_ASYNC;
 	i2c_writel(priv, REG_CONTROL, control_reg);
 	i2c_writel(priv, REG_DELAY_LEN, I2C_DELAY_LEN);
+}
+
+static int mtk_i2c_calculate_ac_timing(uint clk_src, uint speed,
+				       uint scl_delay,
+				       struct mtk_i2c_ac_timing *timing)
+{
+	const struct mtk_i2c_timing_spec *spec;
+	uint sample, step, best_mul = UINT_MAX;
+	bool high_speed = speed > I2C_SPEED_FAST_PLUS_RATE;
+	uint max_step = high_speed ? MAX_HS_STEP_CNT_DIV : MAX_STEP_CNT_DIV;
+	uint max_start = high_speed ? FIELD_MAX(I2C_EXT_HS_START_CNT) :
+				      FIELD_MAX(I2C_EXT_START_CNT);
+	uint opt_div, clk_ns;
+	bool found = false;
+
+	if (!clk_src || !speed)
+		return -EINVAL;
+	clk_ns = NSEC_PER_SEC / clk_src;
+	if (!clk_ns)
+		return -EINVAL;
+
+	if (speed <= I2C_SPEED_STANDARD_RATE)
+		spec = &standard_mode_spec;
+	else if (speed <= I2C_SPEED_FAST_RATE)
+		spec = &fast_mode_spec;
+	else
+		spec = &fast_mode_plus_spec;
+
+	opt_div = DIV_ROUND_UP(clk_src, 2 * speed);
+	for (sample = 1; sample <= MAX_SAMPLE_CNT_DIV; sample++) {
+		uint sample_ns, low, high, start, sda_min, sda_max, sda;
+		uint sample_reg = sample - 1;
+		u64 start_count;
+		int correction;
+		uint mul;
+
+		/* The effective SCL period depends on both dividers. */
+		if (sample == 1)
+			correction = timing->clk_div ? 1 : 0;
+		else if (timing->clk_div < 2)
+			correction = (int)timing->clk_div - 1;
+		else
+			correction = 1;
+
+		step = DIV_ROUND_UP(opt_div + correction, sample);
+		if (!step || step > max_step)
+			continue;
+		mul = step * sample - correction;
+		if (mul >= best_mul)
+			continue;
+
+		sample_ns = div_u64((u64)sample * NSEC_PER_SEC, clk_src);
+		start_count = DIV_ROUND_UP_ULL((u64)spec->min_su_sta_ns + scl_delay,
+					       clk_ns);
+		if (start_count > max_start)
+			continue;
+		start = start_count;
+		low = DIV_ROUND_UP(spec->min_low_ns, sample_ns);
+		/* Timing registers contain the divider minus one. */
+		if (low >= max_step || low >= 2 * (step - 1))
+			continue;
+		if (low > step - 1) {
+			high = 2 * (step - 1) - low;
+		} else {
+			high = step - 1;
+			low = step - 1;
+		}
+
+		sda_max = spec->max_hd_dat_ns / sample_ns;
+		if (sda_max > low)
+			sda_max = 0;
+		sda_min = DIV_ROUND_UP(spec->min_su_dat_ns, sample_ns);
+		if (sda_min < low)
+			sda_min = 0;
+		if (sda_min > sda_max)
+			continue;
+		sda = (sda_max + sda_min) / 2;
+
+		if (high_speed) {
+			timing->hs = I2C_TIME_DEFAULT_VALUE |
+				FIELD_PREP(I2C_HS_SAMPLE_CNT, sample_reg) |
+				FIELD_PREP(I2C_HS_HIGH_CNT, high);
+			timing->ltiming &= I2C_LTIMING_SAMPLE_CNT | I2C_LTIMING_LOW_CNT;
+			timing->ltiming |= FIELD_PREP(I2C_LTIMING_HS_SAMPLE_CNT, sample_reg) |
+				FIELD_PREP(I2C_LTIMING_HS_LOW_CNT, low);
+			timing->ext &= ~I2C_EXT_HS_START_CNT;
+			timing->ext |= FIELD_PREP(I2C_EXT_HS_START_CNT, start);
+			timing->sda &= ~I2C_SDA_HS_CNT;
+			timing->sda |= FIELD_PREP(I2C_SDA_HS_CNT, sda);
+		} else {
+			timing->timing = FIELD_PREP(I2C_TIMING_SAMPLE_CNT, sample_reg) |
+				FIELD_PREP(I2C_TIMING_HIGH_CNT, high);
+			timing->ltiming = FIELD_PREP(I2C_LTIMING_SAMPLE_CNT, sample_reg) |
+				FIELD_PREP(I2C_LTIMING_LOW_CNT, low);
+			timing->ext = FIELD_PREP(I2C_EXT_START_CNT, start) | BIT(0);
+			timing->sda = FIELD_PREP(I2C_SDA_CNT, sda) | BIT(12);
+		}
+		best_mul = mul;
+		found = true;
+	}
+
+	return found ? 0 : -EINVAL;
+}
+
+static int mtk_i2c_set_ac_speed(struct mtk_i2c_priv *priv, uint speed)
+{
+	struct mtk_i2c_ac_timing timing;
+	bool high_speed = speed > I2C_SPEED_FAST_PLUS_RATE;
+	ulong parent_clk;
+	uint div, clk_src, first_speed;
+	int ret, disable_ret;
+
+	if (!speed || speed > I2C_SPEED_HIGH_RATE)
+		return -EINVAL;
+	ret = mtk_i2c_clk_enable(priv);
+	if (ret)
+		return ret;
+	parent_clk = clk_get_rate(&priv->clk_main);
+	if (IS_ERR_VALUE(parent_clk) || !parent_clk || parent_clk > UINT_MAX) {
+		ret = -EINVAL;
+		goto out;
+	}
+	parent_clk /= priv->clk_src_div;
+	first_speed = high_speed ? I2C_SPEED_FAST_RATE : speed;
+	ret = -EINVAL;
+	for (div = 1; div <= MAX_CLOCK_DIV_5BITS; div++) {
+		clk_src = parent_clk / div;
+		memset(&timing, 0, sizeof(timing));
+		timing.clk_div = div - 1;
+		ret = mtk_i2c_calculate_ac_timing(clk_src, first_speed,
+						  priv->scl_int_delay_ns, &timing);
+		if (ret)
+			continue;
+		if (high_speed) {
+			ret = mtk_i2c_calculate_ac_timing(clk_src, speed,
+							  priv->scl_int_delay_ns, &timing);
+			if (ret)
+				continue;
+		}
+		priv->ac_timing = timing;
+		priv->timing_valid = true;
+		priv->speed = speed;
+		mtk_i2c_init_hw(priv);
+		break;
+	}
+out:
+	disable_ret = mtk_i2c_clk_disable(priv);
+	return ret ? ret : disable_ret;
+}
+
+static bool mtk_i2c_high_speed(struct mtk_i2c_priv *priv)
+{
+	return priv->speed > (priv->soc_data->timing_adjust ?
+			     I2C_SPEED_FAST_PLUS_RATE : I2C_SPEED_FAST_RATE);
 }
 
 /*
@@ -433,6 +682,11 @@ static int mtk_i2c_set_speed(struct udevice *dev, uint speed)
 	uint clk_src;
 	int ret = 0;
 
+	if (priv->soc_data->timing_adjust)
+		return mtk_i2c_set_ac_speed(priv, speed);
+	if (!speed)
+		return -EINVAL;
+
 	priv->speed = speed;
 	if (mtk_i2c_clk_enable(priv))
 		return log_msg_ret("set_speed enable clk", -1);
@@ -486,6 +740,26 @@ exit:
 	return ret;
 }
 
+static int mtk_i2c_reset_handshake(struct mtk_i2c_priv *priv)
+{
+	u32 val;
+	int ret;
+
+	i2c_writel(priv, REG_DEBUGCTRL, 0);
+	writel(I2C_DMA_HANDSHAKE_RST | I2C_DMA_WARM_RST, priv->pdmabase + REG_RST);
+	ret = readl_poll_timeout(priv->pdmabase + REG_RST, val,
+				 !(val & I2C_DMA_WARM_RST), 100);
+	if (ret)
+		return ret;
+
+	writel(I2C_DMA_CLR_FLAG, priv->pdmabase + REG_RST);
+	i2c_writel(priv, REG_SOFTRESET, I2C_HANDSHAKE_RST);
+	i2c_writel(priv, REG_SOFTRESET, 0);
+	i2c_writel(priv, REG_DEBUGCTRL, I2C_RELIABILITY | I2C_DMAACK_ENABLE);
+
+	return 0;
+}
+
 /*
  * mtk_i2c_do_transfer
  *
@@ -524,6 +798,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	bool tmo = false;
 	uint start_reg;
 	uint addr_reg;
+	uint dma_sync = 0;
 	int ret = 0;
 
 	if (!priv->zero_len && (priv->op & I2C_MASTER_WR) &&
@@ -536,10 +811,18 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	if (priv->auto_restart)
 		restart_flag = I2C_RS_TRANSFER;
 
+	if (priv->soc_data->apdma_sync && num > 1 && priv->op != I2C_MASTER_WRRD) {
+		ret = mtk_i2c_reset_handshake(priv);
+		if (ret) {
+			mtk_i2c_init_hw(priv);
+			return ret;
+		}
+	}
+
 	control_reg = i2c_readl(priv, REG_CONTROL) &
 		~(I2C_CONTROL_DIR_CHANGE | I2C_CONTROL_RS | I2C_CONTROL_DMA_EN);
 
-	if (priv->speed > MAX_FS_MODE_SPEED || num > 1)
+	if (mtk_i2c_high_speed(priv) || num > 1)
 		control_reg |= I2C_CONTROL_RS;
 
 	if (priv->op == I2C_MASTER_WRRD)
@@ -550,7 +833,9 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	i2c_writel(priv, REG_CONTROL, control_reg);
 
 	/* set start condition */
-	if (priv->speed <= MAX_ST_MODE_SPEED)
+	if (priv->soc_data->timing_adjust)
+		i2c_writel(priv, REG_EXT_CONF, priv->ac_timing.ext);
+	else if (priv->speed <= MAX_ST_MODE_SPEED)
 		i2c_writel(priv, REG_EXT_CONF, I2C_ST_START_CON);
 	else
 		i2c_writel(priv, REG_EXT_CONF, I2C_FS_START_CON);
@@ -589,6 +874,12 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	/* Clear DMA interrupt flag */
 	writel(I2C_DMA_INT_FLAG_NONE, priv->pdmabase + REG_INT_FLAG);
 
+	if (priv->soc_data->apdma_sync) {
+		dma_sync = I2C_DMA_SKIP_CONFIG | I2C_DMA_ASYNC_MODE;
+		if (priv->op == I2C_MASTER_WRRD)
+			dma_sync |= I2C_DMA_DIR_CHANGE;
+	}
+
 	/*
 	 * prepare buffer data to start transfer
 	 * three cases here: read, write, write then read
@@ -599,7 +890,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 		flush_cache((ulong)tx_buf, ALIGN(MAX_I2C_LEN, ARCH_DMA_MINALIGN));
 
 		/* Set DMA direction TX (w/ or w/o RX) */
-		writel(I2C_DMA_CON_TX, priv->pdmabase + REG_CON);
+		writel(I2C_DMA_CON_TX | dma_sync, priv->pdmabase + REG_CON);
 
 		/* Write the tx buffer address to dma register */
 		writel(lower_32_bits(tx_addr), priv->pdmabase + REG_TX_MEM_ADDR);
@@ -619,7 +910,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 
 		if (!msg_rx) {
 			/* Set DMA direction RX */
-			writel(I2C_DMA_CON_RX, priv->pdmabase + REG_CON);
+			writel(I2C_DMA_CON_RX | dma_sync, priv->pdmabase + REG_CON);
 
 			msg_rx = msgs;
 		}
@@ -752,7 +1043,7 @@ static int mtk_i2c_transfer(struct udevice *dev, struct i2c_msg *msg,
 		}
 	}
 
-	if (priv->auto_restart && nmsgs >= 2 && priv->speed > MAX_FS_MODE_SPEED)
+	if (priv->auto_restart && nmsgs >= 2 && mtk_i2c_high_speed(priv))
 		/* ignore the first restart irq after the master code,
 		 * otherwise the first transfer will be discarded.
 		 */
@@ -800,6 +1091,12 @@ static int mtk_i2c_of_to_plat(struct udevice *dev)
 
 	priv->base = dev_remap_addr_index(dev, 0);
 	priv->pdmabase = dev_remap_addr_index(dev, 1);
+	if (!priv->base || !priv->pdmabase)
+		return -EINVAL;
+	priv->clk_src_div = dev_read_u32_default(dev, "clock-div", 1);
+	if (!priv->clk_src_div)
+		return -EINVAL;
+	priv->scl_int_delay_ns = dev_read_u32_default(dev, "i2c-scl-internal-delay-ns", 0);
 	ret = clk_get_by_index(dev, 0, &priv->clk_main);
 	if (ret)
 		return log_msg_ret("clk_get_by_index 0", ret);
@@ -868,6 +1165,14 @@ static const struct mtk_i2c_soc_data mt8183_soc_data = {
 	.ltiming_adjust = 0,
 };
 
+static const struct mtk_i2c_soc_data mt8188_soc_data = {
+	.regs = mt_i2c_regs_v3,
+	.ltiming_adjust = 1,
+	.dma_36bit = 1,
+	.apdma_sync = 1,
+	.timing_adjust = 1,
+};
+
 static const struct mtk_i2c_soc_data mt8518_soc_data = {
 	.regs = mt_i2c_regs_v1,
 	.dma_sync = 0,
@@ -905,6 +1210,9 @@ static const struct udevice_id mtk_i2c_ids[] = {
 	}, {
 		.compatible = "mediatek,mt8183-i2c",
 		.data = (ulong)&mt8183_soc_data,
+	}, {
+		.compatible = "mediatek,mt8188-i2c",
+		.data = (ulong)&mt8188_soc_data,
 	}, {
 		.compatible = "mediatek,mt8512-i2c",
 		.data = (ulong)&mt8512_soc_data,
