@@ -123,6 +123,8 @@ enum DMA_REGS_OFFSET {
 	REG_RX_MEM_ADDR = 0x20,
 	REG_TX_LEN = 0x24,
 	REG_RX_LEN = 0x28,
+	REG_TX_4G_MODE = 0x54,
+	REG_RX_4G_MODE = 0x58,
 };
 
 static const uint mt_i2c_regs_v1[] = {
@@ -214,6 +216,7 @@ struct mtk_i2c_soc_data {
 	const uint *regs;
 	uint dma_sync: 1;
 	uint ltiming_adjust: 1;
+	uint dma_36bit: 1;
 };
 
 struct mtk_i2c_priv {
@@ -512,6 +515,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	struct i2c_msg *msg_rx = NULL;
 	u64 tx_addr = map_to_sysmem(tx_buf);
 	u64 rx_addr = map_to_sysmem(rx_buf);
+	uint dma_bits = priv->soc_data->dma_36bit ? 36 : 32;
 	uint restart_flag = 0;
 	uint trans_error = 0;
 	uint irq_stat = 0;
@@ -521,6 +525,13 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 	uint start_reg;
 	uint addr_reg;
 	int ret = 0;
+
+	if (!priv->zero_len && (priv->op & I2C_MASTER_WR) &&
+	    (tx_addr >> dma_bits))
+		return -ERANGE;
+	if (!priv->zero_len && (priv->op & I2C_MASTER_RD) &&
+	    (rx_addr >> dma_bits))
+		return -ERANGE;
 
 	if (priv->auto_restart)
 		restart_flag = I2C_RS_TRANSFER;
@@ -592,6 +603,8 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 
 		/* Write the tx buffer address to dma register */
 		writel(lower_32_bits(tx_addr), priv->pdmabase + REG_TX_MEM_ADDR);
+		if (priv->soc_data->dma_36bit)
+			writel(upper_32_bits(tx_addr), priv->pdmabase + REG_TX_4G_MODE);
 		/* Write the tx length to dma register */
 		writel(msgs->len, priv->pdmabase + REG_TX_LEN);
 
@@ -613,6 +626,8 @@ static int mtk_i2c_do_transfer(struct mtk_i2c_priv *priv,
 
 		/* Write the rx buffer address to dma register */
 		writel(lower_32_bits(rx_addr), priv->pdmabase + REG_RX_MEM_ADDR);
+		if (priv->soc_data->dma_36bit)
+			writel(upper_32_bits(rx_addr), priv->pdmabase + REG_RX_4G_MODE);
 		/* Write the rx length to dma register */
 		writel(msg_rx->len, priv->pdmabase + REG_RX_LEN);
 	}
