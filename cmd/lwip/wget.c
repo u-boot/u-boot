@@ -5,10 +5,20 @@
 #include <env.h>
 #include <image.h>
 #include <mapmem.h>
+#include <limits.h>
+#include <log.h>
 #include <net.h>
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+#include <stream_sink.h>
+#endif
+#include <vsprintf.h>
 #include <lwip/altcp_tls.h>
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+#include <linux/ctype.h>
+#include <linux/sizes.h>
+#endif
 
-U_BOOT_CMD(wget, 4, 1, do_wget,
+U_BOOT_CMD(wget, 9, 1, do_wget,
 	   "boot image via network using HTTP/HTTPS protocol"
 #if defined(CONFIG_WGET_CACERT)
 	   "\nwget cacert - configure wget root certificates"
@@ -17,6 +27,14 @@ U_BOOT_CMD(wget, 4, 1, do_wget,
 	   "[loadAddress] url\n"
 	   "wget [loadAddress] [host:]path\n"
 	   "    - load file"
+#if defined(CONFIG_WGET_STREAM)
+	   "\nwget -o <interface> <dev>[.<hwpart>][:<part>|#<name>]\n"
+	   "     [-s offs] [-b wbuf] url\n"
+	   "    - write the file to a block device while it arrives;\n"
+	   "      without a partition to the whole device; offs is a byte\n"
+	   "      offset (hex) into the device or partition; wbuf is the\n"
+	   "      write buffer size (hex, default 100000)"
+#endif
 #if defined(CONFIG_WGET_CACERT)
 	   "\nwget cacert <address> <length>\n"
 	   "    - provide CA certificates (0 0 to remove current)"
@@ -183,14 +201,130 @@ static int parse_legacy_arg(char *arg, char *nurl, size_t rem)
 	return 0;
 }
 
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+static int wget_stream_sink(void *priv, const void *buf, size_t len)
+{
+	return sink_write(priv, buf, len);
+}
+
+/*
+ * Parse a hex number of 1 to 16 digits, with or without 0x; 0 on success.
+ * simple_strtoull() alone takes "0x" for 0.
+ */
+static int parse_hex_u64(const char *str, u64 *val)
+{
+	const char *digits = str;
+	char *end;
+
+	if (digits[0] == '0' && tolower(digits[1]) == 'x')
+		digits += 2;
+	*val = simple_strtoull(str, &end, 16);
+	if (end == digits || end - digits > 16 || *end)
+		return -EINVAL;
+
+	return 0;
+}
+
+/* Download @url and write it to a block device while it arrives. */
+static int wget_stream(const char *ifname, const char *dev_part, u64 offs,
+		       ulong wbuf, char *url)
+{
+	struct wget_http_info info = {
+		.method = WGET_HTTP_METHOD_GET,
+		.sink = wget_stream_sink,
+	};
+	struct stream_sink *s;
+	struct blk_desc *dev;
+	lbaint_t start, count;
+	char size[17];
+	u64 outlen;
+	int ret;
+
+	if (sink_blk_area(ifname, dev_part, offs, &dev, &start, &count))
+		return CMD_RET_FAILURE;
+	s = sink_to_blk(dev, start, count, wbuf);
+	if (!s)
+		return CMD_RET_FAILURE;
+
+	/* refuse a file that cannot fit before any of it is written */
+	info.buffer_size = (u64)count * dev->blksz;
+	info.check_buffer_size = true;
+	info.sink_priv = s;
+	ret = wget_request(0, url, &info);
+	wget_info = &default_wget_info;
+
+	/* a failed download leaves its buffered tail unwritten */
+	if (ret) {
+		sink_abort(s);
+		return CMD_RET_FAILURE;
+	}
+	if (sink_finish(s, &outlen))
+		return CMD_RET_FAILURE;
+
+	/* the file is not in memory: no fileaddr goes with this filesize */
+	snprintf(size, sizeof(size), "%llx", outlen);
+	if (env_set("filesize", size) || env_set("fileaddr", NULL)) {
+		log_err("Could not set filesize or delete fileaddr\n");
+		return CMD_RET_FAILURE;
+	}
+	printf("%llu bytes written\n", outlen);
+
+	return CMD_RET_SUCCESS;
+}
+#endif
+
 int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 {
 	char *end;
 	char *url;
 	ulong dst_addr;
 	char nurl[1024];
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+	const char *ifname = NULL, *dev_part = NULL;
+	u64 offs = 0, val;
+	ulong wbuf = SZ_1M;
+	bool has_offs = false, has_wbuf = false;
+#endif
 
 	wget_info = &default_wget_info;
+
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+	while (argc > 1 && argv[1][0] == '-') {
+		if (!strcmp(argv[1], "-o") && argc > 3 && !ifname) {
+			ifname = argv[2];
+			dev_part = argv[3];
+			argc -= 3;
+			argv += 3;
+		} else if (!strcmp(argv[1], "-s") && argc > 2 && !has_offs) {
+			if (parse_hex_u64(argv[2], &offs))
+				return CMD_RET_USAGE;
+			has_offs = true;
+			argc -= 2;
+			argv += 2;
+		} else if (!strcmp(argv[1], "-b") && argc > 2 && !has_wbuf) {
+			if (parse_hex_u64(argv[2], &val) || val > ULONG_MAX)
+				return CMD_RET_USAGE;
+			wbuf = val;
+			has_wbuf = true;
+			argc -= 2;
+			argv += 2;
+		} else if (!strcmp(argv[1], "-o") || !strcmp(argv[1], "-s") ||
+			   !strcmp(argv[1], "-b")) {
+			return CMD_RET_USAGE;
+		} else {
+			/* a path that starts with '-' */
+			break;
+		}
+	}
+	/* -s and -b need -o, and -o takes nothing but a URL */
+	if ((has_offs || has_wbuf) && !ifname)
+		return CMD_RET_USAGE;
+	if (ifname && argc != 2)
+		return CMD_RET_USAGE;
+	/* an empty line must not write the device again */
+	if (ifname && (flag & CMD_FLAG_REPEAT))
+		return CMD_RET_SUCCESS;
+#endif
 
 #if CONFIG_IS_ENABLED(WGET_CACERT)
 	if (argc == 4 && !strncmp(argv[1], "cacert", strlen("cacert")))
@@ -225,6 +359,11 @@ int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 
 	if (parse_legacy_arg(url, nurl, sizeof(nurl)))
 		return CMD_RET_FAILURE;
+
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+	if (ifname)
+		return wget_stream(ifname, dev_part, offs, wbuf, nurl);
+#endif
 
 	if (wget_do_request(dst_addr, nurl))
 		return CMD_RET_FAILURE;

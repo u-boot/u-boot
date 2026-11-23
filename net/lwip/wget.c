@@ -44,10 +44,21 @@ struct wget_ctx {
 	ulong blocks;
 	enum done_state done;
 	bool aborted;
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 	/* why headers_done refused the body, for the message */
 	u32 bad_status;
 	bool coded;
+#endif
 };
+
+static bool wget_has_sink(void)
+{
+#if CONFIG_IS_ENABLED(WGET_STREAM)
+	return wget_info->sink;
+#else
+	return false;
+#endif
+}
 
 static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u64_t hdr_cont_len)
 {
@@ -203,18 +214,22 @@ static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
 	int ret;
 
 	/* Avoid overflow */
-	if (wget_info->buffer_size && wget_info->buffer_size < ctx->size + len)
+	if (wget_info->buffer_size && wget_info->buffer_size < ctx->size + len) {
+		if (!wget_info->silent)
+			log_err("\nwget: the file does not fit in %llu bytes\n",
+				wget_info->buffer_size);
 		return -1;
+	}
 
 	/* data past the Content-Length is no part of the file */
-	if (wget_info->sink && ctx->content_len != HTTPC_CONTENT_LEN_INVALID &&
+	if (wget_has_sink() && ctx->content_len != HTTPC_CONTENT_LEN_INVALID &&
 	    ctx->size + len > ctx->content_len) {
 		if (!wget_info->silent)
 			log_err("\nwget: the server sent more than its Content-Length\n");
 		return -1;
 	}
 
-	if (wget_info->sink)
+	if (wget_has_sink())
 		ret = wget_info->sink(wget_info->sink_priv, src, len);
 	else
 		ret = copy_block(ctx, src, len);
@@ -291,6 +306,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		ctx->done = FAILURE;
 		return;
 	}
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 	if (ctx->bad_status) {
 		log_err("\nHTTP server error %d\n", ctx->bad_status);
 		ctx->done = FAILURE;
@@ -301,6 +317,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		ctx->done = FAILURE;
 		return;
 	}
+#endif
 
 	if (httpc_result != HTTPC_RESULT_OK) {
 		log_err("\nHTTP client error %d\n", httpc_result);
@@ -332,12 +349,12 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		printf("Bytes transferred = %llu (%llx hex)\n", ctx->size,
 		       ctx->size);
 	}
-	if (wget_info->set_bootdev && !wget_info->sink)
+	if (wget_info->set_bootdev && !wget_has_sink())
 		efi_set_bootdev("Http", ctx->server_name, ctx->path, map_sysmem(ctx->saved_daddr, 0),
 				rx_content_len);
 	wget_lwip_set_file_size(rx_content_len);
 	/* the client of a sink sets filesize once its output is complete */
-	if (!wget_info->sink &&
+	if (!wget_has_sink() &&
 	    (env_set_hex("filesize", rx_content_len) ||
 	     env_set_hex("fileaddr", ctx->saved_daddr))) {
 		log_err("Could not set filesize or fileaddr\n");
@@ -348,6 +365,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	ctx->done = SUCCESS;
 }
 
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 /* Status code from the "HTTP/1.x NNN ..." line, or 0 if there is none */
 static u32 http_status(struct pbuf *hdr)
 {
@@ -381,15 +399,19 @@ static bool http_transfer_coded(struct pbuf *hdr, u16_t hdr_len)
 
 	return false;
 }
+#endif
 
 static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct pbuf *hdr,
 				   u16_t hdr_len, u64_t content_len)
 {
 	struct wget_ctx *ctx = arg;
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 	u32 status;
+#endif
 
 	wget_lwip_fill_info(hdr, hdr_len, content_len);
 
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 	/* the body of an error page must not reach a sink */
 	status = http_status(hdr);
 	if (wget_info->sink && status != 200) {
@@ -401,11 +423,16 @@ static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct 
 		ctx->coded = true;
 		return ERR_VAL;
 	}
+#endif
 
 	if (wget_info->check_buffer_size &&
 	    content_len != HTTPC_CONTENT_LEN_INVALID &&
-	    content_len > wget_info->buffer_size)
+	    content_len > wget_info->buffer_size) {
+		if (!wget_info->silent)
+			log_err("wget: %llu bytes do not fit in %llu bytes\n",
+				content_len, wget_info->buffer_size);
 		return ERR_BUF;
+	}
 
 	ctx->content_len = content_len;
 
@@ -546,8 +573,10 @@ int wget_do_request(ulong dst_addr, char *uri)
 	ctx.hash_count = 0;
 	ctx.blocks = 0;
 	ctx.aborted = false;
+#if CONFIG_IS_ENABLED(WGET_STREAM)
 	ctx.bad_status = 0;
 	ctx.coded = false;
+#endif
 
 	ret = parse_url(uri, ctx.server_name, &ctx.port, &ctx.path, &is_https);
 	if (ret)

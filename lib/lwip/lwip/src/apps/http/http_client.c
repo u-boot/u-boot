@@ -294,6 +294,7 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
   return ERR_VAL;
 }
 
+#ifdef CONFIG_WGET_STREAM
 /** Find a header line by its name and return the offset of its value, or
  * 0xFFFF. A field name is case-insensitive (RFC 9110, 5.1) and whitespace
  * before the value is optional (RFC 9112, 5). 'name' is in lower case, 'end'
@@ -327,6 +328,7 @@ http_find_header(struct pbuf *p, const char *name, u16_t end)
   }
   return 0xFFFF;
 }
+#endif
 
 /** Wait for all headers to be received, return its length and content-length (if available) */
 static err_t
@@ -340,7 +342,14 @@ http_wait_headers(struct pbuf *p, u64_t *content_length, u16_t *total_header_len
     *content_length = HTTPC_CONTENT_LEN_INVALID;
     *total_header_len = end1 + 4;
 
+#ifdef CONFIG_WGET_STREAM
     content_len_hdr = http_find_header(p, "content-length", end1);
+#else
+    content_len_hdr = pbuf_memfind(p, "Content-Length: ", 16, 0);
+    if (content_len_hdr != 0xFFFF) {
+      content_len_hdr = (u16_t)(content_len_hdr + 16);
+    }
+#endif
     if (content_len_hdr != 0xFFFF) {
       u16_t content_len_line_end = pbuf_memfind(p, "\r\n", 2, content_len_hdr);
       if (content_len_line_end != 0xFFFF) {
