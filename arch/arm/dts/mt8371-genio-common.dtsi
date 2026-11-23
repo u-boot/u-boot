@@ -12,6 +12,8 @@
 
 / {
 	aliases {
+		i2c4 = &i2c4;
+		i2c5 = &i2c5;
 		serial0 = &uart0;
 	};
 
@@ -356,7 +358,37 @@
 	};
 };
 
+&i2c4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&i2c5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
 &pio {
+	i2c4_pins: i2c4-pins {
+		pins {
+			pinmux = <PINMUX_GPIO59__FUNC_SCL4>,
+				 <PINMUX_GPIO60__FUNC_SDA4>;
+			bias-pull-up;
+		};
+	};
+
+	i2c5_pins: i2c5-pins {
+		pins {
+			pinmux = <PINMUX_GPIO61__FUNC_SCL5>,
+				 <PINMUX_GPIO62__FUNC_SDA5>;
+			bias-pull-up;
+		};
+	};
+
 	disp_pwm0_pins: disp-pwm0-pins {
 		pins {
 			pinmux = <PINMUX_GPIO29__FUNC_DISP_PWM0>;
