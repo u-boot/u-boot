@@ -221,6 +221,23 @@ config MTK_BROM_HEADER_INFO
 	default "media=emmc" if TARGET_MT8516 || TARGET_MT8365 || TARGET_MT8366 || TARGET_MT8183 || TARGET_MT8195
 	default "lk=1" if TARGET_MT7623
 
+config SPL_MTK_EARLY_DCACHE
+	bool "Enable caches in SPL"
+	depends on SPL && ARM64 && !SPL_SYS_DCACHE_OFF
+	default y if TARGET_MT8188
+	help
+	  Enable the MMU and caches in SPL and disable them before
+	  jumping to the next stage.
+
+config MTK_EARLY_TLB_ADDR
+	hex "Address of the early page tables"
+	depends on SPL_MTK_EARLY_DCACHE
+	default 0x401f8000 if TARGET_MT8188
+	help
+	  Address of the 32 KiB of page tables used while the early
+	  caches are on. Nothing else may use this memory during that
+	  time.
+
 config SPL_MTK_FIRMWARE_AB
 	bool "MediaTek firmware A/B boot in SPL"
 	depends on TARGET_MT8188 && SPL_MMC && SPL_LOAD_FIT && SPL_BLK

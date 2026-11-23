@@ -5,9 +5,12 @@
  */
 
 #include <clk.h>
+#include <cpu_func.h>
 #include <hang.h>
 #include <init.h>
 #include <spl.h>
+#include <asm/arch/misc.h>
+#include <asm/u-boot-arm.h>
 
 __weak int mtk_soc_early_init(void)
 {
@@ -17,6 +20,12 @@ __weak int mtk_soc_early_init(void)
 void board_init_f(ulong dummy)
 {
 	int ret;
+
+	if (CONFIG_IS_ENABLED(MTK_EARLY_DCACHE)) {
+		/* SPL skips arch_cpu_init(), which enables the I-cache */
+		icache_enable();
+		mtk_early_enable_dcache();
+	}
 
 	ret = spl_early_init();
 	if (ret)
@@ -29,6 +38,12 @@ void board_init_f(ulong dummy)
 	ret = mtk_soc_early_init();
 	if (ret)
 		hang();
+}
+
+void spl_board_prepare_for_boot(void)
+{
+	if (CONFIG_IS_ENABLED(MTK_EARLY_DCACHE))
+		cleanup_before_linux();
 }
 
 u32 spl_boot_device(void)
