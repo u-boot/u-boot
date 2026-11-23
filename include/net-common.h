@@ -653,13 +653,21 @@ enum wget_http_method {
  * @method:		HTTP Method. Filled by client.
  * @status_code:	HTTP status code. Filled by wget.
  * @file_size:		download size. Filled by wget.
- * @buffer_size:	size of client-provided buffer. Filled by client.
+ * @buffer_size:	size of client-provided buffer, or the most that @sink
+ *			takes. Filled by client.
  * @set_bootdev:	set boot device with download. Filled by client.
  * @check_buffer_size:	check download does not exceed buffer size.
  *			Filled by client.
  * @hdr_cont_len:	content length according to headers. Filled by wget
  * @headers:		buffer for headers. Filled by wget.
  * @silent:		do not print anything to the console. Filled by client.
+ * @sink:		if set, receives the payload piece by piece, and wget
+ *			writes nothing to the destination address and sets
+ *			neither fileaddr, filesize nor the boot device; a
+ *			negative return aborts the transfer. wget then refuses
+ *			a reply with a status other than 200 or with a
+ *			Transfer-Encoding header. lwIP only. Filled by client.
+ * @sink_priv:		first argument of @sink. Filled by client.
  */
 struct wget_http_info {
 	enum wget_http_method method;
@@ -671,6 +679,8 @@ struct wget_http_info {
 	u32 hdr_cont_len;
 	char *headers;
 	bool silent;
+	int (*sink)(void *priv, const void *buf, size_t len);
+	void *sink_priv;
 };
 
 extern struct wget_http_info default_wget_info;

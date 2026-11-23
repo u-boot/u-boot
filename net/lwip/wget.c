@@ -6,6 +6,7 @@
 #include <display_options.h>
 #include <efi_loader.h>
 #include <env.h>
+#include <linux/ctype.h>
 #include <linux/kconfig.h>
 #include <linux/math64.h>
 #include <lwip/apps/http_client.h>
@@ -43,6 +44,9 @@ struct wget_ctx {
 	ulong blocks;
 	enum done_state done;
 	bool aborted;
+	/* why headers_done refused the body, for the message */
+	u32 bad_status;
+	bool coded;
 };
 
 static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u64_t hdr_cont_len)
@@ -151,25 +155,19 @@ static int parse_url(char *url, char *host, u16 *port, char **path,
 }
 
 /**
- * store_block() - copy received data
+ * copy_block() - copy received data to memory
  *
- * This function is called by the receive callback to copy a block of data
- * into its final location (ctx->daddr). Before doing so, it checks if the copy
- * is allowed.
+ * This function copies a block of data into its final location (ctx->daddr).
+ * Before doing so, it checks if the copy is allowed.
  *
  * @ctx: the context for the current transfer
  * @src: the data received from the TCP stack
  * @len: the length of the data
  */
-static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
+static int copy_block(struct wget_ctx *ctx, void *src, u16_t len)
 {
 	ulong store_addr = ctx->daddr;
 	uchar *ptr;
-	u64 pos;
-
-	/* Avoid overflow */
-	if (wget_info->buffer_size && wget_info->buffer_size < ctx->size + len)
-		return -1;
 
 	if (CONFIG_IS_ENABLED(LMB) && wget_info->set_bootdev) {
 		if (store_addr + len < store_addr ||
@@ -185,6 +183,43 @@ static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
 	ptr = map_sysmem(store_addr, len);
 	memcpy(ptr, src, len);
 	unmap_sysmem(ptr);
+
+	return 0;
+}
+
+/**
+ * store_block() - store received data
+ *
+ * The receive callback calls this function to pass a block of data to the
+ * client's sink or, without one, to copy it to memory.
+ *
+ * @ctx: the context for the current transfer
+ * @src: the data received from the TCP stack
+ * @len: the length of the data
+ */
+static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
+{
+	u64 pos;
+	int ret;
+
+	/* Avoid overflow */
+	if (wget_info->buffer_size && wget_info->buffer_size < ctx->size + len)
+		return -1;
+
+	/* data past the Content-Length is no part of the file */
+	if (wget_info->sink && ctx->content_len != HTTPC_CONTENT_LEN_INVALID &&
+	    ctx->size + len > ctx->content_len) {
+		if (!wget_info->silent)
+			log_err("\nwget: the server sent more than its Content-Length\n");
+		return -1;
+	}
+
+	if (wget_info->sink)
+		ret = wget_info->sink(wget_info->sink_priv, src, len);
+	else
+		ret = copy_block(ctx, src, len);
+	if (ret < 0)
+		return -1;
 
 	ctx->daddr += len;
 	ctx->size += len;
@@ -256,6 +291,16 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		ctx->done = FAILURE;
 		return;
 	}
+	if (ctx->bad_status) {
+		log_err("\nHTTP server error %d\n", ctx->bad_status);
+		ctx->done = FAILURE;
+		return;
+	}
+	if (ctx->coded) {
+		log_err("\nwget: the server sent a Transfer-Encoding, which wget does not decode\n");
+		ctx->done = FAILURE;
+		return;
+	}
 
 	if (httpc_result != HTTPC_RESULT_OK) {
 		log_err("\nHTTP client error %d\n", httpc_result);
@@ -287,12 +332,14 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		printf("Bytes transferred = %llu (%llx hex)\n", ctx->size,
 		       ctx->size);
 	}
-	if (wget_info->set_bootdev)
+	if (wget_info->set_bootdev && !wget_info->sink)
 		efi_set_bootdev("Http", ctx->server_name, ctx->path, map_sysmem(ctx->saved_daddr, 0),
 				rx_content_len);
 	wget_lwip_set_file_size(rx_content_len);
-	if (env_set_hex("filesize", rx_content_len) ||
-	    env_set_hex("fileaddr", ctx->saved_daddr)) {
+	/* the client of a sink sets filesize once its output is complete */
+	if (!wget_info->sink &&
+	    (env_set_hex("filesize", rx_content_len) ||
+	     env_set_hex("fileaddr", ctx->saved_daddr))) {
 		log_err("Could not set filesize or fileaddr\n");
 		ctx->done = FAILURE;
 		return;
@@ -301,12 +348,59 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	ctx->done = SUCCESS;
 }
 
+/* Status code from the "HTTP/1.x NNN ..." line, or 0 if there is none */
+static u32 http_status(struct pbuf *hdr)
+{
+	char line[16];
+	u16_t n;
+
+	n = pbuf_copy_partial(hdr, line, sizeof(line) - 1, 0);
+	line[n] = '\0';
+	if (n < 12 || strncmp(line, "HTTP/", 5))
+		return 0;
+
+	return simple_strtoul(line + 9, NULL, 10);
+}
+
+/* True if the reply has a Transfer-Encoding header: lwIP decodes none */
+static bool http_transfer_coded(struct pbuf *hdr, u16_t hdr_len)
+{
+	static const char name[] = "\ntransfer-encoding:";
+	u16_t i, n = 0;
+	char c;
+
+	for (i = 0; i < hdr_len; i++) {
+		c = tolower(pbuf_get_at(hdr, i));
+		if (c == name[n]) {
+			if (!name[++n])
+				return true;
+		} else {
+			n = c == name[0];
+		}
+	}
+
+	return false;
+}
+
 static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct pbuf *hdr,
 				   u16_t hdr_len, u64_t content_len)
 {
 	struct wget_ctx *ctx = arg;
+	u32 status;
 
 	wget_lwip_fill_info(hdr, hdr_len, content_len);
+
+	/* the body of an error page must not reach a sink */
+	status = http_status(hdr);
+	if (wget_info->sink && status != 200) {
+		ctx->bad_status = status;
+		return ERR_VAL;
+	}
+	/* nor must the framing of a transfer coding */
+	if (wget_info->sink && http_transfer_coded(hdr, hdr_len)) {
+		ctx->coded = true;
+		return ERR_VAL;
+	}
 
 	if (wget_info->check_buffer_size &&
 	    content_len != HTTPC_CONTENT_LEN_INVALID &&
@@ -452,6 +546,8 @@ int wget_do_request(ulong dst_addr, char *uri)
 	ctx.hash_count = 0;
 	ctx.blocks = 0;
 	ctx.aborted = false;
+	ctx.bad_status = 0;
+	ctx.coded = false;
 
 	ret = parse_url(uri, ctx.server_name, &ctx.port, &ctx.path, &is_https);
 	if (ret)
