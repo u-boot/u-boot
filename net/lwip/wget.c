@@ -7,6 +7,7 @@
 #include <efi_loader.h>
 #include <env.h>
 #include <linux/kconfig.h>
+#include <linux/math64.h>
 #include <lwip/apps/http_client.h>
 #include "lwip/altcp_tls.h"
 #include <lwip/errno.h>
@@ -33,16 +34,16 @@ struct wget_ctx {
 	char *path;
 	ulong daddr;
 	ulong saved_daddr;
-	ulong size;
+	u64 size;
 	ulong prevsize;
 	ulong start_time;
-	ulong content_len;
+	u64 content_len;
 	ulong hash_count;
 	enum done_state done;
 	bool aborted;
 };
 
-static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u32_t hdr_cont_len)
+static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u64_t hdr_cont_len)
 {
 	if (wget_info->headers) {
 		if (hdr_len < MAX_HTTP_HEADERS_SIZE)
@@ -51,10 +52,11 @@ static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u32_t hdr_cont_
 			hdr_len = 0;
 		wget_info->headers[hdr_len] = 0;
 	}
-	wget_info->hdr_cont_len = (u32)hdr_cont_len;
+	/* hdr_cont_len is 32 bits: a longer length gets the value of none */
+	wget_info->hdr_cont_len = min_t(u64, hdr_cont_len, U32_MAX);
 }
 
-static void wget_lwip_set_file_size(u32_t rx_content_len)
+static void wget_lwip_set_file_size(u64_t rx_content_len)
 {
 	wget_info->file_size = (ulong)rx_content_len;
 }
@@ -161,7 +163,7 @@ static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
 {
 	ulong store_addr = ctx->daddr;
 	uchar *ptr;
-	ulong pos;
+	u64 pos;
 
 	/* Avoid overflow */
 	if (wget_info->buffer_size && wget_info->buffer_size < ctx->size + len)
@@ -188,9 +190,10 @@ static int store_block(struct wget_ctx *ctx, void *src, u16_t len)
 	if (wget_info->silent)
 		return 0;
 
-	pos = clamp(ctx->size, 0UL, ctx->content_len);
+	pos = min(ctx->size, ctx->content_len);
 
-	while (ctx->hash_count < pos * 50 / ctx->content_len) {
+	while (ctx->content_len &&
+	       ctx->hash_count < div64_u64(pos * 50, ctx->content_len)) {
 		putc('#');
 		ctx->hash_count++;
 	}
@@ -267,8 +270,8 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	if (!wget_info->silent) {
 		printf("\n%u bytes transferred in %lu ms (", rx_content_len,
 		       elapsed);
-		print_size(rx_content_len / elapsed * 1000, "/s)\n");
-		printf("Bytes transferred = %lu (%lx hex)\n", ctx->size,
+		print_size(div_u64(rx_content_len, elapsed) * 1000, "/s)\n");
+		printf("Bytes transferred = %llu (%llx hex)\n", ctx->size,
 		       ctx->size);
 	}
 	if (wget_info->set_bootdev)
@@ -294,7 +297,7 @@ static err_t httpc_headers_done_cb(httpc_state_t *connection, void *arg, struct 
 
 	if (wget_info->check_buffer_size &&
 	    content_len != HTTPC_CONTENT_LEN_INVALID &&
-	    (ulong)content_len > wget_info->buffer_size)
+	    content_len > wget_info->buffer_size)
 		return ERR_BUF;
 
 	ctx->content_len = content_len;
