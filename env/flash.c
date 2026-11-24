@@ -49,19 +49,13 @@ static __maybe_unused env_t *env_ptr = &embedded_environment;
 
 static __maybe_unused env_t *env_ptr = (env_t *)CONFIG_ENV_ADDR;
 #endif /* ENV_IS_EMBEDDED */
-static __maybe_unused env_t *flash_addr = (env_t *)CONFIG_ENV_ADDR;
-
 /* CONFIG_ENV_ADDR is supposed to be on sector boundary */
-static ulong __maybe_unused end_addr =
-		CONFIG_ENV_ADDR + CONFIG_ENV_SECT_SIZE - 1;
+static __maybe_unused env_t *flash_addr = (env_t *)CONFIG_ENV_ADDR;
 
 #ifdef CONFIG_ENV_ADDR_REDUND
 
-static env_t __maybe_unused *flash_addr_new = (env_t *)CONFIG_ENV_ADDR_REDUND;
-
 /* CONFIG_ENV_ADDR_REDUND is supposed to be on sector boundary */
-static ulong __maybe_unused end_addr_new =
-		CONFIG_ENV_ADDR_REDUND + CONFIG_ENV_SECT_SIZE - 1;
+static env_t __maybe_unused *flash_addr_new = (env_t *)CONFIG_ENV_ADDR_REDUND;
 #else /* ! CONFIG_ENV_ADDR_REDUND */
 
 static env_t __maybe_unused *flash_addr_new;
@@ -218,6 +212,7 @@ static int env_flash_init(void)
 static int env_flash_save(void)
 {
 	env_t	env_new;
+	ulong	end = (ulong)flash_addr + CONFIG_ENV_SECT_SIZE - 1;
 	int	rc;
 
 	rc = env_export(&env_new);
@@ -225,27 +220,23 @@ static int env_flash_save(void)
 		return rc;
 	env_new.flags	= ENV_REDUND_ACTIVE;
 
-	debug("Protect off %08lX ... %08lX\n", (ulong)flash_addr, end_addr);
-	rc = flash_sect_protect(0, (ulong)flash_addr, end_addr);
+	debug("Protect off %08lX ... %08lX\n", (ulong)flash_addr, end);
+	rc = flash_sect_protect(0, (ulong)flash_addr, end);
 	if (rc)
 		goto done;
 
 	rc = env_flash_rewrite_sect((ulong)flash_addr_new, &env_new,
 				    &flash_addr->flags);
 done:
-	flash_sect_protect(1, (ulong)flash_addr, end_addr);
+	flash_sect_protect(1, (ulong)flash_addr, end);
 	if (rc)
 		return rc;
 
 	{
 		env_t *etmp = flash_addr;
-		ulong ltmp = end_addr;
 
 		flash_addr = flash_addr_new;
 		flash_addr_new = etmp;
-
-		end_addr = end_addr_new;
-		end_addr_new = ltmp;
 	}
 
 	return 0;
@@ -322,13 +313,9 @@ static int env_flash_load(void)
 #ifdef CONFIG_ENV_ADDR_REDUND
 	if (gd->env_addr != (ulong)&(flash_addr->data)) {
 		env_t *etmp = flash_addr;
-		ulong ltmp = end_addr;
 
 		flash_addr = flash_addr_new;
 		flash_addr_new = etmp;
-
-		end_addr = end_addr_new;
-		end_addr_new = ltmp;
 	}
 
 	if (flash_addr_new->flags != ENV_REDUND_OBSOLETE &&
