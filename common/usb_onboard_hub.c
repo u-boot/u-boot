@@ -268,6 +268,13 @@ static const struct onboard_hub_data corechips_sl6341_data = {
 	.supply_names = { "vdd1v1-supply", "vdd3v3-supply" },
 };
 
+static const struct onboard_hub_data usb424_data = {
+	.power_on_delay_us = 500,
+	.reset_us = 1,
+	.num_supplies = 1,
+	.supply_names = { "vdd-supply" },
+};
+
 static const struct onboard_hub_data usb2514_data = {
 	.power_on_delay_us = 500,
 	.reset_us = 1,
@@ -308,6 +315,9 @@ static const struct udevice_id usb_onboard_hub_ids[] = {
 	}, {
 		.compatible = "usb3431,6341",	/* Corechips SL6341 USB 3.0 */
 		.data = (ulong)&corechips_sl6341_data,
+	}, {
+		.compatible = "usb424,2422",	/* USB2422 USB 2.0 */
+		.data = (ulong)&usb424_data,
 	}, {
 		.compatible = "usb424,2514",	/* USB2514B USB 2.0 */
 		.data = (ulong)&usb2514_data,
