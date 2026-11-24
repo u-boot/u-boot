@@ -1501,66 +1501,12 @@ static struct clk *k1_ccu_apmu_clks[] = {
 };
 #endif
 
-static int clk_k1_enable(struct clk *clk)
-{
-	const struct spacemit_ccu_data *data;
-	struct clk *c;
-	struct clk *pclk;
-	int ret, i;
-
-	data = (struct spacemit_ccu_data *)dev_get_driver_data(clk->dev);
-	for (i = 0; i < data->num; i++) {
-		if (clk->id == data->clks[i]->id) {
-			c = data->clks[i];
-			break;
-		}
-	}
-	if (i == data->num)
-		c = clk;
-
-	pclk = clk_get_parent(c);
-	if (!IS_ERR_OR_NULL(pclk)) {
-		ret = ccf_clk_enable(pclk);
-		if (ret)
-			return ret;
-	}
-	ret = ccu_gate_enable(c);
-	return ret;
-}
-
-static int clk_k1_disable(struct clk *clk)
-{
-	const struct spacemit_ccu_data *data;
-	struct clk *c;
-	struct clk *pclk;
-	int ret, i;
-
-	data = (struct spacemit_ccu_data *)dev_get_driver_data(clk->dev);
-	for (i = 0; i < data->num; i++) {
-		if (clk->id == data->clks[i]->id) {
-			c = data->clks[i];
-			break;
-		}
-	}
-	if (i == data->num)
-		c = clk;
-
-	pclk = clk_get_parent(c);
-	if (!IS_ERR_OR_NULL(pclk)) {
-		ret = ccf_clk_disable(pclk);
-		if (ret)
-			return ret;
-	}
-	ret = ccu_gate_disable(c);
-	return ret;
-}
-
 #define K1_CLK_OPS(name)				\
 static const struct clk_ops k1_##name##_clk_ops = {	\
 		.set_rate = ccf_clk_set_rate,		\
 		.get_rate = ccf_clk_get_rate,		\
-		.enable = clk_k1_enable,		\
-		.disable = clk_k1_disable,		\
+		.enable = ccf_clk_enable,		\
+		.disable = ccf_clk_disable,		\
 		.set_parent = ccf_clk_set_parent,	\
 		.of_xlate = k1_##name##_clk_of_xlate,	\
 }
