@@ -22,3 +22,8 @@
 &mmc1 {
 	bootph-pre-ram;
 };
+
+&mmc3 {
+	/* SDIO WiFi module, not supported in U-Boot */
+	status = "disabled";
+};
