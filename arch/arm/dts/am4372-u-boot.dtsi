@@ -65,3 +65,11 @@
 &ocp2scp1 {
 	bootph-pre-ram;
 };
+
+/*
+ * Some boards boot directly to U-Boot without SPL. In this case we need
+ * support for reading the EEPROM before relocation.
+ */
+&i2c0 {
+	bootph-some-ram;
+};
