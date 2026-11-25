@@ -707,9 +707,9 @@ int board_late_init(void)
 #endif
 
 #if CONFIG_IS_ENABLED(DM_USB) && CONFIG_IS_ENABLED(OF_CONTROL)
-	if (device_okay("/ocp/omap_dwc3@48380000"))
+	if (device_okay("usb0"))
 		enable_usb_clocks(0);
-	if (device_okay("/ocp/omap_dwc3@483c0000"))
+	if (device_okay("usb1"))
 		enable_usb_clocks(1);
 #endif
 
