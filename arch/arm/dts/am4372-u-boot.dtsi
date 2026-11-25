@@ -4,6 +4,10 @@
  */
 
 /{
+	chosen {
+		tick-timer = &timer2;
+	};
+
 	aliases {
 		usb0 = &usb1;
 		usb1 = &usb2;
