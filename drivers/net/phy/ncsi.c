@@ -793,6 +793,12 @@ void ncsi_probe_packages(void)
 	struct ncsi_package *package;
 	unsigned int np, nc;
 
+	if (!ncsi_priv) {
+		printf("NCSI: no active interface\n");
+		net_set_state(NETLOOP_FAIL);
+		return;
+	}
+
 	switch (ncsi_priv->state) {
 	case NCSI_PROBE_PACKAGE_SP:
 		if (ncsi_priv->current_package == NCSI_PACKAGE_MAX)

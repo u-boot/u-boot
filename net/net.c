@@ -414,29 +414,19 @@ int net_init(void)
  *	Main network processing loop.
  */
 
-int net_loop(enum proto_t protocol)
+int net_loop(enum proto_t requested)
 {
-	int ret = -EINVAL;
 	enum net_loop_state prev_net_state = net_state;
-
-#if defined(CONFIG_CMD_PING)
-	if (protocol != PING)
-		net_ping_ip.s_addr = 0;
+	enum proto_t protocol = requested;
+#ifdef CONFIG_CMD_PING
+	struct in_addr ping_ip = net_ping_ip;
 #endif
+	int ret;
+
 	net_restarted = 0;
 	net_dev_exists = 0;
 	net_try_count = 1;
 	debug_cond(DEBUG_INT_STATE, "--- net_loop Entry\n");
-
-#ifdef CONFIG_PHY_NCSI
-	if (phy_interface_is_ncsi() && protocol != NCSI && !ncsi_active()) {
-		printf("%s: configuring NCSI first\n", __func__);
-		if (net_loop(NCSI) < 0)
-			return ret;
-		eth_init_state_only();
-		goto restart;
-	}
-#endif
 
 	bootstage_mark_name(BOOTSTAGE_ID_ETH_START, "eth_start");
 	net_init();
@@ -449,7 +439,9 @@ int net_loop(enum proto_t protocol)
 			return ret;
 		}
 	} else {
-		eth_init_state_only();
+		ret = eth_init_state_only();
+		if (ret < 0)
+			return ret;
 	}
 
 restart:
@@ -464,10 +456,24 @@ restart:
 	 *	packets and timer events.
 	 */
 	debug_cond(DEBUG_INT_STATE, "--- net_loop Init\n");
-	net_init_loop();
+	ret = net_init_loop();
+	if (ret < 0)
+		goto done;
 
 	if (!test_eth_enabled())
 		return 0;
+
+#ifdef CONFIG_PHY_NCSI
+	/* A retry may have selected a different interface. */
+	protocol = requested;
+	if (protocol != NCSI && phy_interface_is_ncsi() && !ncsi_active()) {
+		printf("%s: configuring NCSI first\n", __func__);
+		protocol = NCSI;
+	}
+#endif
+#ifdef CONFIG_CMD_PING
+	net_ping_ip.s_addr = protocol == PING ? ping_ip.s_addr : 0;
+#endif
 
 	switch (net_check_prereq(protocol)) {
 	case 1:
@@ -580,7 +586,10 @@ restart:
 #endif
 #if defined(CONFIG_PHY_NCSI)
 		case NCSI:
-			ncsi_probe_packages();
+			if (phy_interface_is_ncsi())
+				ncsi_probe_packages();
+			else
+				net_set_state(NETLOOP_FAIL);
 			break;
 #endif
 		case RS:
@@ -678,7 +687,15 @@ restart:
 			goto restart;
 
 		case NETLOOP_SUCCESS:
+#ifdef CONFIG_PHY_NCSI
+			if (protocol == NCSI && !ncsi_active()) {
+				net_set_state(NETLOOP_CONTINUE);
+				continue;
+			}
+#endif
 			net_cleanup_loop();
+			if (protocol != requested)
+				goto restart;
 			if (net_boot_file_size > 0) {
 				printf("Bytes transferred = %u (%x hex)\n",
 				       net_boot_file_size, net_boot_file_size);
