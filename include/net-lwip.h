@@ -107,6 +107,7 @@ void net_lwip_dhcp6_poll(void);
 int net_lwip_ip6_prepare(struct net_lwip_ctx *ctx, ip_addr_t *dest);
 #endif
 int net_lwip_tftp_download(struct net_lwip_ctx *net, int argc, char *const argv[]);
+int net_lwip_load_bootfile(void);
 
 /**
  * wget_validate_uri() - varidate the uri

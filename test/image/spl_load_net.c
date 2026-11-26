@@ -4,11 +4,15 @@
  */
 
 #include <dm.h>
+#include <env.h>
 #include <spl.h>
 #include <test/spl.h>
 #include <asm/eth.h>
 #include <test/ut.h>
 #include "../../net/bootp.h"
+#if CONFIG_IS_ENABLED(NET_LWIP)
+#include <lwip/prot/dhcp.h>
+#endif
 
 /*
  * sandbox_eth_bootp_req_to_reply()
@@ -55,17 +59,34 @@ static int sandbox_eth_bootp_req_to_reply(struct udevice *dev, void *packet,
 	memcpy(eth_recv->et_src, priv->fake_host_hwaddr, ARP_HLEN);
 	ipr->ip_sum = 0;
 	ipr->ip_off = 0;
-	net_write_ip(&ipr->ip_dst, net_ip);
-	net_write_ip(&ipr->ip_src, priv->fake_host_ipaddr);
+	ipr->ip_dst.s_addr = htonl(0xffffffff);
+	ipr->ip_src = priv->fake_host_ipaddr;
 	ipr->ip_sum = compute_ip_checksum(ipr, IP_HDR_SIZE);
 	ipr->udp_src = ip->udp_dst;
 	ipr->udp_dst = ip->udp_src;
+	ipr->udp_xsum = 0;
 
 	bpr->bp_op = OP_BOOTREPLY;
-	net_write_ip(&bpr->bp_yiaddr, net_ip);
-	net_write_ip(&bpr->bp_siaddr, priv->fake_host_ipaddr);
-	copy_filename(bpr->bp_file, CONFIG_BOOTFILE, sizeof(CONFIG_BOOTFILE));
+	bpr->bp_yiaddr = net_ip;
+	bpr->bp_siaddr = priv->fake_host_ipaddr;
+	copy_filename(bpr->bp_file, CONFIG_BOOTFILE, sizeof(bpr->bp_file));
 	memset(&bpr->bp_vend, 0, sizeof(bpr->bp_vend));
+#if CONFIG_IS_ENABLED(NET_LWIP)
+	if (IS_ENABLED(CONFIG_CMD_DHCP)) {
+		/* lwIP sends the DHCP message type as its first option. */
+		u8 *options = (u8 *)bpr->bp_vend;
+		u8 type = bp->bp_vend[6];
+
+		if (type != DHCP_DISCOVER && type != DHCP_REQUEST)
+			return -EAGAIN;
+		memcpy(options, bp->bp_vend, 6);
+		options[6] = type == DHCP_DISCOVER ? DHCP_OFFER : DHCP_ACK;
+		options[7] = DHCP_OPTION_SERVER_ID;
+		options[8] = 4;
+		memcpy(options + 9, &priv->fake_host_ipaddr, 4);
+		options[13] = DHCP_OPTION_END;
+	}
+#endif
 
 	priv->recv_packet_length[priv->recv_packets] = len;
 	++priv->recv_packets;
@@ -171,8 +192,8 @@ static int sandbox_eth_tftp_req_to_reply(struct udevice *dev, void *packet,
 	ipr->ip_ttl = 255;
 	ipr->ip_p = IPPROTO_UDP;
 	ipr->ip_sum = 0;
-	net_copy_ip(&ipr->ip_dst, &ip->ip_src);
-	net_copy_ip(&ipr->ip_src, &ip->ip_dst);
+	ipr->ip_dst = ip->ip_src;
+	ipr->ip_src = ip->ip_dst;
 	ipr->ip_sum = compute_ip_checksum(ipr, IP_HDR_SIZE);
 
 	ipr->udp_src = htons(TFTP_TID);
@@ -234,7 +255,13 @@ static int spl_test_net(struct unit_test_state *uts, const char *test_name,
 	struct udevice *dev;
 	int ret;
 
-	net_server_ip = string_to_ip("1.1.2.4");
+	if (CONFIG_IS_ENABLED(NET_LWIP) && IS_ENABLED(CONFIG_BOOTP_SERVERIP)) {
+		/* This configuration takes the TFTP server from the environment. */
+		env_set_default(NULL, 0);
+		ut_assertok(env_set("serverip", "1.1.2.4"));
+	} else {
+		net_set_server_ip(string_to_ip("1.1.2.4"));
+	}
 	ret = do_spl_test_load(uts, test_name, type,
 			       SPL_LOAD_IMAGE_GET(0, BOOT_DEVICE_CPGMAC,
 						  spl_net_load_image_cpgmac),

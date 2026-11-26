@@ -60,9 +60,9 @@
 #define NO_SYS                          1
 
 #define LWIP_IPV4			1
-#define LWIP_IPV6			IS_ENABLED(CONFIG_IPV6)
-#define LWIP_IPV6_SEND_ROUTER_SOLICIT	IS_ENABLED(CONFIG_IPV6_ROUTER_DISCOVERY)
-#define LWIP_IPV6_AUTOCONFIG		IS_ENABLED(CONFIG_IPV6_ROUTER_DISCOVERY)
+#define LWIP_IPV6			CONFIG_IS_ENABLED(IPV6)
+#define LWIP_IPV6_SEND_ROUTER_SOLICIT	CONFIG_IS_ENABLED(IPV6_ROUTER_DISCOVERY)
+#define LWIP_IPV6_AUTOCONFIG		CONFIG_IS_ENABLED(IPV6_ROUTER_DISCOVERY)
 #define LWIP_ND6_RDNSS_MAX_DNS_SERVERS	(IS_ENABLED(CONFIG_IPV6_ROUTER_DISCOVERY) && \
 					 IS_ENABLED(CONFIG_DNS) ? DNS_MAX_SERVERS : 0)
 /* A 64-bit reassembly pointer does not fit in the fragment header. */
@@ -113,13 +113,13 @@
 
 #define IP_DEFAULT_TTL                  255
 
-#if defined(CONFIG_PROT_ICMP_LWIP)
+#if CONFIG_IS_ENABLED(PROT_ICMP_LWIP)
 #define LWIP_ICMP                       1
 #else
 #define LWIP_ICMP                       0
 #endif
 
-#if defined(CONFIG_PROT_RAW_LWIP)
+#if CONFIG_IS_ENABLED(PROT_RAW_LWIP)
 #define LWIP_RAW                        1
 #else
 #define LWIP_RAW			0
@@ -211,7 +211,7 @@
 
 #define LWIP_IGMP                       0
 
-#if defined(CONFIG_PROT_DNS_LWIP)
+#if CONFIG_IS_ENABLED(PROT_DNS_LWIP)
 #define LWIP_DNS                        1
 #define DNS_TABLE_SIZE                  1
 #else
@@ -229,7 +229,7 @@
  * CONFIG_PROT_TCP_LWIP is not defined
  */
 #define TCP_MSS                         1460
-#if defined(CONFIG_PROT_TCP_LWIP)
+#if CONFIG_IS_ENABLED(PROT_TCP_LWIP)
 #define LWIP_TCP                        1
 #define TCP_WND                         CONFIG_LWIP_TCP_WND
 #define LWIP_WND_SCALE                  1

@@ -19,6 +19,7 @@
 struct dhcp_handoff_test {
 	const char *offer;
 	bool fail;
+	bool empty;
 	bool timeout;
 	bool dhcp_alive;
 	bool rx_burst;
@@ -123,6 +124,7 @@ static int dhcp_handoff_tx(struct udevice *dev, void *packet, unsigned int len)
 	struct dhcp_handoff_test *test = priv->priv;
 	struct ethernet_hdr *eth = packet, *reply_eth;
 	struct ip_udp_hdr *ip, *reply_ip;
+	unsigned int tftp_len = test->empty ? 4 : 6;
 	u8 *data;
 
 	if (test->rx_burst && netif_dhcp_data(netif_default) &&
@@ -167,14 +169,14 @@ static int dhcp_handoff_tx(struct udevice *dev, void *packet, unsigned int len)
 	reply_ip = (void *)(reply_eth + 1);
 	memset(reply_ip, 0, IP_UDP_HDR_SIZE);
 	reply_ip->ip_hl_v = 0x45;
-	reply_ip->ip_len = htons(IP_UDP_HDR_SIZE + 6);
+	reply_ip->ip_len = htons(IP_UDP_HDR_SIZE + tftp_len);
 	reply_ip->ip_ttl = 64;
 	reply_ip->ip_p = IPPROTO_UDP;
 	reply_ip->ip_src = ip->ip_dst;
 	reply_ip->ip_dst = ip->ip_src;
 	reply_ip->udp_src = htons(1234);
 	reply_ip->udp_dst = ip->udp_src;
-	reply_ip->udp_len = htons(UDP_HDR_SIZE + 6);
+	reply_ip->udp_len = htons(UDP_HDR_SIZE + tftp_len);
 	reply_ip->ip_sum = compute_ip_checksum(reply_ip, IP_HDR_SIZE);
 	data = (void *)(reply_ip + 1);
 	put_unaligned_be16(test->fail ? 5 : 3, data);
@@ -187,7 +189,7 @@ static int dhcp_handoff_tx(struct udevice *dev, void *packet, unsigned int len)
 	data[4] = 'x';
 	data[5] = 0;
 	priv->recv_packet_length[priv->recv_packets++] =
-		ETHER_HDR_SIZE + IP_UDP_HDR_SIZE + 6;
+		ETHER_HDR_SIZE + IP_UDP_HDR_SIZE + tftp_len;
 
 	return 0;
 }
@@ -289,6 +291,21 @@ static int dhcp_handoff_check(struct unit_test_state *uts,
 	ut_assertok(env_set("nfsserverip", NULL));
 	ut_assertok(env_set("tftpdstp", NULL));
 	ut_assertok(env_set("tftpsrcp", NULL));
+	if (IS_ENABLED(CONFIG_CMD_TFTPBOOT)) {
+		*test = (struct dhcp_handoff_test){ .offer = "u-boot.img" };
+		ut_assertok(env_set("autoload", "NFS"));
+		ut_assertok(env_set("autostart", "yes"));
+		ut_assertok(net_lwip_load_bootfile());
+		ut_asserteq(1, test->tftp);
+		ut_asserteq(0, test->nfs);
+		ut_asserteq(2, net_boot_file_size);
+		ut_asserteq_str("u-boot.img", test->filename);
+		ut_assertnull(netif_default);
+		test->empty = true;
+		ut_asserteq(-EIO, net_lwip_load_bootfile());
+		ut_asserteq(0, net_boot_file_size);
+		ut_assertok(env_set("autostart", "no"));
+	}
 	ut_assertok(dhcp_autoload_retries(uts, test));
 	for (i = 0; i < 4; i++) {
 		*test = (struct dhcp_handoff_test){ .offer = "offered.bin" };

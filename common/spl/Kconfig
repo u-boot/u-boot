@@ -1177,7 +1177,10 @@ config SPL_DM_SPI_FLASH
 
 config SPL_NET
 	bool "Support networking"
-	depends on NET_LEGACY
+	depends on NET_LEGACY || NET_LWIP
+	depends on !NET_LWIP || (SPL_DM && SPL_LIBGENERIC_SUPPORT && SPL_ENV_SUPPORT)
+	depends on !NET_LWIP || (SPL_SYS_MALLOC && !SPL_SYS_MALLOC_SIMPLE)
+	depends on !NET_LWIP || (CMD_TFTPBOOT && (CMD_BOOTP || CMD_DHCP))
 	select SPL_USE_TINY_PRINTF_POINTER_SUPPORT if SPL_USE_TINY_PRINTF
 	help
 	  Enable support for network devices (such as Ethernet) in SPL.
@@ -1187,7 +1190,10 @@ config SPL_NET
 	  SPL_ETH.
 
 config SPL_NET_LEGACY
-	def_bool y if SPL_NET
+	def_bool SPL_NET && NET_LEGACY
+
+config SPL_NET_LWIP
+	def_bool SPL_NET && NET_LWIP
 
 config SPL_NET_VCI_STRING
 	string "BOOTP Vendor Class Identifier string sent by SPL"

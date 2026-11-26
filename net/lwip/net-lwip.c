@@ -1196,7 +1196,7 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 			if (!net_lwip_accept_vlan(packet, len))
 				goto release;
 
-			if (IS_ENABLED(CONFIG_CMD_WOL))
+			if (CONFIG_IS_ENABLED(CMD_WOL))
 				net_lwip_wol_receive(netif, packet, len);
 
 			pbuf = alloc_pbuf_and_copy(packet, len);

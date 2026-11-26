@@ -13,7 +13,10 @@
 #include <spl.h>
 #include <spl_load.h>
 #include <net.h>
+#include <asm/global_data.h>
 #include <linux/libfdt.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 
 #if defined(CONFIG_SPL_ETH) || defined(CONFIG_SPL_USB_ETHER)
 static ulong spl_net_load_read(struct spl_load_info *load, ulong sector,
@@ -39,7 +42,11 @@ static int spl_net_load_image(struct spl_image_info *spl_image,
 
 	env_init();
 	env_relocate();
-	env_set("autoload", "yes");
+	/* The nowhere backend leaves SPL's default environment read-only. */
+	if (CONFIG_IS_ENABLED(NET_LWIP) && !(gd->flags & GD_FLG_ENV_READY))
+		env_set_default(NULL, 0);
+	if (!CONFIG_IS_ENABLED(NET_LWIP))
+		env_set("autoload", "yes");
 	rv = eth_initialize();
 	if (rv == 0) {
 		printf("No Ethernet devices found\n");
@@ -47,7 +54,11 @@ static int spl_net_load_image(struct spl_image_info *spl_image,
 	}
 	if (bootdev->boot_device_name)
 		env_set("ethact", bootdev->boot_device_name);
+#if CONFIG_IS_ENABLED(NET_LWIP)
+	rv = net_lwip_load_bootfile();
+#else
 	rv = net_loop(BOOTP);
+#endif
 	if (rv < 0) {
 		printf("Problem booting with BOOTP\n");
 		return rv;
