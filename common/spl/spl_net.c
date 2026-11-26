@@ -19,9 +19,15 @@
 static ulong spl_net_load_read(struct spl_load_info *load, ulong sector,
 			       ulong count, void *buf)
 {
+	void *src;
+
 	debug("%s: sector %lx, count %lx, buf %lx\n",
 	      __func__, sector, count, (ulong)buf);
-	memcpy(buf, map_sysmem(image_load_addr + sector, count), count);
+	if (sector > net_boot_file_size || count > net_boot_file_size - sector)
+		return 0;
+	src = map_sysmem(image_load_addr + sector, count);
+	memmove(buf, src, count);
+	unmap_sysmem(src);
 	return count;
 }
 
@@ -48,7 +54,7 @@ static int spl_net_load_image(struct spl_image_info *spl_image,
 	}
 
 	spl_load_init(&load, spl_net_load_read, NULL, 1);
-	return spl_load(spl_image, bootdev, &load, 0, 0);
+	return spl_load(spl_image, bootdev, &load, net_boot_file_size, 0);
 }
 #endif
 
