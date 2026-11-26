@@ -73,7 +73,7 @@ endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_RARP),yy)
 obj-y += lwip_rarp.o
 endif
-ifeq ($(CONFIG_CMD_PING),y)
+ifneq ($(filter y,$(CONFIG_NET_LWIP) $(CONFIG_CMD_PING)),)
 obj-$(CONFIG_PHY_NCSI) += ncsi.o
 endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_TFTPBOOT),yy)

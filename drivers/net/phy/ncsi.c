@@ -5,6 +5,7 @@
  * Copyright (C) 2019, IBM Corporation.
  */
 
+#include <console.h>
 #include <log.h>
 #include <malloc.h>
 #include <memalign.h>
@@ -81,6 +82,7 @@ struct ncsi {
 	u8		expected_type;
 	u8		expected_channel;
 	int		result;
+	ulong		request_start;
 
 	unsigned int	current_package;
 	unsigned int	current_channel;
@@ -112,8 +114,10 @@ static void ncsi_complete(int result)
 {
 	ncsi_priv->result = result;
 	ncsi_priv->pending_requests = 0;
+#if CONFIG_IS_ENABLED(NET_LEGACY)
 	net_set_timeout_handler(0, NULL);
 	net_set_state(result ? NETLOOP_FAIL : NETLOOP_SUCCESS);
+#endif
 }
 
 static void ncsi_reset_probe(void)
@@ -536,9 +540,45 @@ static void ncsi_timeout_handler(void)
 	ncsi_update_state(NULL);
 }
 
+#if CONFIG_IS_ENABLED(NET_LWIP)
+void ncsi_poll_timeout(void)
+{
+	if (ncsi_priv && ncsi_priv->pending_requests &&
+	    get_timer(ncsi_priv->request_start) >= 1000)
+		ncsi_timeout_handler();
+}
+
+int ncsi_lwip_configure(void)
+{
+	int ret;
+
+	if (!ncsi_priv)
+		return -ENODEV;
+
+	if (ncsi_active())
+		return 0;
+	if (ncsi_priv->result != -EINPROGRESS)
+		ncsi_reset_probe();
+	if (!ncsi_priv->pending_requests)
+		ncsi_probe_packages();
+	while (ncsi_priv->result == -EINPROGRESS) {
+		ret = net_lwip_poll();
+		if (ret < 0 || ctrlc()) {
+			ncsi_complete(ret < 0 ? ret : -EINTR);
+			break;
+		}
+	}
+
+	return ncsi_priv->result;
+}
+#endif
+
 static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 			     uchar *payload, int len, bool wait)
 {
+#if CONFIG_IS_ENABLED(NET_LWIP)
+	struct ethernet_hdr *eth;
+#endif
 	struct ncsi_pkt_hdr *hdr;
 	__be32 *pchecksum;
 	int eth_hdr_size;
@@ -555,7 +595,16 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	memset(pkt, 0, PKTSIZE_ALIGN);
 	start = pkt;
 
+#if CONFIG_IS_ENABLED(NET_LWIP)
+	/* NC-SI management frames travel directly to the controller. */
+	eth = (void *)pkt;
+	memcpy(eth->et_dest, net_bcast_ethaddr, ARP_HLEN);
+	memcpy(eth->et_src, eth_get_ethaddr(), ARP_HLEN);
+	eth->et_protlen = htons(PROT_NCSI);
+	eth_hdr_size = sizeof(*eth);
+#else
 	eth_hdr_size = net_set_ether(pkt, net_bcast_ethaddr, PROT_NCSI);
+#endif
 	pkt += eth_hdr_size;
 
 	/* Set NCSI command header fields */
@@ -582,7 +631,11 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	if (wait) {
 		ncsi_priv->expected_type = cmd + 0x80;
 		ncsi_priv->expected_channel = hdr->channel;
+#if CONFIG_IS_ENABLED(NET_LWIP)
+		ncsi_priv->request_start = get_timer(0);
+#else
 		net_set_timeout_handler(1000UL, ncsi_timeout_handler);
+#endif
 		ncsi_priv->pending_requests++;
 	}
 
@@ -817,7 +870,9 @@ void ncsi_probe_packages(void)
 {
 	if (!ncsi_priv) {
 		printf("NCSI: no active interface\n");
+#if CONFIG_IS_ENABLED(NET_LEGACY)
 		net_set_state(NETLOOP_FAIL);
+#endif
 		return;
 	}
 
