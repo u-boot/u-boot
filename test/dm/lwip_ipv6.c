@@ -82,6 +82,7 @@ struct ip6_test {
 	unsigned int dhcp_bad;
 	unsigned int http_requests;
 	unsigned int rpc_requests;
+	unsigned int unexpected_umount;
 	unsigned int sntp_requests;
 	unsigned int console_packets;
 	bool console_no_reply;
@@ -107,6 +108,9 @@ struct ip6_test {
 	bool cancel;
 	bool fragment;
 	bool empty_nfs;
+	bool drop_first_nfs;
+	bool fail_retry_mount;
+	bool retry_seen;
 };
 
 static u16 ip6_test_checksum(struct ip6_hdr *ip, void *data, unsigned int len)
@@ -668,6 +672,26 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 	const char *uaddr;
 	int ret;
 
+	if (test->drop_first_nfs && net_try_count == 1) {
+		timer_test_add_offset(1000000);
+		return 0;
+	}
+	if (test->fail_retry_mount) {
+		/* Complete the first mount and lookup, then lose READ replies. */
+		if (net_try_count == 1 && ntohs(udp->dest) == 4001 &&
+		    get_unaligned_be32(query + 20) == 6) {
+			timer_test_add_offset(1000000);
+			return 0;
+		}
+		if (net_try_count == 2 && !test->retry_seen) {
+			/* Restart the reply sequence on the replacement interface. */
+			test->retry_seen = true;
+			test->rpc_requests = 0;
+		}
+		if (net_try_count == 2 && ntohs(udp->dest) == 4000 &&
+		    get_unaligned_be32(query + 20) == 4)
+			test->unexpected_umount++;
+	}
 	/* A normal NFS export requires a reserved client port. */
 	if (ntohs(udp->src) >= 1024)
 		return -EACCES;
@@ -693,6 +717,9 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 	case 3:
 	case 4:
 		reply[7] = htonl(32);
+		if (test->fail_retry_mount && net_try_count == 2 &&
+		    test->rpc_requests == 3)
+			reply[6] = htonl(13);
 		break;
 	case 5:
 		if (test->empty_nfs)
@@ -1476,6 +1503,63 @@ static int dm_test_lwip_ip6_dns(struct unit_test_state *uts)
 	return ip6_test_run(uts, ip6_test_dns);
 }
 DM_TEST(dm_test_lwip_ip6_dns, UTF_SCAN_FDT);
+#endif
+
+#if CONFIG_IS_ENABLED(CMD_NFS)
+static int ip6_test_nfs_retry(struct unit_test_state *uts, struct ip6_test *test)
+{
+	int ret;
+
+	test->drop_first_nfs = true;
+	ut_assertok(env_set("netretry", "once"));
+	ut_assertok(env_set("ethrotate", "yes"));
+	sandbox_eth_set_priv(1, test);
+	sandbox_eth_set_tx_handler(1, ip6_test_tx);
+	ret = run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0);
+	sandbox_eth_set_tx_handler(1, NULL);
+	sandbox_eth_set_priv(1, NULL);
+	ut_assertok(ret);
+	ut_asserteq_str("eth@10003000", env_get("ethact"));
+	ut_asserteq(2, net_try_count);
+	ut_asserteq(7, test->rpc_requests);
+	ut_asserteq(9, net_boot_file_size);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_nfs_retry(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_nfs_retry);
+}
+
+DM_TEST(dm_test_lwip_ip6_nfs_retry, UTF_SCAN_FDT);
+
+static int ip6_test_nfs_mounted_retry(struct unit_test_state *uts,
+				      struct ip6_test *test)
+{
+	int ret;
+
+	test->fail_retry_mount = true;
+	ut_assertok(env_set("netretry", "once"));
+	ut_assertok(env_set("ethrotate", "yes"));
+	sandbox_eth_set_priv(1, test);
+	sandbox_eth_set_tx_handler(1, ip6_test_tx);
+	ret = run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0);
+	sandbox_eth_set_tx_handler(1, NULL);
+	sandbox_eth_set_priv(1, NULL);
+	ut_asserteq(CMD_RET_FAILURE, ret);
+	ut_asserteq(2, net_try_count);
+	ut_assert(test->retry_seen);
+	ut_asserteq(3, test->rpc_requests);
+	ut_asserteq(0, test->unexpected_umount);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_nfs_mounted_retry(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_nfs_mounted_retry);
+}
+
+DM_TEST(dm_test_lwip_ip6_nfs_mounted_retry, UTF_SCAN_FDT);
 #endif
 
 static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)

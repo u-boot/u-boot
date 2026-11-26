@@ -72,6 +72,11 @@ const ulong nfs_timeout = CONFIG_NFS_TIMEOUT;
 
 enum nfs_version choosen_nfs_version = NFS_V3;
 
+void nfs_reset_mount_state(void)
+{
+	fs_mounted = 0;
+}
+
 static inline int store_block(uchar *src, unsigned int offset, unsigned int len)
 {
 	ulong newsize = offset + len;
