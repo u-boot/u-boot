@@ -13,6 +13,13 @@ int net_lwip_vlan_id(void);
 #include "lwip-dhcp.h"
 #endif
 
+#if CONFIG_IS_ENABLED(CMD_RARP)
+struct netif;
+struct pbuf;
+int net_lwip_rarp_receive(struct pbuf *p, struct netif *netif);
+#define LWIP_HOOK_UNKNOWN_ETH_PROTOCOL net_lwip_rarp_receive
+#endif
+
 #if LWIP_IPV6
 #include <lwip/ip6_addr.h>
 

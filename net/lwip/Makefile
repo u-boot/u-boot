@@ -9,6 +9,7 @@ obj-$(CONFIG_$(PHASE_)CMD_CDP) += cdp.o
 obj-$(CONFIG_CMD_DHCP6) += dhcp6.o
 obj-$(CONFIG_PROT_ICMP_LWIP) += icmp_unreach.o
 obj-$(CONFIG_CMD_NFS) += nfs.o
+obj-$(CONFIG_$(PHASE_)CMD_RARP) += rarp.o
 obj-$(CONFIG_CMD_TFTPBOOT) += tftp.o
 obj-$(CONFIG_WGET) += wget.o
 obj-$(CONFIG_CMD_WOL) += wol.o

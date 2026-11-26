@@ -2167,12 +2167,12 @@ config BOOTP_RANDOM_XID
 	  Selecting this will allow for a random transaction ID to get
 	  selected for each BOOTP/DHCPv4 exchange.
 
+endif
+
 config CMD_RARP
 	bool "rarpboot"
 	help
 	  Boot image via network using RARP/TFTP protocol
-
-endif
 
 config SYS_DISABLE_AUTOLOAD
 	bool "Disable automatically loading files over the network"

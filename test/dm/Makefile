@@ -70,6 +70,9 @@ endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_BOOTP),yy)
 obj-y += lwip_bootp.o
 endif
+ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_RARP),yy)
+obj-y += lwip_rarp.o
+endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_TFTPBOOT),yy)
 obj-y += lwip_tftp.o
 obj-y += lwip_net_loop.o
