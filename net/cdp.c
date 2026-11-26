@@ -9,6 +9,7 @@
  */
 
 #include <net.h>
+#include <asm/unaligned.h>
 
 #include "cdp.h"
 
@@ -28,14 +29,6 @@ const u8 net_cdp_ethaddr[6] = { 0x01, 0x00, 0x0c, 0xcc, 0xcc, 0xcc };
 #define CDP_SYSNAME_TLV			0x0014
 #define CDP_SYSOBJECT_TLV		0x0015
 #define CDP_MANAGEMENT_ADDRESS_TLV	0x0016
-
-#define CDP_TIMEOUT			250UL	/* one packet every 250ms */
-
-static int cdp_seq;
-static int cdp_ok;
-
-ushort cdp_native_vlan;
-ushort cdp_appliance_vlan;
 
 static const uchar cdp_snap_hdr[8] = {
 	0xAA, 0xAA, 0x03, 0x00, 0x00, 0x0C, 0x20, 0x00 };
@@ -98,7 +91,7 @@ static ushort cdp_compute_csum(const uchar *buff, ushort len)
 	return csum;
 }
 
-static int cdp_send_trigger(void)
+int cdp_build_trigger(uchar *frame, const u8 *src)
 {
 	uchar *pkt;
 	ushort *s;
@@ -108,17 +101,17 @@ static int cdp_send_trigger(void)
 	ushort chksum;
 #if	defined(CONFIG_CDP_DEVICE_ID) || defined(CONFIG_CDP_PORT_ID)   || \
 	defined(CONFIG_CDP_VERSION)   || defined(CONFIG_CDP_PLATFORM)
-	char buf[32];
+	char buf[32] = {};
 #endif
 
-	pkt = net_tx_packet;
+	pkt = frame;
 	et = (struct ethernet_hdr *)pkt;
 
 	/* NOTE: trigger sent not on any VLAN */
 
 	/* form ethernet header */
 	memcpy(et->et_dest, net_cdp_ethaddr, 6);
-	memcpy(et->et_src, net_ethaddr, 6);
+	memcpy(et->et_src, src, 6);
 
 	pkt += ETHER_HDR_SIZE;
 
@@ -138,7 +131,7 @@ static int cdp_send_trigger(void)
 #ifdef CONFIG_CDP_DEVICE_ID
 	*s++ = htons(CDP_DEVICE_ID_TLV);
 	*s++ = htons(CONFIG_CDP_DEVICE_ID);
-	sprintf(buf, CONFIG_CDP_DEVICE_ID_PREFIX "%pm", net_ethaddr);
+	snprintf(buf, sizeof(buf), CONFIG_CDP_DEVICE_ID_PREFIX "%pm", src);
 	memcpy((uchar *)s, buf, 16);
 	s += 16 / 2;
 #endif
@@ -146,7 +139,7 @@ static int cdp_send_trigger(void)
 #ifdef CONFIG_CDP_PORT_ID
 	*s++ = htons(CDP_PORT_ID_TLV);
 	memset(buf, 0, sizeof(buf));
-	sprintf(buf, CONFIG_CDP_PORT_ID, eth_get_dev_index());
+	snprintf(buf, sizeof(buf), CONFIG_CDP_PORT_ID, eth_get_dev_index());
 	len = strlen(buf);
 	if (len & 1)	/* make it even */
 		len++;
@@ -158,14 +151,14 @@ static int cdp_send_trigger(void)
 #ifdef CONFIG_CDP_CAPABILITIES
 	*s++ = htons(CDP_CAPABILITIES_TLV);
 	*s++ = htons(8);
-	*(ulong *)s = htonl(CONFIG_CDP_CAPABILITIES);
+	put_unaligned_be32(CONFIG_CDP_CAPABILITIES, s);
 	s += 2;
 #endif
 
 #ifdef CONFIG_CDP_VERSION
 	*s++ = htons(CDP_VERSION_TLV);
 	memset(buf, 0, sizeof(buf));
-	strcpy(buf, CONFIG_CDP_VERSION);
+	strlcpy(buf, CONFIG_CDP_VERSION, sizeof(buf));
 	len = strlen(buf);
 	if (len & 1)	/* make it even */
 		len++;
@@ -177,7 +170,7 @@ static int cdp_send_trigger(void)
 #ifdef CONFIG_CDP_PLATFORM
 	*s++ = htons(CDP_PLATFORM_TLV);
 	memset(buf, 0, sizeof(buf));
-	strcpy(buf, CONFIG_CDP_PLATFORM);
+	strlcpy(buf, CONFIG_CDP_PLATFORM, sizeof(buf));
 	len = strlen(buf);
 	if (len & 1)	/* make it even */
 		len++;
@@ -189,7 +182,7 @@ static int cdp_send_trigger(void)
 #ifdef CONFIG_CDP_TRIGGER
 	*s++ = htons(CDP_TRIGGER_TLV);
 	*s++ = htons(8);
-	*(ulong *)s = htonl(CONFIG_CDP_TRIGGER);
+	put_unaligned_be32(CONFIG_CDP_TRIGGER, s);
 	s += 2;
 #endif
 
@@ -200,165 +193,132 @@ static int cdp_send_trigger(void)
 #endif
 
 	/* length of ethernet packet */
-	len = (uchar *)s - ((uchar *)net_tx_packet + ETHER_HDR_SIZE);
+	len = (uchar *)s - (frame + ETHER_HDR_SIZE);
 	et->et_protlen = htons(len);
 
 	len = ETHER_HDR_SIZE + sizeof(cdp_snap_hdr);
-	chksum = cdp_compute_csum((uchar *)net_tx_packet + len,
-				  (uchar *)s - (net_tx_packet + len));
+	chksum = cdp_compute_csum(frame + len, (uchar *)s - (frame + len));
 	if (chksum == 0)
 		chksum = 0xFFFF;
 	*cp = htons(chksum);
 
-	net_send_packet(net_tx_packet, (uchar *)s - net_tx_packet);
-	return 0;
+	len = (uchar *)s - frame;
+	if (len < ETH_ZLEN) {
+		memset(frame + len, 0, ETH_ZLEN - len);
+		return ETH_ZLEN;
+	}
+	return len;
+}
+
+bool cdp_parse_frame(const u8 *frame, unsigned int length, struct cdp_vlans *result)
+{
+	struct cdp_vlans vlans = { .native = -1, .appliance = -1 };
+	unsigned int hlen = ETHER_HDR_SIZE, len;
+	const u8 *pkt;
+
+	if (length < hlen || memcmp(frame, net_cdp_ethaddr, ETH_ALEN))
+		return false;
+	len = get_unaligned_be16(frame + hlen - 2);
+	if (len == PROT_VLAN) {
+		hlen += VLAN_HLEN;
+		if (length < hlen)
+			return false;
+		len = get_unaligned_be16(frame + hlen - 2);
+	}
+	/* Use the 802.3 length field: Ethernet padding isn't part of CDP. */
+	if (len > ETH_DATA_LEN || len > length - hlen || len < sizeof(cdp_snap_hdr) + 4)
+		return false;
+	pkt = frame + hlen;
+	if (memcmp(pkt, cdp_snap_hdr, sizeof(cdp_snap_hdr)))
+		return false;
+	pkt += sizeof(cdp_snap_hdr);
+	len -= sizeof(cdp_snap_hdr);
+	if (pkt[0] < 2 || !pkt[1] || cdp_compute_csum(pkt, len))
+		return false;
+
+	pkt += 4;
+	len -= 4;
+	while (len) {
+		unsigned int tlv, size, type;
+		const u8 *value;
+
+		if (len < 4)
+			return false;
+		type = get_unaligned_be16(pkt);
+		tlv = get_unaligned_be16(pkt + 2);
+		if (tlv < 4 || tlv > len)
+			return false;
+		value = pkt + 4;
+		size = tlv - 4;
+		if (type == CDP_NATIVE_VLAN_TLV) {
+			if (size != 2)
+				return false;
+			vlans.native = get_unaligned_be16(value);
+		} else if (type == CDP_APPLIANCE_VLAN_TLV) {
+			if (size % 3)
+				return false;
+			while (size) {
+#ifdef CONFIG_CDP_APPLIANCE_VLAN_TYPE
+				if (value[0] == CONFIG_CDP_APPLIANCE_VLAN_TYPE)
+#endif
+					vlans.appliance = get_unaligned_be16(value + 1);
+				value += 3;
+				size -= 3;
+			}
+		}
+		pkt += tlv;
+		len -= tlv;
+	}
+	if (vlans.native > VLAN_VID_MASK || vlans.appliance > VLAN_VID_MASK)
+		return false;
+	*result = vlans;
+	return true;
+}
+
+#ifdef CONFIG_NET_LEGACY
+static int cdp_seq;
+static bool cdp_ok;
+ushort cdp_native_vlan;
+ushort cdp_appliance_vlan;
+
+static void cdp_send_trigger(void)
+{
+	int len = cdp_build_trigger(net_tx_packet, net_ethaddr);
+
+	net_send_packet(net_tx_packet, len);
 }
 
 static void cdp_timeout_handler(void)
 {
-	cdp_seq++;
-
-	if (cdp_seq < 3) {
+	if (++cdp_seq < 3) {
 		net_set_timeout_handler(CDP_TIMEOUT, cdp_timeout_handler);
 		cdp_send_trigger();
-		return;
-	}
-
-	/* if not OK try again */
-	if (!cdp_ok)
+	} else if (!cdp_ok) {
 		net_start_again();
-	else
+	} else {
 		net_set_state(NETLOOP_SUCCESS);
+	}
 }
 
-void cdp_receive(const uchar *pkt, unsigned len)
+void cdp_receive(const uchar *frame, unsigned int len)
 {
-	const uchar *t;
-	const ushort *ss;
-	ushort type, tlen;
-	ushort vlan, nvlan;
+	struct cdp_vlans vlans;
 
-	/* minimum size? */
-	if (len < sizeof(cdp_snap_hdr) + 4)
-		goto pkt_short;
-
-	/* check for valid CDP SNAP header */
-	if (memcmp(pkt, cdp_snap_hdr, sizeof(cdp_snap_hdr)) != 0)
+	if (!cdp_parse_frame(frame, len, &vlans))
 		return;
-
-	pkt += sizeof(cdp_snap_hdr);
-	len -= sizeof(cdp_snap_hdr);
-
-	/* Version of CDP protocol must be >= 2 and TTL != 0 */
-	if (pkt[0] < 0x02 || pkt[1] == 0)
-		return;
-
-	/*
-	 * if version is greater than 0x02 maybe we'll have a problem;
-	 * output a warning
-	 */
-	if (pkt[0] != 0x02)
-		printf("**WARNING: CDP packet received with a protocol version "
-				"%d > 2\n", pkt[0] & 0xff);
-
-	if (cdp_compute_csum(pkt, len) != 0)
-		return;
-
-	pkt += 4;
-	len -= 4;
-
-	vlan = htons(-1);
-	nvlan = htons(-1);
-	while (len > 0) {
-		if (len < 4)
-			goto pkt_short;
-
-		ss = (const ushort *)pkt;
-		type = ntohs(ss[0]);
-		tlen = ntohs(ss[1]);
-		/*
-		 * tlen includes the 4-byte TLV header, so it must be at
-		 * least 4.  Without this check a crafted tlen < 4 makes the
-		 * "tlen -= 4" below underflow (tlen is a ushort), and a tlen
-		 * of 0 also fails to advance pkt/len, hanging the loop.
-		 */
-		if (tlen < 4 || tlen > len)
-			goto pkt_short;
-
-		pkt += tlen;
-		len -= tlen;
-
-		ss += 2;	/* point ss to the data of the TLV */
-		tlen -= 4;
-
-		switch (type) {
-		case CDP_DEVICE_ID_TLV:
-			break;
-		case CDP_ADDRESS_TLV:
-			break;
-		case CDP_PORT_ID_TLV:
-			break;
-		case CDP_CAPABILITIES_TLV:
-			break;
-		case CDP_VERSION_TLV:
-			break;
-		case CDP_PLATFORM_TLV:
-			break;
-		case CDP_NATIVE_VLAN_TLV:
-			nvlan = *ss;
-			break;
-		case CDP_APPLIANCE_VLAN_TLV:
-			t = (const uchar *)ss;
-			while (tlen > 0) {
-				if (tlen < 3)
-					goto pkt_short;
-
-				ss = (const ushort *)(t + 1);
-
-#ifdef CONFIG_CDP_APPLIANCE_VLAN_TYPE
-				if (t[0] == CONFIG_CDP_APPLIANCE_VLAN_TYPE)
-					vlan = *ss;
-#else
-				/* XXX will this work; dunno */
-				vlan = ntohs(*ss);
-#endif
-				t += 3; tlen -= 3;
-			}
-			break;
-		case CDP_TRIGGER_TLV:
-			break;
-		case CDP_POWER_CONSUMPTION_TLV:
-			break;
-		case CDP_SYSNAME_TLV:
-			break;
-		case CDP_SYSOBJECT_TLV:
-			break;
-		case CDP_MANAGEMENT_ADDRESS_TLV:
-			break;
-		}
-	}
-
-	cdp_appliance_vlan = vlan;
-	cdp_native_vlan = nvlan;
-
-	cdp_ok = 1;
-	return;
-
-pkt_short:
-	printf("** CDP packet is too short\n");
-	return;
+	cdp_native_vlan = htons(vlans.native);
+	cdp_appliance_vlan = htons(vlans.appliance);
+	cdp_ok = true;
 }
 
 void cdp_start(void)
 {
 	printf("Using %s device\n", eth_get_name());
 	cdp_seq = 0;
-	cdp_ok = 0;
-
+	cdp_ok = false;
 	cdp_native_vlan = htons(-1);
 	cdp_appliance_vlan = htons(-1);
-
 	net_set_timeout_handler(CDP_TIMEOUT, cdp_timeout_handler);
-
 	cdp_send_trigger();
 }
+#endif
