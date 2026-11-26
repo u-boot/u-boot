@@ -138,16 +138,14 @@ config SERVERIP_FROM_PROXYDHCP_DELAY_MS
 	  does not fail an otherwise successful lease.
 	  The legacy client waits after receiving the DHCP offer.
 
-if NET_LEGACY
-
 config KEEP_SERVERADDR
 	bool "Write the server's MAC address to 'serveraddr'"
 	default y if SANDBOX
 	help
 	  Keeps the server's MAC address, in the env 'serveraddr'
-	  for passing to bootargs (like Linux's netconsole option). If this is
-	  enabled, when an ARP reply is received, the server's IP address is
-	  written there.
+	  for passing to bootargs (like Linux's netconsole option).
+
+if NET_LEGACY
 
 config UDP_CHECKSUM
 	bool "Check the UDP checksum"

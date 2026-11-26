@@ -128,6 +128,39 @@ static int dm_test_lwip_decimal(struct unit_test_state *uts)
 }
 DM_TEST(dm_test_lwip_decimal, 0);
 
+#if CONFIG_IS_ENABLED(KEEP_SERVERADDR) && CONFIG_IS_ENABLED(CMD_PING)
+static int lwip_serveraddr_check(struct unit_test_state *uts)
+{
+	struct eth_sandbox_priv *priv;
+	struct udevice *dev;
+	u8 mac[ETH_ALEN];
+
+	ut_assertok(env_set("ethact", "eth@10002000"));
+	ut_assertok(env_set("ipaddr", "1.1.2.1"));
+	ut_assertok(env_set("netmask", "255.255.255.0"));
+	ut_assertok(env_set("serverip", "1.1.2.2"));
+	ut_assertok(env_set("serveraddr", "02:00:00:00:00:33"));
+	ut_assertok(run_command("ping 1.1.2.7", 0));
+	ut_asserteq_str("02:00:00:00:00:33", env_get("serveraddr"));
+	ut_assertok(run_command("ping 1.1.2.2", 0));
+	ut_assertok(uclass_get_device_by_seq(UCLASS_ETH, 0, &dev));
+	priv = dev_get_priv(dev);
+	ut_assert(eth_env_get_enetaddr("serveraddr", mac));
+	ut_asserteq_mem(priv->fake_host_hwaddr, mac, ETH_ALEN);
+	return 0;
+}
+
+static int dm_test_lwip_serveraddr(struct unit_test_state *uts)
+{
+	const char *const vars[] = { "ethact", "ipaddr", "netmask", "serverip",
+				     "serveraddr" };
+
+	return lwip_test_with_env(uts, vars, ARRAY_SIZE(vars), lwip_serveraddr_check);
+}
+
+DM_TEST(dm_test_lwip_serveraddr, UTF_SCAN_FDT);
+#endif
+
 #if CONFIG_IS_ENABLED(PROT_DNS_LWIP)
 struct lwip_test_dns_ctx {
 	unsigned int callbacks;

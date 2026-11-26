@@ -36,6 +36,44 @@
 /* xx:xx:xx:xx:xx:xx\0 */
 #define MAC_ADDR_STRLEN 18
 
+static void net_lwip_keep_serveraddr(const u8 *frame, unsigned int len)
+{
+	static u8 saved[ETH_ALEN];
+	static struct in_addr server;
+	static int last_id = -1;
+	unsigned int hlen = ETHER_HDR_SIZE;
+	char addr[MAC_ADDR_STRLEN];
+	u16 type;
+	int id = env_get_id();
+
+	if (len < hlen || !is_valid_ethaddr(frame))
+		return;
+	if (last_id != id) {
+		server = string_to_ip(env_get("serverip"));
+		eth_env_get_enetaddr("serveraddr", saved);
+		last_id = id;
+	}
+	if (!server.s_addr || !memcmp(frame, saved, ETH_ALEN))
+		return;
+
+	type = get_unaligned_be16(frame + hlen - 2);
+	if (type == PROT_VLAN) {
+		hlen += VLAN_HLEN;
+		if (len < hlen)
+			return;
+		type = get_unaligned_be16(frame + hlen - 2);
+	}
+	if (type != PROT_IP || len < hlen + IP_HLEN ||
+	    memcmp(frame + hlen + offsetof(struct ip_hdr, dest),
+		   &server.s_addr, sizeof(server.s_addr)))
+		return;
+
+	/* This is the link address selected by ARP, including via a gateway. */
+	sprintf(addr, "%pM", frame);
+	if (!env_set("serveraddr", addr))
+		memcpy(saved, frame, sizeof(saved));
+}
+
 #if defined(CONFIG_API) || defined(CONFIG_EFI_LOADER)
 void (*push_packet)(void *, int len) = 0;
 #endif
@@ -150,6 +188,8 @@ static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 	}
 
 	err = eth_get_ops(udev)->send(udev, pp, plen);
+	if (err >= 0 && CONFIG_IS_ENABLED(KEEP_SERVERADDR))
+		net_lwip_keep_serveraddr(pp, plen);
 	if (err >= 0 && CONFIG_IS_ENABLED(CMD_PCAP))
 		pcap_post(pp, plen, true);
 
