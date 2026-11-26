@@ -35,60 +35,25 @@ static const uchar cdp_snap_hdr[8] = {
 
 static ushort cdp_compute_csum(const uchar *buff, ushort len)
 {
-	ushort csum;
-	int     odd;
-	ulong   result = 0;
-	ushort  leftover;
-	ushort *p;
+	ulong result = 0;
 
-	if (len > 0) {
-		odd = 1 & (ulong)buff;
-		if (odd) {
-			result = *buff << 8;
-			len--;
-			buff++;
-		}
-		while (len > 1) {
-			p = (ushort *)buff;
-			result += *p++;
-			buff = (uchar *)p;
-			if (result & 0x80000000)
-				result = (result & 0xFFFF) + (result >> 16);
-			len -= 2;
-		}
-		if (len) {
-			leftover = (signed short)(*(const signed char *)buff);
-			/*
-			 * CISCO SUCKS big time! (and blows too):
-			 * CDP uses the IP checksum algorithm with a twist;
-			 * for the last byte it *sign* extends and sums.
-			 */
-			result = (result & 0xffff0000) |
-				 ((result + leftover) & 0x0000ffff);
-		}
-		while (result >> 16)
-			result = (result & 0xFFFF) + (result >> 16);
-
-		if (odd)
-			result = ((result >> 8) & 0xff) |
-				 ((result & 0xff) << 8);
+	while (len > 1) {
+		result += get_unaligned_be16(buff);
+		buff += 2;
+		len -= 2;
 	}
+	if (len) {
+		u16 last = *buff;
 
-	/* add up 16-bit and 17-bit words for 17+c bits */
-	result = (result & 0xffff) + (result >> 16);
-	/* add up 16-bit and 2-bit for 16+c bit */
-	result = (result & 0xffff) + (result >> 16);
-	/* add up carry.. */
-	result = (result & 0xffff) + (result >> 16);
+		/* CDP treats an odd final octet as a signed one's-complement word. */
+		if (last & 0x80)
+			last = 0xff00 | (last - 1);
+		result += last;
+	}
+	while (result >> 16)
+		result = (result & 0xffff) + (result >> 16);
 
-	/* negate */
-	csum = ~(ushort)result;
-
-	/* run time endian detection */
-	if (csum != htons(csum))	/* little endian */
-		csum = htons(csum);
-
-	return csum;
+	return ~(ushort)result;
 }
 
 int cdp_build_trigger(uchar *frame, const u8 *src)
