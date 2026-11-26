@@ -369,6 +369,7 @@ static int lwip_test_http_abort(struct unit_test_state *uts)
 }
 #endif
 
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 struct vlan_wire {
 	int vid;
 };
@@ -518,6 +519,7 @@ static int dm_test_lwip_vlan(struct unit_test_state *uts)
 }
 
 DM_TEST(dm_test_lwip_vlan, UTF_SCAN_FDT);
+#endif
 
 static int _dm_test_lwip_runtime(struct unit_test_state *uts,
 				 struct net_lwip_ctx *client_a,

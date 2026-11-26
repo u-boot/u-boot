@@ -39,6 +39,14 @@ config NET_LWIP
 
 endchoice
 
+config NET_LWIP_VLAN
+	bool "Support VLANs with lwIP"
+	depends on NET_LWIP
+	default y
+	help
+	  Tag outgoing frames with the VLAN configured by the vlan environment
+	  variable and filter incoming frames according to vlan and nvlan.
+
 config NETCONSOLE
 	bool "NetConsole support"
 	select PROT_UDP_LWIP if NET_LWIP

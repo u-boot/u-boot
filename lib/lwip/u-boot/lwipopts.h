@@ -244,8 +244,12 @@
 
 #define LWIP_LISTEN_BACKLOG             0
 
+#ifdef CONFIG_NET_LWIP_VLAN
 #define ETHARP_SUPPORT_VLAN             1
 #define PBUF_LINK_HLEN                  18
+#else
+#define PBUF_LINK_HLEN                  14
+#endif
 #define PBUF_POOL_BUFSIZE               LWIP_MEM_ALIGN_SIZE(TCP_MSS + 40 + PBUF_LINK_HLEN)
 
 #define LWIP_HAVE_LOOPIF                0

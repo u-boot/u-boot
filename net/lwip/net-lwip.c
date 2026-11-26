@@ -32,6 +32,7 @@
 #include <timer.h>
 #include <time.h>
 #include <u-boot/schedule.h>
+#include "../cdp.h"
 
 /* xx:xx:xx:xx:xx:xx\0 */
 #define MAC_ADDR_STRLEN 18
@@ -57,12 +58,14 @@ static void net_lwip_keep_serveraddr(const u8 *frame, unsigned int len)
 		return;
 
 	type = get_unaligned_be16(frame + hlen - 2);
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 	if (type == PROT_VLAN) {
 		hlen += VLAN_HLEN;
 		if (len < hlen)
 			return;
 		type = get_unaligned_be16(frame + hlen - 2);
 	}
+#endif
 	if (type != PROT_IP || len < hlen + IP_HLEN ||
 	    memcmp(frame + hlen + offsetof(struct ip_hdr, dest),
 		   &server.s_addr, sizeof(server.s_addr)))
@@ -82,12 +85,16 @@ int net_restart_wrap;
 static struct {
 	struct udevice *dev;
 	struct netif *netif;
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 	int vlan;
+#endif
 	unsigned int users;
 	unsigned int env_users;
 	unsigned int strict_env_users;
 	unsigned int no_addr_users;
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 	bool accept_untagged;
+#endif
 	bool polling;
 #if CONFIG_IS_ENABLED(IPV6)
 	bool ip6_configured;
@@ -102,6 +109,7 @@ static uchar net_pkt_buf[(PKTBUFSRX) * PKTSIZE_ALIGN + PKTALIGN]
 const u8 net_bcast_ethaddr[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 char *pxelinux_configfile;
 
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 static int env_vlan_id(const char *name)
 {
 	const char *value = env_get(name);
@@ -147,6 +155,17 @@ static bool net_lwip_accept_vlan(const uchar *packet, int len)
 	return len >= VLAN_ETH_HLEN && id >= 0 &&
 		(get_unaligned_be16(packet + ETHER_HDR_SIZE) & VLAN_VID_MASK) == id;
 }
+#else
+static int net_lwip_configure_vlan(void)
+{
+	return 0;
+}
+
+static bool net_lwip_accept_vlan(const uchar *packet, int len)
+{
+	return true;
+}
+#endif
 
 static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 {
@@ -294,20 +313,24 @@ int net_set_ether(uchar *xet, const uchar *dest_ethaddr, uint prot)
 {
 	struct ethernet_hdr *et = (struct ethernet_hdr *)xet;
 	const uchar *src = eth_get_ethaddr();
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 	int vlan_id = net_lwip_runtime.users ? net_lwip_vlan_id() :
 		env_vlan_id("vlan");
+#endif
 
 	memcpy(et->et_dest, dest_ethaddr, ARP_HLEN);
 	if (src)
 		memcpy(et->et_src, src, ARP_HLEN);
 	else
 		memset(et->et_src, 0, ARP_HLEN);
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
 	if (vlan_id >= 0) {
 		et->et_protlen = htons(PROT_VLAN);
 		put_unaligned_be16(vlan_id, xet + ETHER_HDR_SIZE);
 		put_unaligned_be16(prot, xet + ETHER_HDR_SIZE + 2);
 		return VLAN_ETH_HLEN;
 	}
+#endif
 	et->et_protlen = htons(prot);
 
 	return ETHER_HDR_SIZE;
@@ -1158,6 +1181,8 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 		flags = 0;
 
 		if (len > 0) {
+			if (CONFIG_IS_ENABLED(CMD_CDP))
+				net_lwip_cdp_receive(netif, packet, len);
 			if (CONFIG_IS_ENABLED(CMD_PCAP))
 				pcap_post(packet, len, false);
 

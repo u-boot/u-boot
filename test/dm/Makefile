@@ -64,6 +64,9 @@ obj-y += lwip_dhcp_options.o
 obj-y += lwip_dhcp_proxy.o
 obj-y += lwip_dhcp_policy.o
 endif
+ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_CDP),yy)
+obj-y += lwip_cdp.o
+endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_BOOTP),yy)
 obj-y += lwip_bootp.o
 endif

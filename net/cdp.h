@@ -20,6 +20,8 @@ struct cdp_vlans {
 extern const u8 net_cdp_ethaddr[6];
 int cdp_build_trigger(uchar *frame, const u8 *src);
 bool cdp_parse_frame(const u8 *frame, unsigned int len, struct cdp_vlans *result);
+struct netif;
+void net_lwip_cdp_receive(struct netif *netif, const u8 *frame, unsigned int len);
 void cdp_start(void);
 void cdp_receive(const uchar *frame, unsigned int len);
 

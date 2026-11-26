@@ -4,8 +4,10 @@
 #ifndef __UBOOT_LWIP_HOOKS_H
 #define __UBOOT_LWIP_HOOKS_H
 
+#ifdef CONFIG_NET_LWIP_VLAN
 int net_lwip_vlan_id(void);
 #define LWIP_HOOK_VLAN_SET(...) net_lwip_vlan_id()
+#endif
 
 #ifdef CONFIG_CMD_DHCP
 #include "lwip-dhcp.h"
