@@ -205,7 +205,7 @@
 	UBOOT_DHCP_TIMEOFFSET UBOOT_DHCP_PXE_CONFIG 67
 #endif /* defined(CONFIG_CMD_BOOTP) || defined(CONFIG_CMD_DHCP) */
 
-#define LWIP_AUTOIP                     0
+#define LWIP_AUTOIP                     CONFIG_IS_ENABLED(CMD_LINK_LOCAL)
 
 #define LWIP_SNMP                       0
 

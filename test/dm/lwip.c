@@ -15,6 +15,7 @@
 #include <dm/test.h>
 #include <linux/kconfig.h>
 #include <test/ut.h>
+#include "lwip_test.h"
 
 #if CONFIG_IS_ENABLED(PROT_DNS_LWIP)
 #include <lwip/dns.h>
@@ -41,6 +42,63 @@ struct lwip_test_recv_ctx {
 	unsigned int packets;
 	int nested_poll_ret;
 };
+
+#if CONFIG_IS_ENABLED(CMD_LINK_LOCAL)
+static bool reject_lladdr;
+
+/* Advance protocol timers without waiting for wall-clock time. */
+static void linklocal_tick(void *arg)
+{
+	timer_test_add_offset(100);
+	sys_timeout(1, linklocal_tick, arg);
+}
+
+static int linklocal_tx(struct udevice *dev, void *packet, unsigned int len)
+{
+	if (reject_lladdr && !sandbox_eth_arp_req_to_reply(dev, packet, len))
+		reject_lladdr = false;
+
+	return 0;
+}
+
+static int linklocal_check(struct unit_test_state *uts)
+{
+	ut_assertok(env_set("ethact", "eth@10002000"));
+	ut_assertok(env_set("llipaddr", "169.254.7.8"));
+	ut_assertok(run_command("linklocal", 0));
+	ut_asserteq_str("169.254.7.8", env_get("ipaddr"));
+	ut_asserteq_str("255.255.0.0", env_get("netmask"));
+	ut_asserteq_str("0.0.0.0", env_get("gatewayip"));
+
+	reject_lladdr = true;
+	ut_assertok(run_command("linklocal", 0));
+	ut_assert(!reject_lladdr);
+	ut_assert(!strncmp(env_get("ipaddr"), "169.254.", 8));
+	ut_assert(strcmp(env_get("ipaddr"), "169.254.7.8"));
+	ut_asserteq_str(env_get("ipaddr"), env_get("llipaddr"));
+	return 0;
+}
+
+static int dm_test_lwip_linklocal(struct unit_test_state *uts)
+{
+	const char *const vars[] = { "ethact", "llipaddr", "ipaddr", "netmask",
+				     "gatewayip" };
+	struct in_addr old_ip = net_ip;
+	int ret;
+
+	ut_assertok(net_init());
+	sandbox_eth_set_tx_handler(0, linklocal_tx);
+	reject_lladdr = false;
+	sys_timeout(1, linklocal_tick, NULL);
+	ret = lwip_test_with_env(uts, vars, ARRAY_SIZE(vars), linklocal_check);
+	sys_untimeout(linklocal_tick, NULL);
+	sandbox_eth_set_tx_handler(0, NULL);
+	net_ip = old_ip;
+	return ret;
+}
+
+DM_TEST(dm_test_lwip_linklocal, UTF_SCAN_FDT);
+#endif
 
 static int dm_test_lwip_decimal(struct unit_test_state *uts)
 {

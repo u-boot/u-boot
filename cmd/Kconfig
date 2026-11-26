@@ -2200,6 +2200,8 @@ config CMD_CDP
 	  and to retrieve configuration data including the VLAN id using the
 	  proprietary Cisco Discovery Protocol (CDP).
 
+endif  # if NET_LEGACY
+
 config CMD_LINK_LOCAL
 	bool "linklocal"
 	depends on (LIB_RAND || LIB_HW_RAND)
@@ -2213,8 +2215,6 @@ config CMD_NCSI
 	  Manually configure the attached NIC via NC-SI.
 	  Normally this happens automatically before other network
 	  operations.
-
-endif  # if NET_LEGACY
 
 config IPV6_ROUTER_DISCOVERY
 	bool "Do IPv6 router discovery"
