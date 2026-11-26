@@ -34,8 +34,8 @@ ENTRY(longjmp)
 	ldr  x2, [x0,#96]
 	mov  sp, x2
 	/* Move the return value in place, but return 1 if passed 0. */
-	adds x0, xzr, x1
-	csinc x0, x0, xzr, ne
+	adds w0, wzr, w1
+	csinc w0, w0, wzr, ne
 	ret
 ENDPROC(longjmp)
 .popsection
