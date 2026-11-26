@@ -130,3 +130,24 @@ Then write U-Boot to SD or eMMC with:
     $ DEV=/dev/boot_device
     $ dd if=fip/u-boot.bin.sd.bin of=$DEV conv=fsync,notrunc bs=512 skip=1 seek=1
     $ dd if=fip/u-boot.bin.sd.bin of=$DEV conv=fsync,notrunc bs=1 count=440
+
+Writing U-Boot to the SPI NOR
+-----------------------------
+
+The SPI NOR shares the SoC pins BOOT_3..BOOT_7 with the eMMC data lines
+D3..D7. The boot ROM reads it when the boot switch is set to SPI at power-on.
+
+U-Boot uses the eMMC with all eight data lines. The first probe of the SPI
+controller, for instance by "sf probe", muxes BOOT_4..BOOT_6 to the flash,
+and the eMMC must not be accessed after that until reset. Load the image
+first, from the eMMC or any other device, then write it:
+
+.. code-block:: none
+
+    => load mmc 1:1 ${loadaddr} u-boot.bin
+    => sf probe
+    => sf update ${loadaddr} 0 ${filesize}
+    => reset
+
+Here u-boot.bin is the signed image from the steps above (fip/u-boot.bin, or
+u-boot.bin in the build-fip.sh output directory), not u-boot.bin.sd.bin.
