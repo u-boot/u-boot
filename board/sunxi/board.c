@@ -742,6 +742,7 @@ static void parse_spl_header(const uint32_t spl_addr)
 		 */
 		himport_r(&env_htab, (char *)(uintptr_t)spl->fel_script_address,
 			  spl->fel_uEnv_length, '\n', H_NOCLEAR, 0, 0, NULL);
+		env_inc_id();
 		return;
 	}
 	/* otherwise assume .scr format (mkimage-type script) */
