@@ -12,6 +12,8 @@
 #include <net.h>
 #include <time.h>
 #include <asm/eth.h>
+#include <asm/unaligned.h>
+#include <lwip/etharp.h>
 #include <dm/test.h>
 #include <linux/kconfig.h>
 #include <test/ut.h>
@@ -333,6 +335,156 @@ static int lwip_test_http_abort(struct unit_test_state *uts)
 	return 0;
 }
 #endif
+
+struct vlan_wire {
+	int vid;
+};
+
+static int lwip_vlan_tx(struct udevice *dev, void *packet, unsigned int len)
+{
+	struct eth_sandbox_priv *priv = dev_get_priv(dev);
+	struct vlan_wire *wire = priv->priv;
+	const u8 *frame = packet;
+
+	if (len >= ETHER_HDR_SIZE &&
+	    get_unaligned_be16(frame + 12) == PROT_ARP) {
+		wire->vid = -1;
+	} else if (len >= VLAN_ETH_HLEN &&
+		   get_unaligned_be16(frame + 12) == PROT_VLAN &&
+		   get_unaligned_be16(frame + 16) == PROT_ARP)
+		wire->vid = get_unaligned_be16(frame + 14) & VLAN_VID_MASK;
+	return 0;
+}
+
+static int lwip_vlan_check(struct unit_test_state *uts, struct net_lwip_ctx *net,
+			   struct net_lwip_ctx *other, struct udp_pcb **pcb)
+{
+	const int tags[] = { 17, 16, -1 };
+	char *const reset_vars[] = { "vlan" };
+	struct in_addr host = string_to_ip("1.1.2.2");
+	struct eth_sandbox_priv *priv = dev_get_priv(net->dev);
+	struct lwip_test_recv_ctx rx = {};
+	struct vlan_wire wire = { .vid = -1 };
+	ip4_addr_t server;
+
+	sandbox_eth_set_priv(0, &wire);
+	sandbox_eth_set_tx_handler(0, lwip_vlan_tx);
+	ip4_addr_set_u32(&server, host.s_addr);
+	ut_asserteq(ERR_OK, etharp_request(net->netif, &server));
+	ut_asserteq(17, wire.vid);
+
+	*pcb = udp_new();
+	ut_assertnonnull(*pcb);
+	ut_asserteq(ERR_OK, udp_bind(*pcb, IP_ADDR_ANY, 10000));
+	udp_recv(*pcb, lwip_test_udp_recv, &rx);
+	for (int i = 0; i < ARRAY_SIZE(tags); i++) {
+		int idx = priv->recv_packets;
+		u8 *frame;
+
+		ut_assertok(lwip_test_inject_udp(net->dev, "test", host, 10001, 10000));
+		frame = priv->recv_packet_buffer[idx];
+		if (tags[i] >= 0) {
+			memmove(frame + 16, frame + 12, priv->recv_packet_length[idx] - 12);
+			put_unaligned_be16(PROT_VLAN, frame + 12);
+			put_unaligned_be16(tags[i] | (5 << VLAN_PRIO_SHIFT), frame + 14);
+			priv->recv_packet_length[idx] += VLAN_HLEN;
+		}
+		ut_assertok(net_lwip_poll());
+		ut_asserteq(1, rx.packets);
+	}
+
+	/* A VLAN change cannot reuse state from the attached netif. */
+	ut_assertok(env_set("vlan", "31"));
+	ut_asserteq(-EBUSY, net_lwip_refresh(net));
+	ut_asserteq(-EBUSY, net_lwip_start(other, NET_LWIP_ADDR_ENV_FLEXIBLE));
+	wire.vid = -2;
+	ut_asserteq(ERR_OK, etharp_request(net->netif, &server));
+	ut_asserteq(17, wire.vid);
+	{
+		int idx = priv->recv_packets;
+		u8 *frame;
+
+		ut_assertok(lwip_test_inject_udp(net->dev, "test", host, 10001, 10000));
+		frame = priv->recv_packet_buffer[idx];
+		memmove(frame + 16, frame + 12,
+			priv->recv_packet_length[idx] - 12);
+		put_unaligned_be16(PROT_VLAN, frame + 12);
+		put_unaligned_be16(17 | (5 << VLAN_PRIO_SHIFT), frame + 14);
+		priv->recv_packet_length[idx] += VLAN_HLEN;
+		ut_assertok(net_lwip_poll());
+		ut_asserteq(2, rx.packets);
+	}
+
+	/* A changed native VLAN is not used until the interface is reopened. */
+	ut_assertok(env_set("vlan", "17"));
+	ut_assertok(env_set("nvlan", "17"));
+	ut_asserteq(-EBUSY, net_lwip_refresh(net));
+
+	/* Untagged traffic remains filtered until the interface is reopened. */
+	{
+		ut_assertok(lwip_test_inject_udp(net->dev, "test", host, 10001, 10000));
+		ut_assertok(net_lwip_poll());
+		ut_asserteq(2, rx.packets);
+	}
+
+	udp_remove(*pcb);
+	*pcb = NULL;
+	net_lwip_stop(net);
+	ut_assertok(net_lwip_start(net, NET_LWIP_ADDR_ENV_STRICT));
+	rx = (struct lwip_test_recv_ctx){};
+	*pcb = udp_new();
+	ut_assertnonnull(*pcb);
+	ut_asserteq(ERR_OK, udp_bind(*pcb, IP_ADDR_ANY, 10000));
+	udp_recv(*pcb, lwip_test_udp_recv, &rx);
+	ut_assertok(lwip_test_inject_udp(net->dev, "test", host, 10001, 10000));
+	ut_assertok(net_lwip_poll());
+	ut_asserteq(1, rx.packets);
+
+	ut_asserteq(1, env_set_default_vars(ARRAY_SIZE(reset_vars),
+					    reset_vars, 0));
+	ut_asserteq(-EBUSY, net_lwip_refresh(net));
+	wire.vid = -2;
+	ut_asserteq(ERR_OK, etharp_request(net->netif, &server));
+	ut_asserteq(17, wire.vid);
+	udp_remove(*pcb);
+	*pcb = NULL;
+	net_lwip_stop(net);
+	ut_assertok(net_lwip_start(net, NET_LWIP_ADDR_ENV_STRICT));
+	wire.vid = -2;
+	ut_asserteq(ERR_OK, etharp_request(net->netif, &server));
+	ut_asserteq(-1, wire.vid);
+	return 0;
+}
+
+static int lwip_vlan_run(struct unit_test_state *uts)
+{
+	struct net_lwip_ctx net = {}, other = {};
+	struct udp_pcb *pcb = NULL;
+	int ret;
+
+	ut_assertok(env_set("ethact", "eth@10002000"));
+	ut_assertok(env_set("ipaddr", "1.1.2.1"));
+	ut_assertok(env_set("vlan", "17"));
+	ut_assertok(env_set("nvlan", "16"));
+	ut_assertok(net_lwip_start(&net, NET_LWIP_ADDR_ENV_STRICT));
+	ret = lwip_vlan_check(uts, &net, &other, &pcb);
+	if (pcb)
+		udp_remove(pcb);
+	sandbox_eth_set_tx_handler(0, NULL);
+	sandbox_eth_set_priv(0, NULL);
+	net_lwip_stop(&other);
+	net_lwip_stop(&net);
+	return ret;
+}
+
+static int dm_test_lwip_vlan(struct unit_test_state *uts)
+{
+	const char *const vars[] = { "ethact", "ipaddr", "vlan", "nvlan" };
+
+	return lwip_test_with_env(uts, vars, ARRAY_SIZE(vars), lwip_vlan_run);
+}
+
+DM_TEST(dm_test_lwip_vlan, UTF_SCAN_FDT);
 
 static int _dm_test_lwip_runtime(struct unit_test_state *uts,
 				 struct net_lwip_ctx *client_a,

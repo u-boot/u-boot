@@ -3,6 +3,7 @@
 /* Copyright (C) 2024 Linaro Ltd. */
 
 #include <command.h>
+#include <asm/unaligned.h>
 #include <console.h>
 #include <env.h>
 #include <image.h>
@@ -43,10 +44,12 @@ int net_restart_wrap;
 static struct {
 	struct udevice *dev;
 	struct netif *netif;
+	int vlan;
 	unsigned int users;
 	unsigned int env_users;
 	unsigned int strict_env_users;
 	unsigned int no_addr_users;
+	bool accept_untagged;
 	bool polling;
 #if CONFIG_IS_ENABLED(IPV6)
 	bool ip6_configured;
@@ -60,6 +63,52 @@ static uchar net_pkt_buf[(PKTBUFSRX) * PKTSIZE_ALIGN + PKTALIGN]
 	__aligned(PKTALIGN);
 const u8 net_bcast_ethaddr[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 char *pxelinux_configfile;
+
+static int env_vlan_id(const char *name)
+{
+	const char *value = env_get(name);
+	unsigned int id;
+
+	if (!value || net_lwip_parse_decimal(value, strlen(value),
+					     VLAN_VID_MASK - 1, &id))
+		return -1;
+
+	return id;
+}
+
+static int net_lwip_configure_vlan(void)
+{
+	int vlan = env_vlan_id("vlan");
+	bool untagged = vlan < 0 || vlan == env_vlan_id("nvlan");
+
+	/* ARP and IPv6 neighbor entries belong to the lifetime of the netif. */
+	if (net_lwip_runtime.users &&
+	    (vlan != net_lwip_runtime.vlan ||
+	     untagged != net_lwip_runtime.accept_untagged))
+		return -EBUSY;
+
+	net_lwip_runtime.vlan = vlan;
+	net_lwip_runtime.accept_untagged = untagged;
+	return 0;
+}
+
+int net_lwip_vlan_id(void)
+{
+	return net_lwip_runtime.vlan;
+}
+
+static bool net_lwip_accept_vlan(const uchar *packet, int len)
+{
+	int id = net_lwip_vlan_id();
+
+	if (len < ETHER_HDR_SIZE)
+		return false;
+	if (get_unaligned_be16(packet + 2 * ETH_ALEN) != PROT_VLAN)
+		return net_lwip_runtime.accept_untagged;
+
+	return len >= VLAN_ETH_HLEN && id >= 0 &&
+		(get_unaligned_be16(packet + ETHER_HDR_SIZE) & VLAN_VID_MASK) == id;
+}
 
 static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 {
@@ -205,12 +254,20 @@ int net_set_ether(uchar *xet, const uchar *dest_ethaddr, uint prot)
 {
 	struct ethernet_hdr *et = (struct ethernet_hdr *)xet;
 	const uchar *src = eth_get_ethaddr();
+	int vlan_id = net_lwip_runtime.users ? net_lwip_vlan_id() :
+		env_vlan_id("vlan");
 
 	memcpy(et->et_dest, dest_ethaddr, ARP_HLEN);
 	if (src)
 		memcpy(et->et_src, src, ARP_HLEN);
 	else
 		memset(et->et_src, 0, ARP_HLEN);
+	if (vlan_id >= 0) {
+		et->et_protlen = htons(PROT_VLAN);
+		put_unaligned_be16(vlan_id, xet + ETHER_HDR_SIZE);
+		put_unaligned_be16(prot, xet + ETHER_HDR_SIZE + 2);
+		return VLAN_ETH_HLEN;
+	}
 	et->et_protlen = htons(prot);
 
 	return ETHER_HDR_SIZE;
@@ -802,6 +859,10 @@ static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 	     net_lwip_runtime.no_addr_users))
 		return -EBUSY;
 
+	ret = net_lwip_configure_vlan();
+	if (ret)
+		return ret;
+
 	if (!net_lwip_runtime.users) {
 		/* net_start_again() already selected and started the next NIC. */
 		if (!eth_started) {
@@ -905,8 +966,8 @@ void net_lwip_stop(struct net_lwip_ctx *ctx)
 		return;
 	}
 
-	if (!net_lwip_runtime.no_addr_users &&
-	    net_lwip_runtime.env_users &&
+	if (!net_lwip_runtime.no_addr_users && net_lwip_runtime.env_users &&
+	    !net_lwip_configure_vlan() &&
 	    net_lwip_configure(NET_LWIP_ADDR_ENV_FLEXIBLE))
 		log_err("Failed to restore lwIP interface addressing\n");
 }
@@ -979,9 +1040,15 @@ int net_lwip_restart(struct net_lwip_ctx *ctx)
  */
 int net_lwip_refresh(struct net_lwip_ctx *ctx)
 {
+	int ret;
+
 	if (!ctx || ctx->netif != net_lwip_runtime.netif ||
 	    ctx->dev != net_lwip_runtime.dev || !net_lwip_runtime.users)
 		return -EINVAL;
+
+	ret = net_lwip_configure_vlan();
+	if (ret)
+		return ret;
 
 	if (net_lwip_runtime.no_addr_users && ctx->addr_mode != NET_LWIP_ADDR_NONE)
 		return 0;
@@ -1061,6 +1128,9 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 					       packet, len, true);
 			}
 
+			if (!net_lwip_accept_vlan(packet, len))
+				goto release;
+
 			if (IS_ENABLED(CONFIG_CMD_WOL))
 				net_lwip_wol_receive(netif, packet, len);
 
@@ -1068,6 +1138,7 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 			if (pbuf)
 				netif->input(pbuf, netif);
 		}
+release:
 		if (len >= 0 && eth_get_ops(udev)->free_pkt)
 			eth_get_ops(udev)->free_pkt(udev, packet, len);
 		if (len <= 0)
