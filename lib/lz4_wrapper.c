@@ -26,7 +26,7 @@ __rcode int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 
 	{ /* With in-place decompression the header may become invalid later. */
 		u32 magic;
-		u8 flags, version, independent_blocks, has_content_size;
+		u8 flags, version, has_content_size;
 		u8 block_desc;
 
 		if (srcn < sizeof(u32) + 3*sizeof(u8))
@@ -40,7 +40,6 @@ __rcode int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 		in += sizeof(u8);
 
 		version = (flags >> 6) & 0x3;
-		independent_blocks = (flags >> 5) & 0x1;
 		has_block_checksum = (flags >> 4) & 0x1;
 		has_content_size = (flags >> 3) & 0x1;
 
@@ -49,8 +48,6 @@ __rcode int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 			return -EPROTONOSUPPORT;	/* unknown format */
 		if ((flags & 0x03) || (block_desc & 0x8f))
 			return -EINVAL;	/* reserved bits must be zero */
-		if (!independent_blocks)
-			return -EPROTONOSUPPORT; /* we can't support this yet */
 
 		if (has_content_size) {
 			if (srcn < sizeof(u32) + 3*sizeof(u8) + sizeof(u64))
@@ -90,7 +87,9 @@ __rcode int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
 			/* constant folding essential, do not touch params! */
 			ret = LZ4_decompress_generic(in, out, block_size,
 					end - out, endOnInputSize,
-					decode_full_block, noDict, out, NULL, 0);
+					decode_full_block, noDict,
+					/* linked blocks refer to previous blocks */
+					dst, NULL, 0);
 			if (ret < 0) {
 				ret = -EPROTO;	/* decompression error */
 				break;
