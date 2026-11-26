@@ -1450,7 +1450,7 @@ void net_process_received_packet(uchar *in_packet, int len)
 #endif
 #ifdef CONFIG_PHY_NCSI
 	case PROT_NCSI:
-		ncsi_receive(et, ip, len);
+		ncsi_receive(ip, len);
 		break;
 #endif
 	}

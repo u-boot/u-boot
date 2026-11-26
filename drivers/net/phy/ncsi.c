@@ -7,6 +7,7 @@
 
 #include <log.h>
 #include <malloc.h>
+#include <memalign.h>
 #include <phy.h>
 #include <net.h>
 #include <net/ncsi.h>
@@ -76,8 +77,10 @@ struct ncsi {
 	} state;
 
 	unsigned int	pending_requests;
-	unsigned int	requests[256];
-	unsigned int	last_request;
+	u8		last_request;
+	u8		expected_type;
+	u8		expected_channel;
+	int		result;
 
 	unsigned int	current_package;
 	unsigned int	current_channel;
@@ -86,7 +89,7 @@ struct ncsi {
 	struct ncsi_package	*packages;
 };
 
-struct ncsi *ncsi_priv;
+static struct ncsi *ncsi_priv;
 
 bool ncsi_active(void)
 {
@@ -98,11 +101,35 @@ bool ncsi_active(void)
 	np = ncsi_priv->current_package;
 	nc = ncsi_priv->current_channel;
 
-	if (ncsi_priv->state != NCSI_CONFIG)
+	if (ncsi_priv->state != NCSI_CONFIG || ncsi_priv->result)
 		return false;
 
-	return np < NCSI_PACKAGE_MAX && nc < NCSI_CHANNEL_MAX &&
+	return np < ncsi_priv->n_packages && nc < ncsi_priv->packages[np].n_channels &&
 		ncsi_priv->packages[np].channels[nc].has_link;
+}
+
+static void ncsi_complete(int result)
+{
+	ncsi_priv->result = result;
+	ncsi_priv->pending_requests = 0;
+	net_set_timeout_handler(0, NULL);
+	net_set_state(result ? NETLOOP_FAIL : NETLOOP_SUCCESS);
+}
+
+static void ncsi_reset_probe(void)
+{
+	unsigned int i;
+
+	for (i = 0; i < ncsi_priv->n_packages; i++)
+		free(ncsi_priv->packages[i].channels);
+	free(ncsi_priv->packages);
+	ncsi_priv->packages = NULL;
+	ncsi_priv->n_packages = 0;
+	ncsi_priv->current_package = NCSI_PACKAGE_MAX;
+	ncsi_priv->current_channel = NCSI_CHANNEL_MAX;
+	ncsi_priv->pending_requests = 0;
+	ncsi_priv->result = -EINPROGRESS;
+	ncsi_priv->state = NCSI_PROBE_PACKAGE_SP;
 }
 
 static unsigned int cmd_payload(int cmd)
@@ -183,8 +210,7 @@ static u32 ncsi_calculate_checksum(unsigned char *data, int len)
 static int ncsi_validate_rsp(struct ncsi_rsp_pkt *pkt, int payload)
 {
 	struct ncsi_rsp_pkt_hdr *hdr = &pkt->rsp;
-	u32 checksum, c_offset;
-	__be32 pchecksum;
+	u32 checksum, c_offset, pchecksum;
 
 	if (hdr->common.revision != 1) {
 		printf("NCSI: 0x%02x response has unsupported revision 0x%x\n",
@@ -202,7 +228,7 @@ static int ncsi_validate_rsp(struct ncsi_rsp_pkt *pkt, int payload)
 
 	if (ntohs(hdr->common.length) != payload) {
 		printf("NCSI: 0x%02x response has incorrect length %d\n",
-		       hdr->common.type, hdr->common.length);
+		       hdr->common.type, ntohs(hdr->common.length));
 		return -1;
 	}
 
@@ -341,7 +367,7 @@ static void ncsi_rsp_gls(struct ncsi_rsp_pkt *pkt)
 	}
 
 	ncsi_priv->packages[np].channels[nc].has_link =
-					!!(get_unaligned_be32(&gls->status));
+					!!(get_unaligned_be32(&gls->status) & BIT(0));
 
 	if (ncsi_priv->state == NCSI_PROBE_CHANNEL)
 		ncsi_send_command(np, nc, NCSI_PKT_CMD_GVI, NULL, 0, true);
@@ -351,6 +377,7 @@ static void ncsi_rsp_cis(struct ncsi_rsp_pkt *pkt)
 {
 	struct ncsi_rsp_pkt_hdr *rsp = (struct ncsi_rsp_pkt_hdr *)pkt;
 	struct ncsi_package *package;
+	struct ncsi_channel *channels;
 	unsigned int np, nc;
 
 	np = NCSI_PACKAGE_INDEX(rsp->common.channel);
@@ -363,28 +390,22 @@ static void ncsi_rsp_cis(struct ncsi_rsp_pkt *pkt)
 
 	package = &ncsi_priv->packages[np];
 
-	if (nc < package->n_channels) {
-		/*
-		 * This is fine in general but in the current design we
-		 * don't send CIS commands to known channels.
-		 */
-		debug("NCSI: Duplicate channel 0x%02x\n", nc);
-		return;
-	}
-
-	package->channels = realloc(package->channels,
-				    sizeof(struct ncsi_channel) *
-				    (package->n_channels + 1));
-	if (!package->channels) {
-		printf("NCSI: Could not allocate memory for new channel\n");
-		return;
+	if (nc >= package->n_channels) {
+		channels = realloc(package->channels, sizeof(*channels) * (nc + 1));
+		if (!channels) {
+			ncsi_complete(-ENOMEM);
+			return;
+		}
+		memset(channels + package->n_channels, 0,
+		       (nc + 1 - package->n_channels) * sizeof(*channels));
+		package->channels = channels;
+		package->n_channels = nc + 1;
 	}
 
 	debug("NCSI: New channel 0x%02x\n", nc);
 
 	package->channels[nc].id = nc;
 	package->channels[nc].has_link = false;
-	package->n_channels++;
 
 	ncsi_send_gls(np, nc);
 }
@@ -404,6 +425,7 @@ static void ncsi_rsp_dp(struct ncsi_rsp_pkt *pkt)
 static void ncsi_rsp_sp(struct ncsi_rsp_pkt *pkt)
 {
 	struct ncsi_rsp_pkt_hdr *rsp = (struct ncsi_rsp_pkt_hdr *)pkt;
+	struct ncsi_package *packages;
 	unsigned int np;
 
 	np = NCSI_PACKAGE_INDEX(rsp->common.channel);
@@ -416,18 +438,16 @@ static void ncsi_rsp_sp(struct ncsi_rsp_pkt *pkt)
 
 	debug("NCSI: adding new package %d\n", np);
 
-	ncsi_priv->packages = realloc(ncsi_priv->packages,
-				      sizeof(struct ncsi_package) *
-				      (ncsi_priv->n_packages + 1));
-	if (!ncsi_priv->packages) {
-		printf("NCSI: could not allocate memory for new package\n");
+	packages = realloc(ncsi_priv->packages, sizeof(*packages) * (np + 1));
+	if (!packages) {
+		ncsi_complete(-ENOMEM);
 		return;
 	}
-
+	memset(packages + ncsi_priv->n_packages, 0,
+	       (np + 1 - ncsi_priv->n_packages) * sizeof(*packages));
+	ncsi_priv->packages = packages;
 	ncsi_priv->packages[np].id = np;
-	ncsi_priv->packages[np].n_channels = 0;
-	ncsi_priv->packages[np].channels = NULL;
-	ncsi_priv->n_packages++;
+	ncsi_priv->n_packages = np + 1;
 }
 
 static void ncsi_update_state(struct ncsi_rsp_pkt_hdr *nh)
@@ -452,7 +472,7 @@ static void ncsi_update_state(struct ncsi_rsp_pkt_hdr *nh)
 		} else {
 			if (!ncsi_priv->n_packages) {
 				printf("NCSI: no packages found\n");
-				net_set_state(NETLOOP_FAIL);
+				ncsi_complete(-ENODEV);
 				return;
 			}
 			printf("NCSI: probing channels\n");
@@ -466,9 +486,9 @@ static void ncsi_update_state(struct ncsi_rsp_pkt_hdr *nh)
 			ncsi_priv->state = NCSI_PROBE_CHANNEL;
 			return ncsi_probe_packages();
 		}
-		printf("NCSI: failed to select package 0x%0x2 or timeout\n",
+		printf("NCSI: failed to select package 0x%02x or timeout\n",
 		       ncsi_priv->current_package);
-		net_set_state(NETLOOP_FAIL);
+		ncsi_complete(-ENODEV);
 		break;
 	case NCSI_PROBE_CHANNEL:
 		// TODO only does package 0 for now
@@ -477,7 +497,8 @@ static void ncsi_update_state(struct ncsi_rsp_pkt_hdr *nh)
 			nc = ncsi_priv->current_channel;
 
 			/* Configure first channel that has link */
-			if (ncsi_priv->packages[np].channels[nc].has_link) {
+			if (nc < ncsi_priv->packages[np].n_channels &&
+			    ncsi_priv->packages[np].channels[nc].has_link && !timeout) {
 				ncsi_priv->state = NCSI_CONFIG;
 			} else if (ncsi_priv->current_channel + 1 <
 				   NCSI_CHANNEL_MAX) {
@@ -485,24 +506,24 @@ static void ncsi_update_state(struct ncsi_rsp_pkt_hdr *nh)
 			} else {
 				// XXX As above only package 0
 				printf("NCSI: no channel found with link\n");
-				net_set_state(NETLOOP_FAIL);
+				ncsi_complete(-ENETDOWN);
 				return;
 			}
 			return ncsi_probe_packages();
 		}
 		break;
 	case NCSI_CONFIG:
-		if (ncsi_priv->pending_requests == 0) {
-			printf("NCSI: configuration done!\n");
-			net_set_state(NETLOOP_SUCCESS);
-		} else if (timeout) {
+		if (timeout) {
 			printf("NCSI: timeout during configure\n");
-			net_set_state(NETLOOP_FAIL);
+			ncsi_complete(-ETIMEDOUT);
+		} else if (ncsi_priv->pending_requests == 0) {
+			printf("NCSI: configuration done!\n");
+			ncsi_complete(0);
 		}
 		break;
 	default:
 		printf("NCSI: something went very wrong, nevermind\n");
-		net_set_state(NETLOOP_FAIL);
+		ncsi_complete(-EINVAL);
 		break;
 	}
 }
@@ -523,11 +544,15 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	int eth_hdr_size;
 	u32 checksum;
 	uchar *pkt, *start;
-	int final_len;
+	int final_len, ret;
 
-	pkt = calloc(1, PKTSIZE_ALIGN + PKTALIGN);
-	if (!pkt)
+	pkt = malloc_cache_aligned(PKTSIZE_ALIGN);
+	if (!pkt) {
+		if (wait)
+			ncsi_complete(-ENOMEM);
 		return -ENOMEM;
+	}
+	memset(pkt, 0, PKTSIZE_ALIGN);
 	start = pkt;
 
 	eth_hdr_size = net_set_ether(pkt, net_bcast_ethaddr, PROT_NCSI);
@@ -537,8 +562,10 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	hdr = (struct ncsi_pkt_hdr *)pkt;
 	hdr->mc_id = 0;
 	hdr->revision = NCSI_PKT_REVISION;
-	hdr->id = ++ncsi_priv->last_request;
-	ncsi_priv->requests[ncsi_priv->last_request] = 1;
+	/* Instance ID zero is reserved for asynchronous events. */
+	if (!++ncsi_priv->last_request)
+		ncsi_priv->last_request = 1;
+	hdr->id = ncsi_priv->last_request;
 	hdr->type = cmd;
 	hdr->channel = NCSI_TO_CHANNEL(np, nc);
 	hdr->length = htons(len);
@@ -553,6 +580,8 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	put_unaligned_be32(checksum, pchecksum);
 
 	if (wait) {
+		ncsi_priv->expected_type = cmd + 0x80;
+		ncsi_priv->expected_channel = hdr->channel;
 		net_set_timeout_handler(1000UL, ncsi_timeout_handler);
 		ncsi_priv->pending_requests++;
 	}
@@ -562,17 +591,18 @@ static int ncsi_send_command(unsigned int np, unsigned int nc, unsigned int cmd,
 	/* frame header, packet header, payload, checksum */
 	final_len = eth_hdr_size + sizeof(struct ncsi_cmd_pkt_hdr) + len + 4;
 
-	net_send_packet(start, final_len);
+	ret = eth_send(start, final_len);
 	free(start);
-	return 0;
+	if (ret < 0 && wait)
+		ncsi_complete(ret);
+	return ret < 0 ? ret : 0;
 }
 
-static void ncsi_handle_aen(struct ip_udp_hdr *ip, unsigned int len)
+static void ncsi_handle_aen(void *data, unsigned int len)
 {
-	struct ncsi_aen_pkt_hdr *hdr = (struct ncsi_aen_pkt_hdr *)ip;
-	int payload, i;
-	__be32 pchecksum;
-	u32 checksum;
+	struct ncsi_aen_pkt_hdr *hdr = data;
+	int payload;
+	u32 pchecksum, checksum;
 
 	switch (hdr->type) {
 	case NCSI_PKT_AEN_LSC:
@@ -599,9 +629,9 @@ static void ncsi_handle_aen(struct ip_udp_hdr *ip, unsigned int len)
 		return;
 	}
 
-	if (ntohs(hdr->common.length) != payload) {
+	if (ntohs(hdr->common.length) != payload || len < sizeof(*hdr) + payload) {
 		printf("NCSI: 0x%02x response has incorrect length %d\n",
-		       hdr->common.type, hdr->common.length);
+		       hdr->common.type, ntohs(hdr->common.length));
 		return;
 	}
 
@@ -617,39 +647,32 @@ static void ncsi_handle_aen(struct ip_udp_hdr *ip, unsigned int len)
 	}
 
 	/* Link or configuration lost - just redo the discovery process */
-	ncsi_priv->state = NCSI_PROBE_PACKAGE_SP;
-	for (i = 0; i < ncsi_priv->n_packages; i++) {
-		free(ncsi_priv->packages[i].channels);
-		ncsi_priv->packages[i].channels = NULL;
-	}
-	free(ncsi_priv->packages);
-	ncsi_priv->packages = NULL;
-	ncsi_priv->n_packages = 0;
-
-	ncsi_priv->current_package = NCSI_PACKAGE_MAX;
-	ncsi_priv->current_channel = NCSI_CHANNEL_MAX;
-
+	ncsi_reset_probe();
 	ncsi_probe_packages();
 }
 
-void ncsi_receive(struct ethernet_hdr *et, struct ip_udp_hdr *ip,
-		  unsigned int len)
+void ncsi_receive(void *data, unsigned int len)
 {
-	struct ncsi_rsp_pkt *pkt = (struct ncsi_rsp_pkt *)ip;
+	struct ncsi_rsp_pkt *pkt = data;
 	struct ncsi_rsp_pkt_hdr *nh = (struct ncsi_rsp_pkt_hdr *)&pkt->rsp;
 	void (*handler)(struct ncsi_rsp_pkt *pkt) = NULL;
 	unsigned short payload;
 
-	if (ncsi_priv->pending_requests)
-		ncsi_priv->pending_requests--;
+	if (!ncsi_priv)
+		return;
 
 	if (len < sizeof(struct ncsi_rsp_pkt_hdr)) {
 		printf("NCSI: undersized packet: %u bytes\n", len);
-		goto out;
+		return;
 	}
 
 	if (nh->common.type == NCSI_PKT_AEN)
-		return ncsi_handle_aen(ip, len);
+		return ncsi_handle_aen(data, len);
+
+	if (!ncsi_priv->pending_requests || nh->common.id != ncsi_priv->last_request ||
+	    nh->common.type != ncsi_priv->expected_type ||
+	    nh->common.channel != ncsi_priv->expected_channel)
+		return;
 
 	switch (nh->common.type) {
 	case NCSI_PKT_RSP_SP:
@@ -699,19 +722,20 @@ void ncsi_receive(struct ethernet_hdr *et, struct ip_udp_hdr *ip,
 	default:
 		printf("NCSI: unsupported packet type 0x%02x\n",
 		       nh->common.type);
-		goto out;
+		return;
 	}
 
-	if (ncsi_validate_rsp(pkt, payload) != 0) {
+	if (len < sizeof(*nh) + payload || ncsi_validate_rsp(pkt, payload)) {
 		printf("NCSI: discarding invalid packet of type 0x%02x\n",
 		       nh->common.type);
-		goto out;
+		return;
 	}
 
+	ncsi_priv->pending_requests--;
 	if (handler)
 		handler(pkt);
-out:
-	ncsi_update_state(nh);
+	if (ncsi_priv->result == -EINPROGRESS)
+		ncsi_update_state(nh);
 }
 
 static void ncsi_send_sp(unsigned int np)
@@ -773,6 +797,7 @@ static void ncsi_send_sma(unsigned int np, unsigned int nc)
 	addr = eth_get_ethaddr();
 	if (!addr) {
 		printf("NCSI: no MAC address configured\n");
+		ncsi_complete(-EADDRNOTAVAIL);
 		return;
 	}
 
@@ -790,9 +815,6 @@ static void ncsi_send_sma(unsigned int np, unsigned int nc)
 
 void ncsi_probe_packages(void)
 {
-	struct ncsi_package *package;
-	unsigned int np, nc;
-
 	if (!ncsi_priv) {
 		printf("NCSI: no active interface\n");
 		net_set_state(NETLOOP_FAIL);
@@ -820,24 +842,8 @@ void ncsi_probe_packages(void)
 			      ncsi_priv->current_channel);
 		break;
 	case NCSI_CONFIG:
-		for (np = 0; np < ncsi_priv->n_packages; np++) {
-			package = &ncsi_priv->packages[np];
-			for (nc = 0; nc < package->n_channels; nc++)
-				if (package->channels[nc].has_link)
-					break;
-			if (nc < package->n_channels)
-				break;
-		}
-		if (np == ncsi_priv->n_packages) {
-			printf("NCSI: no link available\n");
-			return;
-		}
-
-		printf("NCSI: configuring channel %d\n", nc);
-		ncsi_priv->current_package = np;
-		ncsi_priv->current_channel = nc;
-		/* Kicks off rest of configure chain */
-		ncsi_send_sma(np, nc);
+		printf("NCSI: configuring channel %u\n", ncsi_priv->current_channel);
+		ncsi_send_sma(ncsi_priv->current_package, ncsi_priv->current_channel);
 		break;
 	default:
 		printf("NCSI: unknown state 0x%x\n", ncsi_priv->state);
@@ -853,8 +859,6 @@ int ncsi_probe(struct phy_device *phydev)
 		memset(phydev->priv, 0, sizeof(struct ncsi));
 	}
 
-	ncsi_priv = phydev->priv;
-
 	return 0;
 }
 
@@ -866,27 +870,34 @@ int ncsi_startup(struct phy_device *phydev)
 	/* Normal phy reset is N/A */
 	phydev->flags |= PHY_FLAG_BROKEN_RESET;
 
-	/* Set initial probe state */
-	ncsi_priv->state = NCSI_PROBE_PACKAGE_SP;
-
-	/* No active package/channel yet */
-	ncsi_priv->current_package = NCSI_PACKAGE_MAX;
-	ncsi_priv->current_channel = NCSI_CHANNEL_MAX;
-
 	/* Pretend link works so the MAC driver sets final bits up */
 	phydev->link = true;
 
 	/* Set ncsi_priv so we can use it when called from net_loop() */
 	ncsi_priv = phydev->priv;
+	ncsi_reset_probe();
 
 	return 0;
 }
 
 int ncsi_shutdown(struct phy_device *phydev)
 {
-	printf("NCSI: Disabling package %d\n", ncsi_priv->current_package);
-	ncsi_send_dp(ncsi_priv->current_package);
-	return 0;
+	int ret = 0;
+
+	if (!ncsi_priv || ncsi_priv != phydev->priv)
+		return 0;
+#if CONFIG_IS_ENABLED(NET_LEGACY)
+	if (ncsi_priv->pending_requests)
+		net_set_timeout_handler(0, NULL);
+#endif
+	if (ncsi_priv->current_package < ncsi_priv->n_packages) {
+		printf("NCSI: Disabling package %d\n", ncsi_priv->current_package);
+		ret = ncsi_send_command(ncsi_priv->current_package, NCSI_RESERVED_CHANNEL,
+					NCSI_PKT_CMD_DP, NULL, 0, false);
+	}
+	ncsi_reset_probe();
+	ncsi_priv = NULL;
+	return ret;
 }
 
 U_BOOT_PHY_DRIVER(ncsi) = {
