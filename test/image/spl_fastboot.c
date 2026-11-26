@@ -203,7 +203,7 @@ static int spl_test_fastboot_raw(struct unit_test_state *uts)
 	if (!IS_ENABLED(CONFIG_SPL_RAW_IMAGE_SUPPORT))
 		return -EAGAIN;
 	generate_data(image, sizeof(image), __func__);
-	spl_set_header_raw_uboot(&expected);
+	ut_assertok(spl_set_header_raw_uboot(&expected, sizeof(image)));
 	dest = map_sysmem(expected.load_addr, sizeof(image) + 1);
 	dest[sizeof(image)] = 0xa5;
 	fastboot_init(buffer, sizeof(buffer));

@@ -55,6 +55,8 @@ int spl_ram_load_fit(struct spl_image_info *spl_image, void *fit, size_t size)
 static int spl_ram_load_raw(struct spl_image_info *spl_image, void *buf,
 			    size_t size)
 {
+	int ret;
+
 	if (CONFIG_IS_ENABLED(FIT_SIGNATURE))
 		return -EPERM;
 	if (!IS_ENABLED(CONFIG_SPL_RAW_IMAGE_SUPPORT))
@@ -64,7 +66,9 @@ static int spl_ram_load_raw(struct spl_image_info *spl_image, void *buf,
 	if (size > CONFIG_SYS_BOOTM_LEN)
 		return -EFBIG;
 
-	spl_set_header_raw_uboot(spl_image);
+	ret = spl_set_header_raw_uboot(spl_image, size);
+	if (ret)
+		return ret;
 	if (size > ULONG_MAX - spl_image->load_addr)
 		return -EOVERFLOW;
 	spl_image->size = size;

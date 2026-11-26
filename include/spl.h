@@ -714,8 +714,10 @@ unsigned long spl_mmc_get_uboot_raw_sector(struct mmc *mmc,
  * CONFIG_TEXT_BASE.
  *
  * @spl_image: Image description to set up
+ * @image_size: Available bytes in the image, or zero if unknown
+ * Return: 0 on success or a negative error if the image cannot be loaded
  */
-void spl_set_header_raw_uboot(struct spl_image_info *spl_image);
+int spl_set_header_raw_uboot(struct spl_image_info *spl_image, size_t image_size);
 
 /**
  * spl_parse_image_header() - parse the image header and set up info
@@ -734,6 +736,22 @@ void spl_set_header_raw_uboot(struct spl_image_info *spl_image);
 int spl_parse_image_header(struct spl_image_info *spl_image,
 			   const struct spl_boot_device *bootdev,
 			   const struct legacy_img_hdr *header);
+
+/**
+ * spl_parse_image_header_size() - parse a header with a known image size
+ *
+ * @spl_image: Image description to set up
+ * @bootdev: Boot device providing the image
+ * @header: Image header to parse
+ * @image_size: Available bytes in the image, or zero if unknown
+ *
+ * Return: As for spl_parse_image_header(). A raw image uses its file size
+ * when binman does not specify the size of the next phase.
+ */
+int spl_parse_image_header_size(struct spl_image_info *spl_image,
+				const struct spl_boot_device *bootdev,
+				const struct legacy_img_hdr *header,
+				size_t image_size);
 
 void spl_board_prepare_for_linux(void);
 

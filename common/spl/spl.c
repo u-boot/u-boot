@@ -259,16 +259,10 @@ __weak struct legacy_img_hdr *spl_get_load_buffer(ssize_t offset, size_t size)
 	return map_sysmem(CONFIG_TEXT_BASE + offset, 0);
 }
 
-void spl_set_header_raw_uboot(struct spl_image_info *spl_image)
+int spl_set_header_raw_uboot(struct spl_image_info *spl_image, size_t image_size)
 {
 	ulong u_boot_pos = spl_get_image_pos();
-
-#if CONFIG_SYS_MONITOR_LEN != 0
-	spl_image->size = CONFIG_SYS_MONITOR_LEN;
-#else
-	/* Unknown U-Boot size, let's assume it will not be more than 200 KB */
-	spl_image->size = 200 * 1024;
-#endif
+	ulong expected = 0;
 
 	/*
 	 * Binman error cases: address of the end of the previous region or the
@@ -279,7 +273,7 @@ void spl_set_header_raw_uboot(struct spl_image_info *spl_image)
 		/* Binman does not support separated entry addresses */
 		spl_image->entry_point = spl_get_image_text_base();
 		spl_image->load_addr = spl_get_image_text_base();
-		spl_image->size = spl_get_image_size();
+		expected = spl_get_image_size();
 		log_debug("Next load addr %lx\n", spl_image->load_addr);
 	} else {
 		spl_image->entry_point = CONFIG_SYS_UBOOT_START;
@@ -287,10 +281,24 @@ void spl_set_header_raw_uboot(struct spl_image_info *spl_image)
 		log_debug("Default load addr %lx (u_boot_pos=%lx)\n",
 			  spl_image->load_addr, u_boot_pos);
 	}
+	if (expected && expected != BINMAN_SYM_MISSING) {
+		if (expected > U32_MAX)
+			return -EFBIG;
+		if (image_size && image_size < expected)
+			return -EIO;
+		spl_image->size = expected;
+	} else {
+		/* A file has an exact length; raw storage may have only a bound. */
+		if (image_size > U32_MAX ||
+		    (CONFIG_SYS_MONITOR_LEN && image_size > CONFIG_SYS_MONITOR_LEN))
+			return -EFBIG;
+		spl_image->size = image_size ?: (CONFIG_SYS_MONITOR_LEN ?: 200 * 1024);
+	}
 	spl_image->os = IH_OS_U_BOOT;
 	spl_image->name = xpl_name(xpl_next_phase());
 	log_debug("Next phase: %s at %lx size %lx\n", spl_image->name,
 		  spl_image->load_addr, (ulong)spl_image->size);
+	return 0;
 }
 
 __weak int spl_parse_board_header(struct spl_image_info *spl_image,
@@ -308,9 +316,10 @@ __weak int spl_parse_legacy_header(struct spl_image_info *spl_image,
 	return -EINVAL;
 }
 
-int spl_parse_image_header(struct spl_image_info *spl_image,
-			   const struct spl_boot_device *bootdev,
-			   const struct legacy_img_hdr *header)
+int spl_parse_image_header_size(struct spl_image_info *spl_image,
+				const struct spl_boot_device *bootdev,
+				const struct legacy_img_hdr *header,
+				size_t image_size)
 {
 	int ret;
 
@@ -380,14 +389,18 @@ int spl_parse_image_header(struct spl_image_info *spl_image,
 		/* Signature not found - assume u-boot.bin */
 		debug("mkimage signature not found - ih_magic = %x\n",
 		      header->ih_magic);
-		spl_set_header_raw_uboot(spl_image);
-	} else {
-		/* RAW image not supported, proceed to other boot methods. */
-		debug("Raw boot image support not enabled, proceeding to other boot methods\n");
-		return -EINVAL;
+		return spl_set_header_raw_uboot(spl_image, image_size);
 	}
 
-	return 0;
+	debug("Raw boot image support not enabled, proceeding to other boot methods\n");
+	return -EINVAL;
+}
+
+int spl_parse_image_header(struct spl_image_info *spl_image,
+			   const struct spl_boot_device *bootdev,
+			   const struct legacy_img_hdr *header)
+{
+	return spl_parse_image_header_size(spl_image, bootdev, header, 0);
 }
 
 #if SPL_LOAD_USERS > 1

@@ -35,10 +35,9 @@ static int spl_nand_load_image(struct spl_image_info *spl_image,
 			    CFG_SYS_NAND_U_BOOT_SIZE,
 			    map_sysmem(CFG_SYS_NAND_U_BOOT_DST,
 				       CFG_SYS_NAND_U_BOOT_SIZE));
-	spl_set_header_raw_uboot(spl_image);
 	nand_deselect();
 
-	return 0;
+	return spl_set_header_raw_uboot(spl_image, 0);
 }
 #else
 

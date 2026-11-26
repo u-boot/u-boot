@@ -3,6 +3,7 @@
  * Copyright (C) 2023 Sean Anderson <seanga2@gmail.com>
  */
 
+#include <binman_sym.h>
 #include <image.h>
 #include <imx_container.h>
 #include <mapmem.h>
@@ -10,6 +11,7 @@
 #include <rand.h>
 #include <spi_flash.h>
 #include <spl.h>
+#include <spl_load.h>
 #include <test/spl.h>
 #include <test/ut.h>
 #include <u-boot/crc.h>
@@ -23,6 +25,61 @@ struct legacy_img_hdr *spl_get_load_buffer(ssize_t offset, size_t size)
 {
 	return map_sysmem(0x100000, 0);
 }
+
+struct raw_test_file {
+	size_t size;
+	size_t last_read;
+};
+
+static ulong raw_test_read(struct spl_load_info *load, ulong offset, ulong count,
+			   void *buf)
+{
+	struct raw_test_file *file = load->priv;
+
+	if (offset || count > file->size)
+		return 0;
+	memset(buf, 0xa5, count);
+	file->last_read = count;
+	return count;
+}
+
+static int spl_test_raw_file_size(struct unit_test_state *uts)
+{
+	struct spl_boot_device bootdev = {};
+	struct spl_image_info image = {};
+	struct raw_test_file file = {};
+	struct spl_load_info load;
+	const ulong pos = spl_get_image_pos();
+	const ulong expected = spl_get_image_size();
+	size_t sizes[] = { 4096, 256 * 1024 };
+	int i;
+
+	if (!IS_ENABLED(CONFIG_SANDBOX) || !IS_ENABLED(CONFIG_SPL_RAW_IMAGE_SUPPORT) ||
+	    IS_ENABLED(CONFIG_SPL_PANIC_ON_RAW_IMAGE))
+		return -EAGAIN;
+	spl_load_init(&load, raw_test_read, &file, 1);
+	if (pos && pos != BINMAN_SYM_MISSING && expected &&
+	    expected != BINMAN_SYM_MISSING) {
+		/* The file cannot shorten a size that is known from binman. */
+		file.size = expected - 1;
+		ut_asserteq(-EIO, spl_load(&image, &bootdev, &load, file.size, 0));
+		return 0;
+	}
+
+	for (i = 0; i < ARRAY_SIZE(sizes); i++) {
+		file.size = sizes[i];
+		if (CONFIG_SYS_MONITOR_LEN && file.size > CONFIG_SYS_MONITOR_LEN) {
+			ut_asserteq(-EFBIG, spl_load(&image, &bootdev, &load, file.size, 0));
+			continue;
+		}
+		ut_assertok(spl_load(&image, &bootdev, &load, file.size, 0));
+		ut_asserteq(file.size, file.last_read);
+		ut_asserteq(file.size, image.size);
+	}
+	return 0;
+}
+
+SPL_TEST(spl_test_raw_file_size, 0);
 
 /* Try to reuse the load buffer to conserve memory */
 void *board_spl_fit_buffer_addr(ulong fit_size, int sectors, int bl_len)
