@@ -667,6 +667,9 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 	const char *uaddr;
 	int ret;
 
+	/* A normal NFS export requires a reserved client port. */
+	if (ntohs(udp->src) >= 1024)
+		return -EACCES;
 	memcpy(reply, query, 4);
 	reply[1] = htonl(1);
 	switch (++test->rpc_requests) {

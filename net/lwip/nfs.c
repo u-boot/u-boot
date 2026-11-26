@@ -75,11 +75,24 @@ exitfree:
 
 static int nfs_udp_init(struct nfs_ctx *ctx)
 {
-	ctx->pcb = udp_new_ip_type(IP_GET_TYPE(&ctx->nfs_server));
+	u8 type = IP_GET_TYPE(&ctx->nfs_server);
+	err_t err;
+
+	ctx->pcb = udp_new_ip_type(type);
 	if (!ctx->pcb)
 		return -ENOMEM;
 
-	ctx->pcb->local_port = nfs_our_port;
+	/* NFS servers normally require AUTH_SYS requests from a reserved port. */
+	for (int port = 1023; port >= 512; port--) {
+		err = udp_bind(ctx->pcb, IP46_ADDR_ANY(type), port);
+		if (err != ERR_USE)
+			break;
+	}
+	if (err) {
+		udp_remove(ctx->pcb);
+		ctx->pcb = NULL;
+		return -EADDRINUSE;
+	}
 	udp_recv(ctx->pcb, nfs_recv, ctx);
 
 	return 0;
