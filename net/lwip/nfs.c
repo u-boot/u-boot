@@ -123,6 +123,7 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 	ip_addr_set(&sess_ctx.nfs_server, &srvip);
 	nfs_use_rpcbind = IP_IS_V6(&srvip);
 
+	net_boot_file_size = 0;
 	nfs_download_state = NETLOOP_FAIL;
 	net_set_state(NETLOOP_FAIL);
 
@@ -182,13 +183,12 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 
 	if (net_state == NETLOOP_SUCCESS) {
 		ret = 0;
-		if (net_boot_file_size > 0) {
+		if (net_boot_file_size)
 			printf("Bytes transferred = %u (%x hex)\n",
 			       net_boot_file_size, net_boot_file_size);
-			env_set_hex("filesize", net_boot_file_size);
-			env_set_hex("fileaddr", image_load_addr);
-		}
-
+		if (env_set_hex("filesize", net_boot_file_size) ||
+		    env_set_hex("fileaddr", image_load_addr))
+			ret = -EIO;
 	} else {
 		debug("%s: NFS loop failed\n", __func__);
 		ret = -1;
@@ -197,14 +197,14 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 	return ret;
 }
 
-int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+int net_lwip_nfs_download(int argc, char *const argv[], const char *bootserver)
 {
 	struct net_lwip_ctx net = {};
 	int ret = CMD_RET_SUCCESS;
 	const char *arg = NULL;
 	char *arg_copy = NULL;
 	char *fname = NULL;
-	char *server_ip = NULL;
+	const char *server_ip = NULL;
 	char *end;
 	ip_addr_t srvip;
 	ulong laddr;
@@ -248,7 +248,7 @@ int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	}
 
 	if (!arg)
-		arg = *net_boot_file_name ? net_boot_file_name : env_get("bootfile");
+		arg = env_get("bootfile");
 
 	if (arg && *arg) {
 		arg_copy = strdup(arg);
@@ -282,6 +282,8 @@ int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	if (!server_ip || !*server_ip)
 		server_ip = env_get("nfsserverip");
 	if (!server_ip || !*server_ip)
+		server_ip = bootserver;
+	if (!server_ip || !*server_ip)
 		server_ip = env_get(ipv6 ? "serverip6" : "serverip");
 	if (!server_ip || !*server_ip) {
 		log_err("error: nfsserverip/serverip not set\n");
@@ -314,4 +316,14 @@ out:
 	net_lwip_stop(&net);
 	free(arg_copy);
 	return ret;
+}
+
+int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+	int ret = net_lwip_nfs_download(argc, argv, NULL);
+
+	if (ret || !net_boot_file_size)
+		return ret;
+
+	return bootm_maybe_autostart(cmdtp, argv[0]);
 }

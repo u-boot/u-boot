@@ -106,6 +106,7 @@ struct ip6_test {
 	bool advertise;
 	bool cancel;
 	bool fragment;
+	bool empty_nfs;
 };
 
 static u16 ip6_test_checksum(struct ip6_hdr *ip, void *data, unsigned int len)
@@ -694,6 +695,8 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 		reply[7] = htonl(32);
 		break;
 	case 5:
+		if (test->empty_nfs)
+			break;
 		reply[8] = htonl(9);
 		reply[9] = htonl(1);
 		reply[10] = htonl(9);
@@ -1505,6 +1508,22 @@ static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)
 	ut_assertok(run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0));
 	ut_asserteq_mem("ipv6-nfs!", data, 9);
 	ut_asserteq(7, test->rpc_requests);
+	if (IS_ENABLED(CONFIG_CMD_BOOTM)) {
+		ut_assertok(env_set("autostart", "yes"));
+		test->rpc_requests = 0;
+		/* The download succeeds but its contents are not a boot image. */
+		ut_asserteq(CMD_RET_FAILURE,
+			    run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0));
+		ut_asserteq(7, test->rpc_requests);
+	}
+	test->rpc_requests = 0;
+	test->empty_nfs = true;
+	ut_assertok(env_set("bootfile", "[fe80::2]:/empty"));
+	ut_assertok(run_command("nfs 2200000", 0));
+	ut_asserteq(6, test->rpc_requests);
+	ut_asserteq(0, net_boot_file_size);
+	ut_asserteq_str("0", env_get("filesize"));
+	ut_asserteq_str("2200000", env_get("fileaddr"));
 #endif
 #if CONFIG_IS_ENABLED(NETCONSOLE)
 	{
@@ -1534,7 +1553,15 @@ static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)
 
 static int dm_test_lwip_ip6_apps(struct unit_test_state *uts)
 {
-	return ip6_test_run(uts, ip6_test_apps);
+	char saved[sizeof(net_boot_file_name)];
+	int ret;
+
+	memcpy(saved, net_boot_file_name, sizeof(saved));
+	/* A previous DHCP lease must not override the current bootfile. */
+	strcpy(net_boot_file_name, "[invalid]:/old");
+	ret = ip6_test_run(uts, ip6_test_apps);
+	memcpy(net_boot_file_name, saved, sizeof(saved));
+	return ret;
 }
 DM_TEST(dm_test_lwip_ip6_apps, UTF_SCAN_FDT);
 
