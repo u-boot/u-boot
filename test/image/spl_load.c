@@ -468,6 +468,62 @@ out:
 
 SPL_TEST(spl_test_fit_missing_fdt, 0);
 
+struct fit_test_file {
+	const void *data;
+	size_t size;
+	bool partial;
+};
+
+static ulong fit_file_read(struct spl_load_info *load, ulong offset,
+			   ulong count, void *buf)
+{
+	struct fit_test_file *file = load->priv;
+
+	if (offset || (count > file->size && !file->partial))
+		return 0;
+	count = min_t(ulong, count, file->size);
+	memcpy(buf, file->data, count);
+	return count;
+}
+
+static int spl_test_fit_file_size(struct unit_test_state *uts)
+{
+	struct spl_image_info src = { .name = "fit-file", .size = 32 }, dst = {};
+	struct fit_test_file file = {};
+	struct spl_load_info load;
+	size_t capacity, actual;
+	void *fit;
+
+	if (!IS_ENABLED(CONFIG_SPL_LOAD_FIT) || IS_ENABLED(CONFIG_SPL_LOAD_FIT_FULL))
+		return -EAGAIN;
+	capacity = create_image(NULL, FIT_INTERNAL, &src, NULL);
+	fit = calloc(capacity, 1);
+	ut_assertnonnull(fit);
+	ut_asserteq(capacity, create_image(fit, FIT_INTERNAL, &src, NULL));
+	actual = fdt_totalsize(fit);
+	/* A valid FIT need not have padding after its strings block. */
+	if (!(actual % 4)) {
+		ut_assert(actual < capacity);
+		fdt_set_totalsize(fit, ++actual);
+	}
+	file.data = fit;
+	file.size = actual;
+	spl_load_init(&load, fit_file_read, &file, 1);
+	ut_assertok(spl_load_simple_fit(&dst, &load, 0, fit));
+	fdt_set_totalsize(fit, 0);
+	file.size = 0;
+	ut_asserteq(-EINVAL, spl_load_simple_fit(&dst, &load, 0, fit));
+	fdt_set_totalsize(fit, actual);
+	file.size = actual;
+	file.size--;
+	file.partial = true;
+	ut_asserteq(-EIO, spl_load_simple_fit(&dst, &load, 0, fit));
+	free(fit);
+	return 0;
+}
+
+SPL_TEST(spl_test_fit_file_size, 0);
+
 /*
  * Build a FIT with external data, overwrite one property of the image node
  * with a hostile value and check that loading fails with the expected error.
