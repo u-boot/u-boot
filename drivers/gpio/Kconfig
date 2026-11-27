@@ -457,6 +457,13 @@ config SPACEMIT_GPIO
 	  arranged into a number of banks (different for each SoC type) each
 	  with 32 GPIOs.
 
+config SPL_SPACEMIT_GPIO
+	bool "SpacemiT GPIO driver in SPL"
+	depends on SPL_DM_GPIO && (TARGET_SPACEMIT_K1 || TARGET_SPACEMIT_K3)
+	select SPACEMIT_GPIO
+	help
+	  Enable the SpacemiT GPIO driver in SPL to provide GPIO
+	  access during early board initialization.
 
 config SUNXI_GPIO
 	bool "Allwinner GPIO driver"
