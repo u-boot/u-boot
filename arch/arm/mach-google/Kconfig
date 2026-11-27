@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+if ARCH_GOOGLE
+
+config SYS_VENDOR
+	default "google"
+
+endif
