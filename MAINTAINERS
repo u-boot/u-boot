@@ -359,6 +359,7 @@ F:	arch/arm/include/asm/arch-mx*/
 ARM GOOGLE TENSOR SOC SUPPORT
 M:	Kuan-Wei Chiu <visitorckw@gmail.com>
 S:	Maintained
+F:	arch/arm/dts/lga-u-boot.dtsi
 F:	arch/arm/mach-google/
 F:	board/google/lga/
 K:	[gG]oogle.?[tT]ensor
