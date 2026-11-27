@@ -52,6 +52,7 @@
  * DPRAM defines and allocation functions
  */
 #define CPM_SERIAL_BASE		0x0800
+/* SYS_SMC_RXBUFLEN is limited so the serial buffer stays below this. */
 #define CPM_SPI_BASE		0x0840
 #define CPM_FEC_BASE		0x0860
 #define CPM_SERIAL2_BASE	0x08E0

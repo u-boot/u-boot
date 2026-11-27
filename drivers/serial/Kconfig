@@ -1201,6 +1201,7 @@ config SYS_SMC_RXBUFLEN
 	int "Console Rx buffer length"
 	depends on MPC8XX_CONS
 	default 1
+	range 1 32
 	help
 	  With CONFIG_SYS_SMC_RXBUFLEN it is possible to define
 	  the maximum receive buffer length for the SMC.
