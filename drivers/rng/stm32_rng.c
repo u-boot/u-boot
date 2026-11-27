@@ -409,6 +409,15 @@ static const struct stm32_rng_data stm32mp25_rng_data = {
 	.cr = 0xF00D00,
 };
 
+static const struct stm32_rng_data stm32mp21_rng_data = {
+	.has_cond_reset = true,
+	.max_clock_rate = 8000000,
+	.nb_clock = 2,
+	.htcr = 0xAAC7,
+	.nscr = 0x01FF,
+	.cr = 0x00800D00,
+};
+
 static const struct stm32_rng_data stm32mp13_rng_data = {
 	.has_cond_reset = true,
 	.max_clock_rate = 48000000,
@@ -426,6 +435,7 @@ static const struct stm32_rng_data stm32_rng_data = {
 
 static const struct udevice_id stm32_rng_match[] = {
 	{.compatible = "st,stm32mp25-rng", .data = (ulong)&stm32mp25_rng_data},
+	{.compatible = "st,stm32mp21-rng", .data = (ulong)&stm32mp21_rng_data},
 	{.compatible = "st,stm32mp13-rng", .data = (ulong)&stm32mp13_rng_data},
 	{.compatible = "st,stm32-rng", .data = (ulong)&stm32_rng_data},
 	{},
