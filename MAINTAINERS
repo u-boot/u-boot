@@ -363,6 +363,7 @@ F:	arch/arm/dts/lga-u-boot.dtsi
 F:	arch/arm/mach-google/
 F:	board/google/lga/
 F:	configs/google_lga_defconfig
+F:	doc/board/google/lga.rst
 K:	[gG]oogle.?[tT]ensor
 
 ARM HISILICON
