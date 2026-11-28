@@ -1739,12 +1739,8 @@ MKIMAGEFLAGS_u-boot-dtb.img = $(MKIMAGEFLAGS_u-boot.img)
 # other boards generate it on the fly during the build in the build tree.
 # Let's check if the file exists in the build tree first, otherwise we
 # fall back to use the one in the source tree.
-KWD_CONFIG_FILE = $(shell \
-	if [ -f $(objtree)/$(CONFIG_SYS_KWD_CONFIG:"%"=%) ]; then \
-		echo -n $(objtree)/$(CONFIG_SYS_KWD_CONFIG:"%"=%); \
-	else \
-		echo -n $(srctree)/$(CONFIG_SYS_KWD_CONFIG:"%"=%); \
-	fi)
+KWD_CONFIG_FILE = $(or $(wildcard $(objtree)/$(CONFIG_SYS_KWD_CONFIG:"%"=%)), \
+			$(srctree)/$(CONFIG_SYS_KWD_CONFIG:"%"=%))
 
 MKIMAGEFLAGS_u-boot.kwb = -n $(KWD_CONFIG_FILE) \
 	-T kwbimage -a $(CONFIG_TEXT_BASE) -e $(CONFIG_TEXT_BASE)
