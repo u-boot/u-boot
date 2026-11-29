@@ -939,6 +939,60 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf)
 }
 
 /**
+ * gpt_grow_last_partition() - let an empty last partition fill the disk
+ *
+ * @gpt_h:	GPT header taken from the image
+ * @gpt_e:	partition entry array taken from the image
+ * @last_usable: last usable block on the disk
+ *
+ * Image generators that do not know the size of the disk mark the partition
+ * meant to take up the remaining space by giving it an ending_lba below its
+ * starting_lba. Extend such a partition to @last_usable, but only if it starts
+ * after the end of every other partition. An empty entry sitting between two
+ * others, as "gpt write" creates for a partition of size 0, is left alone.
+ *
+ * Return: true if an entry was changed
+ */
+static bool gpt_grow_last_partition(gpt_header *gpt_h, gpt_entry *gpt_e,
+				    u64 last_usable)
+{
+	u32 num = le32_to_cpu(gpt_h->num_partition_entries);
+	u64 start, end, others_end = 0;
+	int i, last = -1;
+
+	for (i = 0; i < num; i++) {
+		if (!is_pte_valid(&gpt_e[i]))
+			continue;
+
+		start = le64_to_cpu(gpt_e[i].starting_lba);
+		if (last < 0 || start > le64_to_cpu(gpt_e[last].starting_lba))
+			last = i;
+	}
+	if (last < 0)
+		return false;
+
+	for (i = 0; i < num; i++) {
+		if (i == last || !is_pte_valid(&gpt_e[i]))
+			continue;
+
+		start = le64_to_cpu(gpt_e[i].starting_lba);
+		end = le64_to_cpu(gpt_e[i].ending_lba);
+		others_end = max3(others_end, start, end);
+	}
+
+	start = le64_to_cpu(gpt_e[last].starting_lba);
+	end = le64_to_cpu(gpt_e[last].ending_lba);
+	if (end >= start || start <= others_end || start > last_usable)
+		return false;
+
+	log_info("GPT: growing partition %d to end at %llu\n", last + 1,
+		 last_usable);
+	gpt_e[last].ending_lba = cpu_to_le64(last_usable);
+
+	return true;
+}
+
+/**
  * gpt_fit_to_disk() - fit the GPT from an image to the size of the disk
  *
  * @desc:	block device descriptor
@@ -950,7 +1004,8 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf)
  * middle of the disk. Move the backup header to the last block of @desc and
  * set last_usable_lba to end just before the backup entry array. The UEFI
  * specification asks for at least 16 KiB to be reserved for that array, so
- * reserve that much even if the image declares fewer entries.
+ * reserve that much even if the image declares fewer entries. An empty last
+ * partition is grown to fill the disk, see gpt_grow_last_partition().
  *
  * Return: 0 on success, -ENOSPC if the partitions do not fit on @desc
  */
@@ -995,6 +1050,12 @@ static int gpt_fit_to_disk(struct blk_desc *desc, gpt_header *gpt_h,
 
 	gpt_h->alternate_lba = cpu_to_le64(alternate);
 	gpt_h->last_usable_lba = cpu_to_le64(last_usable);
+
+	if (gpt_grow_last_partition(gpt_h, gpt_e, last_usable)) {
+		calc_crc32 = efi_crc32((const unsigned char *)gpt_e,
+				       num * esz);
+		gpt_h->partition_entry_array_crc32 = cpu_to_le32(calc_crc32);
+	}
 
 	gpt_h->header_crc32 = 0;
 	calc_crc32 = efi_crc32((const unsigned char *)gpt_h,

@@ -603,8 +603,9 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf);
  *
  * If the image in @buf was made for a disk of a different size, the backup
  * GPT is moved to the last block of @desc and last_usable_lba is adjusted to
- * match. The write fails if a partition in the image ends past the new
- * last_usable_lba.
+ * match. A last partition left empty by the image (ending_lba below
+ * starting_lba) is grown to fill the disk. The write fails if a partition in
+ * the image ends past the new last_usable_lba.
  *
  * @desc:	block device descriptor
  * @buf:	buffer which contains the MBR and Primary GPT info
