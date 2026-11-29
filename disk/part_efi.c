@@ -28,6 +28,7 @@
 #include <linux/compiler.h>
 #include <linux/ctype.h>
 #include <linux/printk.h>
+#include <linux/sizes.h>
 #include <u-boot/crc.h>
 
 /* GUID for basic data partitons */
@@ -937,13 +938,79 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf)
 	return 0;
 }
 
+/**
+ * gpt_fit_to_disk() - fit the GPT from an image to the size of the disk
+ *
+ * @desc:	block device descriptor
+ * @gpt_h:	primary GPT header taken from the image
+ * @gpt_e:	partition entry array taken from the image
+ *
+ * A GPT image is usually generated for a nominal disk size rather than for
+ * the device it ends up on, so its backup header can point somewhere in the
+ * middle of the disk. Move the backup header to the last block of @desc and
+ * set last_usable_lba to end just before the backup entry array. The UEFI
+ * specification asks for at least 16 KiB to be reserved for that array, so
+ * reserve that much even if the image declares fewer entries.
+ *
+ * Return: 0 on success, -ENOSPC if the partitions do not fit on @desc
+ */
+static int gpt_fit_to_disk(struct blk_desc *desc, gpt_header *gpt_h,
+			   gpt_entry *gpt_e)
+{
+	u32 num = le32_to_cpu(gpt_h->num_partition_entries);
+	u32 esz = le32_to_cpu(gpt_h->sizeof_partition_entry);
+	u64 first_usable = le64_to_cpu(gpt_h->first_usable_lba);
+	u64 alternate = (u64)desc->lba - 1;
+	u64 last_usable, reserve;
+	u32 calc_crc32;
+	int i;
+
+	if (le64_to_cpu(gpt_h->alternate_lba) == alternate)
+		return 0;
+
+	reserve = DIV_ROUND_UP(max_t(u64, (u64)num * esz, SZ_16K),
+			       desc->blksz);
+	if (alternate < first_usable + reserve + 1) {
+		log_err("GPT: disk of " LBAF " blocks is too small\n",
+			desc->lba);
+		return -ENOSPC;
+	}
+	last_usable = alternate - reserve - 1;
+
+	for (i = 0; i < num; i++) {
+		if (!is_pte_valid(&gpt_e[i]))
+			continue;
+
+		if (le64_to_cpu(gpt_e[i].ending_lba) > last_usable) {
+			log_err("GPT: partition %d ends at %llu, past the last usable block %llu\n",
+				i + 1, le64_to_cpu(gpt_e[i].ending_lba),
+				last_usable);
+			return -ENOSPC;
+		}
+	}
+
+	log_debug("GPT: backup header %llu -> %llu, last usable block %llu -> %llu\n",
+		  le64_to_cpu(gpt_h->alternate_lba), alternate,
+		  le64_to_cpu(gpt_h->last_usable_lba), last_usable);
+
+	gpt_h->alternate_lba = cpu_to_le64(alternate);
+	gpt_h->last_usable_lba = cpu_to_le64(last_usable);
+
+	gpt_h->header_crc32 = 0;
+	calc_crc32 = efi_crc32((const unsigned char *)gpt_h,
+			       le32_to_cpu(gpt_h->header_size));
+	gpt_h->header_crc32 = cpu_to_le32(calc_crc32);
+
+	return 0;
+}
+
 int write_mbr_and_gpt_partitions(struct blk_desc *desc, void *buf)
 {
 	gpt_header *gpt_h;
 	gpt_entry *gpt_e;
 	int gpt_e_blk_cnt;
 	lbaint_t lba;
-	int cnt;
+	int cnt, ret;
 
 	if (is_valid_gpt_buf(desc, buf))
 		return -1;
@@ -956,6 +1023,10 @@ int write_mbr_and_gpt_partitions(struct blk_desc *desc, void *buf)
 	gpt_e_blk_cnt = BLOCK_CNT((le32_to_cpu(gpt_h->num_partition_entries) *
 				   le32_to_cpu(gpt_h->sizeof_partition_entry)),
 				  desc);
+
+	ret = gpt_fit_to_disk(desc, gpt_h, gpt_e);
+	if (ret)
+		return ret;
 
 	/* write MBR */
 	lba = 0;	/* MBR is always at 0 */
