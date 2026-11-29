@@ -12,4 +12,23 @@ config SYS_CONFIG_NAME
 config IMX_CONFIG
 	default "board/engicam/imx8mp/imximage-lpddr4.cfg"
 
+choice
+	prompt "LPDDR4 memory size"
+	default IMX8MP_ICORE_MX8MP_2GB_LPDDR4
+	help
+	  Select the amount of LPDDR4 memory fitted on the i.Core MX8M
+	  Plus SoM. It sets the DDR timings and the DRAM size.
+
+config IMX8MP_ICORE_MX8MP_1GB_LPDDR4
+	bool "1GB"
+	help
+	  SoM with 1GB LPDDR4.
+
+config IMX8MP_ICORE_MX8MP_2GB_LPDDR4
+	bool "2GB"
+	help
+	  SoM with 2GB LPDDR4.
+
+endchoice
+
 endif
