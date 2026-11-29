@@ -175,8 +175,6 @@ config BOOTP_MAX_ROOT_PATH_LEN
 	help
 	  Maximum root path size, including the terminating NUL byte.
 
-if NET_LEGACY
-
 config USE_GATEWAYIP
 	bool "Set a default 'gatewayip' value in the environment"
 	help
@@ -228,6 +226,8 @@ config USE_SERVERIP
 config SERVERIP
 	string "Value of the default 'serverip' value in the environment"
 	depends on USE_SERVERIP
+
+if NET_LEGACY
 
 config PROT_TCP
 	bool "TCP stack"
