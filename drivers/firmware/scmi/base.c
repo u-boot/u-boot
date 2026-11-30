@@ -303,6 +303,7 @@ static int scmi_base_discover_list_protocols_int(struct udevice *dev,
 			buf[cur] = out->protocols[i / 4] >> ((i % 4) * 8);
 	} while (cur < num_protocols);
 
+	free(out);
 	*protocols = buf;
 
 	return num_protocols;
