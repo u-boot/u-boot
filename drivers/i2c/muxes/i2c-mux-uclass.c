@@ -169,6 +169,14 @@ static int i2c_mux_bus_set_bus_speed(struct udevice *dev, unsigned int speed)
 	return ret ? ret : ret2;
 }
 
+static int i2c_mux_bus_get_bus_speed(struct udevice *dev)
+{
+	struct udevice *mux = dev->parent;
+	struct i2c_mux *priv = dev_get_uclass_priv(mux);
+
+	return dm_i2c_get_bus_speed(priv->i2c_bus);
+}
+
 static int i2c_mux_bus_probe(struct udevice *dev, uint chip_addr,
 			     uint chip_flags)
 {
@@ -213,6 +221,7 @@ static const struct dm_i2c_ops i2c_mux_bus_ops = {
 	.xfer		= i2c_mux_bus_xfer,
 	.probe_chip	= i2c_mux_bus_probe,
 	.set_bus_speed	= i2c_mux_bus_set_bus_speed,
+	.get_bus_speed	= i2c_mux_bus_get_bus_speed,
 };
 
 U_BOOT_DRIVER(i2c_mux_bus) = {
