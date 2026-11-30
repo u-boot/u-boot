@@ -9,7 +9,7 @@
 #include <clk.h>
 #include <clk-uclass.h>
 #include <cpu_func.h>
-#include <configs/k1.h>
+#include <configs/spacemit-k1.h>
 #include <dm/device.h>
 #include <dm/uclass.h>
 #include <i2c.h>
