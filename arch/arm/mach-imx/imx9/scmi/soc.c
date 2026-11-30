@@ -619,7 +619,7 @@ __weak unsigned long board_spl_mmu_tlb_base(void)
  */
 __weak unsigned long board_early_mmu_tlb_base(void)
 {
-	return CFG_SYS_SDRAM_BASE + SZ_64M - SZ_2M;
+	return ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) + SZ_64M - SZ_2M;
 }
 
 /*
@@ -664,7 +664,9 @@ static void early_enable_dcache(void)
 			/* Use the empty slot reserved in imx9_mem_map */
 			imx9_mem_map[i].phys = PHYS_SDRAM;
 			imx9_mem_map[i].virt = PHYS_SDRAM;
-			imx9_mem_map[i].size = SZ_64M;
+			/* map from PHYS_SDRAM to u-boot TEXT BASE + 64MB */
+			imx9_mem_map[i].size = ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) -
+					       PHYS_SDRAM + SZ_64M;
 			imx9_mem_map[i].attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 						PTE_BLOCK_OUTER_SHARE;
 			e = i;
@@ -697,6 +699,7 @@ static void early_enable_dcache(void)
 static void update_early_mmu_table(void)
 {
 	phys_size_t effective_sz;
+	phys_addr_t val;
 
 	if (CONFIG_IS_ENABLED(SYS_ICACHE_OFF) || CONFIG_IS_ENABLED(SYS_DCACHE_OFF))
 		return;
@@ -706,13 +709,14 @@ static void update_early_mmu_table(void)
 
 	/* Remap u-boot effective size to normal memory */
 	effective_sz = get_effective_memsize();
-	if (effective_sz <= SZ_64M)
-		return;
 
-	mmu_change_region_attr(PHYS_SDRAM + SZ_64M, effective_sz - SZ_64M,
-			       PTE_BLOCK_MEMTYPE(MT_NORMAL)	|
-			       PTE_BLOCK_OUTER_SHARE		|
-			       PTE_TYPE_VALID);
+	val = ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) + SZ_64M;
+	if (val < PHYS_SDRAM + effective_sz) {
+		mmu_change_region_attr(val, PHYS_SDRAM + effective_sz - val,
+				       PTE_BLOCK_MEMTYPE(MT_NORMAL)	|
+				       PTE_BLOCK_OUTER_SHARE		|
+				       PTE_TYPE_VALID);
+	}
 }
 
 void spl_board_prepare_for_boot(void)
