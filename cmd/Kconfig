@@ -2115,7 +2115,6 @@ config BOOTP_TIMEOFFSET
 
 config CMD_PCAP
 	bool "pcap capture"
-	depends on NET_LEGACY
 	help
 	  Selecting this will allow capturing all Ethernet packets and store
 	  them in physical memory in a PCAP formated file,
