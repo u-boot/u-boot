@@ -10,6 +10,12 @@
 #include <env.h>
 #include <miiphy.h>
 #include <init.h>
+#include <linux/string.h>
+
+#include "../common/imx8m_som_detection.h"
+
+#define EEPROM_ADDR		0x51
+#define EEPROM_ADDR_FALLBACK	0x59
 
 static int setup_fec(void)
 {
@@ -24,6 +30,11 @@ static int setup_fec(void)
 
 int board_init(void)
 {
+	int ret = phytec_eeprom_data_setup_fallback(NULL, 0,
+			EEPROM_ADDR, EEPROM_ADDR_FALLBACK);
+	if (ret)
+		printf("%s: EEPROM data init failed\n", __func__);
+
 	setup_fec();
 
 	return 0;
@@ -32,6 +43,20 @@ int board_init(void)
 int board_mmc_get_env_dev(int devno)
 {
 	return devno;
+}
+
+static void phytec_set_fit_extensions(void)
+{
+	char fit_extensions[128] = {};
+
+	if (!phytec_get_imx8m_eth(NULL))
+		strlcat(fit_extensions, "#conf-imx8mm-phycore-no-eth.dtbo",
+			sizeof(fit_extensions));
+	if (!phytec_get_imx8m_spi(NULL))
+		strlcat(fit_extensions, "#conf-imx8mm-phycore-no-spiflash.dtbo",
+			sizeof(fit_extensions));
+
+	env_set("fit_extensions", fit_extensions);
 }
 
 int board_late_init(void)
@@ -53,6 +78,7 @@ int board_late_init(void)
 	default:
 		break;
 	}
+	phytec_set_fit_extensions();
 
 	return 0;
 }
