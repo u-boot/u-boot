@@ -188,7 +188,14 @@ static int ahci_host_init(struct ahci_uc_priv *uc_priv)
 	uc_priv->cap = readl(mmio + HOST_CAP);
 	uc_priv->port_map = readl(mmio + HOST_PORTS_IMPL);
 	port_map = uc_priv->port_map;
-	uc_priv->n_ports = (uc_priv->cap & 0x1f) + 1;
+
+	/*
+	 * CAP.NP reports the number of supported ports, while PI may contain
+	 * non-contiguous physical port numbers. Account for the highest
+	 * implemented port when determining the initialization and scan range.
+	 */
+	uc_priv->n_ports = max_t(unsigned int, (uc_priv->cap & 0x1f) + 1,
+				 fls(port_map));
 
 	debug("cap 0x%x  port_map 0x%x  n_ports %d\n",
 	      uc_priv->cap, uc_priv->port_map, uc_priv->n_ports);
