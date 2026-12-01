@@ -19,6 +19,7 @@
 #include <lwip/priv/nd6_priv.h>
 #include <lwip/prot/icmp6.h>
 #include <lwip/prot/nd6.h>
+#include <lwip/prot/tcp.h>
 #include <lwip/prot/udp.h>
 #include <mapmem.h>
 #include <net.h>
@@ -47,6 +48,7 @@ enum ip6_solmax_test {
 
 struct ip6_test {
 	struct net_lwip_ctx net;
+	unsigned int tx_packets;
 	unsigned int dad;
 	unsigned int neighbors;
 	ip6_addr_t last_neighbor;
@@ -81,6 +83,9 @@ struct ip6_test {
 	u32 lease_valid;
 	unsigned int dhcp_bad;
 	unsigned int http_requests;
+	u16 http_syn_port;
+	struct in_addr http_syn_ip;
+	bool stop_at_http_syn;
 	unsigned int rpc_requests;
 	unsigned int unexpected_umount;
 	unsigned int sntp_requests;
@@ -406,6 +411,18 @@ static int ip6_test_ipv4(struct udevice *dev, void *packet, unsigned int len)
 	if (!sandbox_eth_arp_req_to_reply(dev, packet, len) ||
 	    !sandbox_eth_ping_req_to_reply(dev, packet, len))
 		return 0;
+	if (test->stop_at_http_syn && ntohs(eth->et_protlen) == PROT_IP &&
+	    len >= ETHER_HDR_SIZE + IP_HDR_SIZE + TCP_HLEN &&
+	    ip->ip_hl_v == 0x45 && ip->ip_p == IPPROTO_TCP) {
+		struct tcp_hdr *tcp = packet + ETHER_HDR_SIZE + IP_HDR_SIZE;
+
+		if (TCPH_FLAGS(tcp) & TCP_SYN) {
+			test->http_syn_ip = ip->ip_dst;
+			test->http_syn_port = ntohs(tcp->dest);
+			console_in_puts("\x03");
+		}
+		return 0;
+	}
 	if (ntohs(eth->et_protlen) != PROT_IP || len < ETHER_HDR_SIZE + IP_UDP_HDR_SIZE ||
 	    ip->ip_hl_v != 0x45 || ip->ip_p != IPPROTO_UDP || ntohs(ip->udp_dst) != 53)
 		return 0;
@@ -637,6 +654,7 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 	packet[12] = 5 << 4;
 	put_unaligned_be16(32768, packet + 14);
 	if (tcp[13] & 2) {
+		test->http_syn_port = get_unaligned_be16(tcp + 2);
 		put_unaligned_be32(1000, packet + 4);
 		put_unaligned_be32(seq + 1, packet + 8);
 		packet[13] = 0x12;
@@ -766,6 +784,7 @@ static int ip6_test_tx(struct udevice *dev, void *packet, unsigned int len)
 	unsigned int plen;
 	u8 *icmp = (void *)(ip + 1);
 
+	test->tx_packets++;
 	if (len < ETHER_HDR_SIZE)
 		return 0;
 	if (ntohs(eth->et_protlen) != 0x86dd)
@@ -1284,6 +1303,7 @@ static int ip6_test_run(struct unit_test_state *uts,
 		"ncip", "ncip6", "ncinport", "ncoutport", "ntpserverip",
 		"tftpsrcp", "tftpblocksize", "tftpwindowsize", "tftptimeout",
 		"tftptimeoutcountmax",
+		"httpdstp", "httpserverip", "serverip",
 	};
 	struct ip6_test test = {};
 #if CONFIG_IS_ENABLED(WGET)
@@ -1402,8 +1422,21 @@ static int ip6_test_http_ports(struct unit_test_state *uts, struct ip6_test *tes
 		"", "0", "65536", "+8080", "8080junk", "4294975376",
 		"18446744073709559696", "99999999999999999999999999999999",
 	};
+	static const struct {
+		const char *server, *httpdstp, *arg, *host;
+		u16 port;
+		bool dns;
+	} cases[] = {
+		{ "[fe80::2]", NULL, "ipv6.bin", "[fe80::2]", 80, false },
+		{ "[fe80::2]", "8080", "/ipv6.bin", "[fe80::2]", 8080, false },
+		{ "[fe80::2]:8081", "8080", "ipv6.bin", "[fe80::2]", 8081, false },
+		{ "[fe80::3]", "8080", "boot.test:/ipv6.bin", "boot.test", 8080, true },
+		{ "boot.test:8081", "8080", "ipv6.bin", "boot.test", 8081, true },
+		{ "[fe80::3]", "65536", "http://[fe80::2]:8082/ipv6.bin", "[fe80::2]", 8082, false },
+	};
 	struct wget_http_info info = { .method = WGET_HTTP_METHOD_GET };
-	char url[128];
+	char url[128], host[64];
+	unsigned int sent, requests = 1;
 
 	for (unsigned int i = 0; i < ARRAY_SIZE(ports); i++) {
 		snprintf(url, sizeof(url), "http://[fe80::2]:%s/ipv6.bin", ports[i]);
@@ -1414,6 +1447,49 @@ static int ip6_test_http_ports(struct unit_test_state *uts, struct ip6_test *tes
 	test->http_host = "Host: [fe80::2]:8080\r\n";
 	ut_assertok(wget_request(0x2100000, "http://[fe80::2]:0008080/ipv6.bin", &info));
 	ut_asserteq(1, test->http_requests);
+	ut_asserteq(8080, test->http_syn_port);
+	if (!CONFIG_IS_ENABLED(CMD_WGET))
+		return 0;
+
+	ut_assertok(env_set("autostart", "no"));
+	ut_assertok(env_set("ipaddr", NULL));
+	ut_assertok(env_set("dnsip6", "fe80::2"));
+	test->http_target = "GET /ipv6.bin HTTP/";
+	for (unsigned int i = 0; i < ARRAY_SIZE(cases); i++) {
+		if (cases[i].dns && !IS_ENABLED(CONFIG_DNS))
+			continue;
+		ut_assertok(env_set("httpserverip", cases[i].server));
+		ut_assertok(env_set("httpdstp", cases[i].httpdstp));
+		snprintf(host, sizeof(host), "Host: %s:%u\r\n", cases[i].host,
+			 cases[i].port);
+		test->http_host = host;
+		test->http_syn_port = 0;
+		ut_assertok(run_commandf("wget 2100000 %s", cases[i].arg));
+		ut_asserteq(cases[i].port, test->http_syn_port);
+		ut_asserteq(++requests, test->http_requests);
+	}
+	sent = test->tx_packets;
+	ut_assertok(env_set("httpdstp", "65536"));
+	ut_asserteq(CMD_RET_FAILURE, run_command("wget 2100000 /ipv6.bin", 0));
+	ut_asserteq(sent, test->tx_packets);
+	ut_assertok(env_set("httpdstp", "8080"));
+	test->http_host = "Host: https:8080\r\n";
+	ut_asserteq(CMD_RET_FAILURE, run_command("wget 2100000 https:/ipv6.bin", 0));
+	ut_asserteq(sent, test->tx_packets);
+	ut_asserteq(CMD_RET_FAILURE, run_command("wget 2100000 httpS://boot.test/ipv6.bin", 0));
+	ut_asserteq(sent, test->tx_packets);
+
+	/* Stop at the IPv4 SYN once we know which server and port wget used. */
+	ut_assertok(env_set("httpserverip", NULL));
+	ut_assertok(env_set("httpdstp", NULL));
+	ut_assertok(env_set("ipaddr", "192.0.2.1"));
+	ut_assertok(env_set("netmask", "255.255.255.0"));
+	ut_assertok(env_set("serverip", "192.0.2.2"));
+	test->stop_at_http_syn = true;
+	test->http_syn_port = 0;
+	ut_asserteq(CMD_RET_FAILURE, run_command("wget 2100000 /ipv6.bin", 0));
+	ut_asserteq(string_to_ip("192.0.2.2").s_addr, test->http_syn_ip.s_addr);
+	ut_asserteq(80, test->http_syn_port);
 	return 0;
 }
 

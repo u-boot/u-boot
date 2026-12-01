@@ -33,8 +33,8 @@ as well as by the lwIP base network stack (CONFIG_NET_LWIP=y). It supports HTTP
 only.
 
 By default the destination port is 80 and the source port is pseudo-random.
-On the legacy nework stack the environment variable *httpdstp* can be used to
-set the destination port
+The environment variable *httpdstp* can be used to set the destination port
+with either network stack.
 
 address
     memory address for the data downloaded

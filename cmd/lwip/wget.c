@@ -135,70 +135,59 @@ static int set_cacert(char * const saddr, char * const ssz)
 }
 #endif
 
+static bool server_has_port(const char *server)
+{
+	if (*server == '[') {
+		const char *end = strchr(server, ']');
+
+		return end && end[1] == ':';
+	}
+
+	return strchr(server, ':');
+}
+
 /*
  * Legacy syntax support
  * Convert [<server_name_or_ip>:]filename into a URL if needed
  */
-static int parse_legacy_arg(char *arg, char *nurl, size_t rem)
+static int parse_legacy_arg(const char *arg, char *nurl, size_t size)
 {
-	char *p = nurl;
-	size_t n;
-	char *col = strchr(arg, ':');
-	char *env;
-	char *server;
-	char *path;
+	const char *col = strchr(arg, ':');
+	const char *port, *server, *path;
+	size_t hostlen;
+	unsigned int value;
+	int n;
 
-	if (strstr(arg, "http") == arg) {
-		n = snprintf(nurl, rem, "%s", arg);
-		if (n < 0 || n > rem)
-			return -1;
-		return 0;
-	}
+	if (!strncasecmp(arg, "http:", 5) || !strncasecmp(arg, "https:", 6))
+		return strlcpy(nurl, arg, size) >= size ? -ENOSPC : 0;
 
-	n = snprintf(p, rem, "%s", "http://");
-	if (n < 0 || n > rem)
-		return -1;
-	p += n;
-	rem -= n;
-
+	port = env_get("httpdstp");
 	if (col) {
-		n = col - arg;
+		hostlen = col - arg;
 		server = arg;
 		path = col + 1;
 	} else {
-		env = env_get("httpserverip");
-		if (!env)
-			env = env_get("serverip");
-		if (!env) {
-			log_err("error: httpserver/serverip has to be set\n");
-			return -1;
+		server = env_get("httpserverip");
+		if (!server)
+			server = env_get("serverip");
+		if (!server) {
+			log_err("error: httpserverip/serverip has to be set\n");
+			return -EINVAL;
 		}
-		n = strlen(env);
-		server = env;
+		hostlen = strlen(server);
 		path = arg;
+		if (server_has_port(server))
+			port = NULL;
 	}
 
-	if (rem < n)
-		return -1;
-	strncpy(p, server, n);
-	p += n;
-	rem -= n;
-	if (rem < 1)
-		return -1;
-	*p = '/';
-	p++;
-	rem--;
-	n = strlen(path);
-	if (rem < n)
-		return -1;
-	strncpy(p, path, n);
-	p += n;
-	rem -= n;
-	if (rem < 1)
-		return -1;
-	*p = '\0';
+	if (port && (net_lwip_parse_decimal(port, strlen(port), U16_MAX, &value) || !value)) {
+		log_err("Invalid httpdstp\n");
+		return -EINVAL;
+	}
 
-	return 0;
+	n = snprintf(nurl, size, "http://%.*s%s%s%s%s", (int)hostlen, server,
+		     port ? ":" : "", port ?: "", *path == '/' ? "" : "/", path);
+	return n < 0 || n >= size ? -ENOSPC : 0;
 }
 
 #if CONFIG_IS_ENABLED(WGET_STREAM)
