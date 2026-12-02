@@ -834,6 +834,25 @@ int lmb_is_reserved_flags(phys_addr_t addr, int flags)
 	return 0;
 }
 
+bool lmb_is_range_fully_reserved(phys_addr_t base, phys_size_t size, u32 flags)
+{
+	struct lmb_region *lmb_used = lmb.used_mem.data;
+	phys_addr_t end = base + size - 1;
+	int i;
+
+	if (!size || end < base)
+		return false;
+
+	for (i = 0; i < lmb.used_mem.count; i++) {
+		phys_addr_t upper = lmb_used[i].base + lmb_used[i].size - 1;
+
+		if (base >= lmb_used[i].base && end <= upper)
+			return lmb_used[i].flags == flags;
+	}
+
+	return false;
+}
+
 static int lmb_setup(bool test)
 {
 	bool ret;

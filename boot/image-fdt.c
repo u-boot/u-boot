@@ -108,6 +108,8 @@ static void boot_fdt_handle_region(u64 addr, u64 size, u32 flags, bool free)
 	rsv_addr = (phys_addr_t)addr;
 	if (free)
 		ret = lmb_free(rsv_addr, size, flags);
+	else if (lmb_is_range_fully_reserved(rsv_addr, size, flags))
+		ret = 0;
 	else
 		ret = lmb_alloc_mem(LMB_MEM_ALLOC_ADDR, 0, &rsv_addr, size,
 				    flags);
