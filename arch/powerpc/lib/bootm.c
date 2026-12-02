@@ -180,15 +180,11 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 	struct bootm_headers *images = bmi->images;
 	int	ret;
 
-	if (flag & BOOTM_STATE_OS_CMDLINE) {
-		boot_cmdline_linux(images);
-		return 0;
-	}
+	if (flag & BOOTM_STATE_OS_CMDLINE)
+		return boot_cmdline_linux(images);
 
-	if (flag & BOOTM_STATE_OS_BD_T) {
-		boot_bd_t_linux(images);
-		return 0;
-	}
+	if (flag & BOOTM_STATE_OS_BD_T)
+		return boot_bd_t_linux(images);
 
 	if (flag & BOOTM_STATE_OS_PREP) {
 		boot_prep_linux(images);
