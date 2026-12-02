@@ -22,6 +22,7 @@
 #include <phys2bus.h>
 #include <scsi.h>
 #include <ufs.h>
+#include <u-boot/schedule.h>
 #include <asm/io.h>
 #include <asm/dma-mapping.h>
 #include <linux/bitops.h>
@@ -949,6 +950,9 @@ static int ufshcd_send_command(struct ufs_hba *hba, unsigned int task_tag)
 
 	start = get_timer(0);
 	do {
+		/* Large reads and writes can outlast the watchdog timeout */
+		schedule();
+
 		intr_status = ufshcd_readl(hba, REG_INTERRUPT_STATUS);
 		enabled_intr_status = intr_status & hba->intr_mask;
 		ufshcd_writel(hba, intr_status, REG_INTERRUPT_STATUS);
