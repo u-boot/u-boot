@@ -64,8 +64,17 @@ obj-y += lwip_dhcp_options.o
 obj-y += lwip_dhcp_proxy.o
 obj-y += lwip_dhcp_policy.o
 endif
+ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_CDP),yy)
+obj-y += lwip_cdp.o
+endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_BOOTP),yy)
 obj-y += lwip_bootp.o
+endif
+ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_RARP),yy)
+obj-y += lwip_rarp.o
+endif
+ifneq ($(filter y,$(CONFIG_NET_LWIP) $(CONFIG_CMD_PING)),)
+obj-$(CONFIG_PHY_NCSI) += ncsi.o
 endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_TFTPBOOT),yy)
 obj-y += lwip_tftp.o

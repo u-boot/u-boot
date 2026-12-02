@@ -16,6 +16,7 @@
 #include <sysinfo.h>
 #include <asm/global_data.h>
 #include <asm/io.h>
+#include <linux/err.h>
 #include <linux/libfdt.h>
 #include <linux/printk.h>
 
@@ -802,7 +803,11 @@ static int spl_simple_fit_read(struct spl_fit_info *ctx,
 	 * start. This is the base for the data-offset properties in each
 	 * image.
 	 */
-	size = ALIGN(fdt_totalsize(fit_header), 4);
+	size = fdt_totalsize(fit_header);
+	if (!size) {
+		log_debug("Invalid FIT size: %lu\n", size);
+		return -EINVAL;
+	}
 	size = board_spl_fit_size_align(size);
 	ctx->ext_data_offset = ALIGN(size, 4);
 
@@ -829,7 +834,7 @@ static int spl_simple_fit_read(struct spl_fit_info *ctx,
 	}
 
 	count = info->read(info, offset, aligned_size, buf);
-	if (!count) {
+	if (IS_ERR_VALUE(count) || count < size) {
 		/*
 		 * FIT could not be read. This means we should free the
 		 * memory allocated by board_spl_fit_buffer_addr().

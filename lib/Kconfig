@@ -1096,6 +1096,14 @@ config SPL_ZSTD
 
 endmenu
 
+config STREAM_SINK
+	bool "Write a stream to a block device"
+	depends on BLK && PARTITIONS
+	help
+	  Write data piece by piece as it arrives, for example from wget,
+	  to a block device. Memory use does not grow with the data: the
+	  sink needs only its write buffer.
+
 config ERRNO_STR
 	bool "Enable function for getting errno-related string message"
 	help

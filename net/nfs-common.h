@@ -111,6 +111,7 @@ void rpc_req_common(int rpc_prog, int rpc_proc, uint32_t *data, int datalen,
 		    uchar *txbuff, int *pktlen, int *sport);
 void nfs_send(void);
 void nfs_pkt_recv(uchar *pkt, unsigned int len);
+void nfs_reset_mount_state(void);
 
 extern enum nfs_version choosen_nfs_version;
 

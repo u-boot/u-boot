@@ -4,8 +4,20 @@
 #ifndef __UBOOT_LWIP_HOOKS_H
 #define __UBOOT_LWIP_HOOKS_H
 
+#ifdef CONFIG_NET_LWIP_VLAN
+int net_lwip_vlan_id(void);
+#define LWIP_HOOK_VLAN_SET(...) net_lwip_vlan_id()
+#endif
+
 #ifdef CONFIG_CMD_DHCP
 #include "lwip-dhcp.h"
+#endif
+
+#if CONFIG_IS_ENABLED(CMD_RARP)
+struct netif;
+struct pbuf;
+int net_lwip_rarp_receive(struct pbuf *p, struct netif *netif);
+#define LWIP_HOOK_UNKNOWN_ETH_PROTOCOL net_lwip_rarp_receive
 #endif
 
 #if LWIP_IPV6

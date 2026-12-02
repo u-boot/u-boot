@@ -183,7 +183,7 @@ static int ping_execute(const char *name, u8 type)
 				    NET_LWIP_ADDR_ENV_STRICT);
 		if (!ret)
 			break;
-	} while (!net_start_again());
+	} while (ret != -EINTR && !net_start_again());
 	if (ret)
 		return CMD_RET_FAILURE;
 

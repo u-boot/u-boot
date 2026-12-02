@@ -82,11 +82,13 @@ struct ip6_test {
 	unsigned int dhcp_bad;
 	unsigned int http_requests;
 	unsigned int rpc_requests;
+	unsigned int unexpected_umount;
 	unsigned int sntp_requests;
 	unsigned int console_packets;
 	bool console_no_reply;
 	const char *http_host;
 	const char *http_target;
+	bool empty_http;
 	const char *boot_url;
 	const char *renew_boot_url;
 	const char *lease_dns;
@@ -105,6 +107,10 @@ struct ip6_test {
 	bool advertise;
 	bool cancel;
 	bool fragment;
+	bool empty_nfs;
+	bool drop_first_nfs;
+	bool fail_retry_mount;
+	bool retry_seen;
 };
 
 static u16 ip6_test_checksum(struct ip6_hdr *ip, void *data, unsigned int len)
@@ -615,6 +621,8 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 	struct ip6_test *test = ((struct eth_sandbox_priv *)dev_get_priv(dev))->priv;
 	static const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
 				       "Connection: close\r\n\r\nipv6-http";
+	static const char empty[] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n"
+				    "Connection: close\r\n\r\n";
 	u8 *tcp = (void *)(ip + 1), packet[20 + sizeof(response)] = {};
 	ip6_addr_t src, dst;
 	unsigned int header = (tcp[12] >> 4) * 4, len = IP6H_PLEN(ip), size = 20;
@@ -633,6 +641,9 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 		put_unaligned_be32(seq + 1, packet + 8);
 		packet[13] = 0x12;
 	} else if (len > header) {
+		const char *reply = test->empty_http ? empty : response;
+		size_t reply_len = strlen(reply);
+
 		if (!test->http_host ||
 		    !strnstr((char *)tcp + header, test->http_host, len - header) ||
 		    (test->http_target &&
@@ -642,8 +653,8 @@ static int ip6_test_http_reply(struct udevice *dev, struct ip6_hdr *ip)
 		put_unaligned_be32(1001, packet + 4);
 		put_unaligned_be32(seq + len - header, packet + 8);
 		packet[13] = 0x19;
-		memcpy(packet + 20, response, sizeof(response) - 1);
-		size += sizeof(response) - 1;
+		memcpy(packet + 20, reply, reply_len);
+		size += reply_len;
 	} else {
 		return 0;
 	}
@@ -661,6 +672,29 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 	const char *uaddr;
 	int ret;
 
+	if (test->drop_first_nfs && net_try_count == 1) {
+		timer_test_add_offset(1000000);
+		return 0;
+	}
+	if (test->fail_retry_mount) {
+		/* Complete the first mount and lookup, then lose READ replies. */
+		if (net_try_count == 1 && ntohs(udp->dest) == 4001 &&
+		    get_unaligned_be32(query + 20) == 6) {
+			timer_test_add_offset(1000000);
+			return 0;
+		}
+		if (net_try_count == 2 && !test->retry_seen) {
+			/* Restart the reply sequence on the replacement interface. */
+			test->retry_seen = true;
+			test->rpc_requests = 0;
+		}
+		if (net_try_count == 2 && ntohs(udp->dest) == 4000 &&
+		    get_unaligned_be32(query + 20) == 4)
+			test->unexpected_umount++;
+	}
+	/* A normal NFS export requires a reserved client port. */
+	if (ntohs(udp->src) >= 1024)
+		return -EACCES;
 	memcpy(reply, query, 4);
 	reply[1] = htonl(1);
 	switch (++test->rpc_requests) {
@@ -683,8 +717,13 @@ static int ip6_test_rpc_reply(struct udevice *dev, struct ip6_hdr *ip)
 	case 3:
 	case 4:
 		reply[7] = htonl(32);
+		if (test->fail_retry_mount && net_try_count == 2 &&
+		    test->rpc_requests == 3)
+			reply[6] = htonl(13);
 		break;
 	case 5:
+		if (test->empty_nfs)
+			break;
 		reply[8] = htonl(9);
 		reply[9] = htonl(1);
 		reply[10] = htonl(9);
@@ -832,19 +871,38 @@ static int ip6_test_config(struct unit_test_state *uts, struct ip6_test *test)
 		"2001:db8:0:0:0:0:1:", ":2001:db8:0:0:0:0:1", "2001:db8:::1",
 		"2001:db8:0:0:0:0:0:1::", "::2001:db8:0:0:0:0:0:1",
 		"2001:db8::10/18446744073709551680", "2001:db8::10/4294967360",
+		"::ffff:192.0.2.1", "::192.0.2.1", "ff02::192.0.2.1",
+		"2001:db8::192.0.2", "2001:db8::192..2.1", "2001:db8::192.00.2.1",
+		"2001:db8::192.0.2.256", "2001:db8::192.0.2.1:2", "2001:db8::192.0.2.1x",
+		"1:2:3:4:5:192.0.2.1", "1:2:3:4:5:6::192.0.2.1", "1:2:3:4:5:6:7:192.0.2.1",
 	};
 	static const char *const valid[] = {
 		"2001:db8:0:0:0:0:0:1", "2001:db8::1", "2001:db8:0:0:0:0:1::",
 		"::2001:db8:0:0:0:0:1", "2001::", "2001:0:0:0:0:0:0:0",
 	};
+	static const struct {
+		const char *mixed, *hex;
+	} literals[] = {
+		{ "2001:db8::192.0.2.1", "2001:db8::c000:201" },
+		{ "2001::abcd:0.0.0.0", "2001::abcd:0:0" },
+		{ "1:2:3:4:5:6:255.0.0.255", "1:2:3:4:5:6:ff00:ff" },
+	};
 	struct net_lwip_ctx other = {};
 	ip6_addr_t expected;
+	ip_addr_t addr;
 	ip4_addr_t ip4;
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(valid); i++)
 		ut_assertok(net_lwip_ip6_aton(valid[i], &expected));
 	ut_assertok(net_lwip_start(&test->net, NET_LWIP_ADDR_ENV_FLEXIBLE));
+	for (i = 0; i < ARRAY_SIZE(literals); i++) {
+		ut_assert(ip6addr_aton(literals[i].hex, &expected));
+		ut_assertok(net_lwip_resolve(&test->net, literals[i].mixed, &addr,
+					     IPADDR_TYPE_ANY));
+		ut_assert(IP_IS_V6(&addr));
+		ut_assert(ip6_addr_zoneless_eq(&expected, ip_2_ip6(&addr)));
+	}
 	ip4 = *netif_ip4_addr(test->net.netif);
 	for (i = 0; i < ARRAY_SIZE(invalid); i++) {
 		ut_assertok(env_set("ip6addr", invalid[i]));
@@ -852,12 +910,12 @@ static int ip6_test_config(struct unit_test_state *uts, struct ip6_test *test)
 		ut_assert(ip6_addr_isinvalid(netif_ip6_addr_state(test->net.netif, 0)));
 		ut_assert(ip4_addr_cmp(&ip4, netif_ip4_addr(test->net.netif)));
 	}
-	ut_assertok(env_set("ip6addr", "2001:db8:1::10/00064"));
+	ut_assertok(env_set("ip6addr", "2001:0db8:1234:5678:9abc:def0:192.168.100.200/00064"));
 	ut_assertok(env_set("gatewayip6", "ff02::1"));
 	ut_asserteq(-EINVAL, net_lwip_ip6_init(&test->net));
 	ut_assertok(env_set("gatewayip6", "fe80::1"));
 	ut_assertok(net_lwip_ip6_init(&test->net));
-	ip6addr_aton("2001:db8:1::10", &expected);
+	ip6addr_aton("2001:db8:1234:5678:9abc:def0:c0a8:64c8", &expected);
 	ut_assert(ip6_addr_zoneless_eq(&expected, netif_ip6_addr(test->net.netif, 1)));
 	ut_asserteq(IP6_ADDR_TENTATIVE, netif_ip6_addr_state(test->net.netif, 1));
 	ut_assertok(net_lwip_ip6_init(&test->net));
@@ -1272,6 +1330,38 @@ static int dm_test_lwip_ip6_http_scheme(struct unit_test_state *uts)
 }
 DM_TEST(dm_test_lwip_ip6_http_scheme, UTF_SCAN_FDT | UTF_CONSOLE);
 
+static int ip6_test_wget_autostart(struct unit_test_state *uts, struct ip6_test *test)
+{
+	const char *cmd = "wget 2100000 http://[fe80::2]:8080/ipv6.bin";
+	struct wget_http_info info = { .method = WGET_HTTP_METHOD_GET };
+
+	test->http_host = "Host: [fe80::2]:8080\r\n";
+	ut_assertok(env_set("autostart", "yes"));
+	image_load_addr = 0x2000000;
+	/* Internal clients fetch the same file without trying to boot it. */
+	ut_assertok(wget_request(0x2100000, "http://[fe80::2]:8080/ipv6.bin", &info));
+	ut_asserteq(0x2000000, image_load_addr);
+	ut_asserteq(CMD_RET_FAILURE, run_command(cmd, 0));
+	ut_assert_skip_to_line("Automatic boot of image at addr 0x02100000 ...");
+	ut_asserteq(0x2100000, image_load_addr);
+	image_load_addr = 0x2000000;
+	test->empty_http = true;
+	ut_assertok(run_command(cmd, 0));
+	ut_asserteq(0x2000000, image_load_addr);
+	ut_asserteq(3, test->http_requests);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_wget_autostart(struct unit_test_state *uts)
+{
+	if (!CONFIG_IS_ENABLED(CMD_WGET) || !CONFIG_IS_ENABLED(CMD_BOOTM))
+		return -EAGAIN;
+
+	return ip6_test_run(uts, ip6_test_wget_autostart);
+}
+
+DM_TEST(dm_test_lwip_ip6_wget_autostart, UTF_SCAN_FDT | UTF_CONSOLE);
+
 #if CONFIG_IS_ENABLED(WGET_CACERT) || CONFIG_IS_ENABLED(WGET_BUILTIN_CACERT)
 static int ip6_test_https_run(struct unit_test_state *uts,
 			      int (*check)(struct unit_test_state *, struct ip6_test *))
@@ -1379,7 +1469,7 @@ static int ip6_test_dns(struct unit_test_state *uts, struct ip6_test *test)
 	ulong start;
 
 	ut_assertok(env_set("ipaddr", NULL));
-	ut_assertok(env_set("dnsip6", "fe80::2"));
+	ut_assertok(env_set("dnsip6", "fe80::0.0.0.2"));
 	ut_assertok(run_command("dns ipv6.test dnsresult -ipv6", 0));
 	ut_asserteq_str("FE80::2", env_get("dnsresult"));
 	ut_assertok(run_command("ping6 ping.test", 0));
@@ -1415,6 +1505,63 @@ static int dm_test_lwip_ip6_dns(struct unit_test_state *uts)
 DM_TEST(dm_test_lwip_ip6_dns, UTF_SCAN_FDT);
 #endif
 
+#if CONFIG_IS_ENABLED(CMD_NFS)
+static int ip6_test_nfs_retry(struct unit_test_state *uts, struct ip6_test *test)
+{
+	int ret;
+
+	test->drop_first_nfs = true;
+	ut_assertok(env_set("netretry", "once"));
+	ut_assertok(env_set("ethrotate", "yes"));
+	sandbox_eth_set_priv(1, test);
+	sandbox_eth_set_tx_handler(1, ip6_test_tx);
+	ret = run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0);
+	sandbox_eth_set_tx_handler(1, NULL);
+	sandbox_eth_set_priv(1, NULL);
+	ut_assertok(ret);
+	ut_asserteq_str("eth@10003000", env_get("ethact"));
+	ut_asserteq(2, net_try_count);
+	ut_asserteq(7, test->rpc_requests);
+	ut_asserteq(9, net_boot_file_size);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_nfs_retry(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_nfs_retry);
+}
+
+DM_TEST(dm_test_lwip_ip6_nfs_retry, UTF_SCAN_FDT);
+
+static int ip6_test_nfs_mounted_retry(struct unit_test_state *uts,
+				      struct ip6_test *test)
+{
+	int ret;
+
+	test->fail_retry_mount = true;
+	ut_assertok(env_set("netretry", "once"));
+	ut_assertok(env_set("ethrotate", "yes"));
+	sandbox_eth_set_priv(1, test);
+	sandbox_eth_set_tx_handler(1, ip6_test_tx);
+	ret = run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0);
+	sandbox_eth_set_tx_handler(1, NULL);
+	sandbox_eth_set_priv(1, NULL);
+	ut_asserteq(CMD_RET_FAILURE, ret);
+	ut_asserteq(2, net_try_count);
+	ut_assert(test->retry_seen);
+	ut_asserteq(3, test->rpc_requests);
+	ut_asserteq(0, test->unexpected_umount);
+	return 0;
+}
+
+static int dm_test_lwip_ip6_nfs_mounted_retry(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_nfs_mounted_retry);
+}
+
+DM_TEST(dm_test_lwip_ip6_nfs_mounted_retry, UTF_SCAN_FDT);
+#endif
+
 static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)
 {
 	void *data = map_sysmem(0x2100000, 9);
@@ -1445,6 +1592,22 @@ static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)
 	ut_assertok(run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0));
 	ut_asserteq_mem("ipv6-nfs!", data, 9);
 	ut_asserteq(7, test->rpc_requests);
+	if (IS_ENABLED(CONFIG_CMD_BOOTM)) {
+		ut_assertok(env_set("autostart", "yes"));
+		test->rpc_requests = 0;
+		/* The download succeeds but its contents are not a boot image. */
+		ut_asserteq(CMD_RET_FAILURE,
+			    run_command("nfs 2100000 [fe80::2]:/ipv6.bin", 0));
+		ut_asserteq(7, test->rpc_requests);
+	}
+	test->rpc_requests = 0;
+	test->empty_nfs = true;
+	ut_assertok(env_set("bootfile", "[fe80::2]:/empty"));
+	ut_assertok(run_command("nfs 2200000", 0));
+	ut_asserteq(6, test->rpc_requests);
+	ut_asserteq(0, net_boot_file_size);
+	ut_asserteq_str("0", env_get("filesize"));
+	ut_asserteq_str("2200000", env_get("fileaddr"));
 #endif
 #if CONFIG_IS_ENABLED(NETCONSOLE)
 	{
@@ -1474,7 +1637,15 @@ static int ip6_test_apps(struct unit_test_state *uts, struct ip6_test *test)
 
 static int dm_test_lwip_ip6_apps(struct unit_test_state *uts)
 {
-	return ip6_test_run(uts, ip6_test_apps);
+	char saved[sizeof(net_boot_file_name)];
+	int ret;
+
+	memcpy(saved, net_boot_file_name, sizeof(saved));
+	/* A previous DHCP lease must not override the current bootfile. */
+	strcpy(net_boot_file_name, "[invalid]:/old");
+	ret = ip6_test_run(uts, ip6_test_apps);
+	memcpy(net_boot_file_name, saved, sizeof(saved));
+	return ret;
 }
 DM_TEST(dm_test_lwip_ip6_apps, UTF_SCAN_FDT);
 

@@ -15,6 +15,8 @@ Synopsis
     wget [address] url                  # lwIP only
     wget cacert none|optional|required  # lwIP only
     wget cacert <address> <size>        # lwIP only
+    wget -o <interface> <dev>[.<hwpart>][:<part>|#<name>]
+         [-s offs] [-b wbuf] url        # lwIP only
 
 
 Description
@@ -80,6 +82,44 @@ optional
 required
     certificate verification is mandatory. If no root certificates have been
     configured, HTTPS transfers will fail.
+
+Writing to a block device (lwIP only)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With -o, wget writes the file to a block device while it arrives instead of
+loading it into memory, so a disk image larger than RAM can be written. wget
+pads the last partial block with zeroes. A file whose Content-Length exceeds
+the target area is refused before anything is written; one sent without a
+length fails only when it reaches the end of the area, if it does not fit.
+Without a length, a connection that closes early looks like the end of the
+file: wget keeps what arrived and succeeds. A transfer that ends before its
+Content-Length fails, and so does one that goes past it, before the data past
+it is written. When the server answers with a status other than 200, or with
+a Transfer-Encoding such as chunked, which wget does not decode, wget writes
+nothing. A transfer that fails halfway leaves on the device what arrived,
+except the last write buffer; a failed write may leave part of the buffer it
+was writing. On success wget sets the filesize variable to the number of
+bytes written and deletes fileaddr. Each option may be given once.
+
+\-o <interface> <dev>[.<hwpart>][:<part>|#<name>]
+    the target. Without a partition the target is the whole device (or the
+    hardware partition), also when the device has a partition table; :0
+    names it too. With a partition number (hex, as in other commands) or
+    name the target is that partition. A ':' without a number and ':auto'
+    are refused, and so are an empty device number and an empty name, so
+    that U-Boot does not pick the device or the partition to write. A
+    hardware partition that the device does not have is refused: one
+    above 7 on MMC, one other than 0 elsewhere.
+
+\-s offs
+    byte offset (hex) into the target, a multiple of the block size; 0 by
+    default.
+
+\-b wbuf
+    size (hex) of the write buffer, a multiple of the block size; 100000
+    (1 MiB) by default. A larger buffer gives fewer, longer writes.
+
+-s and -b need -o; a download into memory goes to the address given.
 
 
 Examples
@@ -172,6 +212,58 @@ https://cacerts.digicert.com/DigiCertTLSRSA4096RootG5.crt.
    # The builtin certificates can be restored at any time
    => wget cacert builtin
 
+Each form of the target, on an eMMC with a GPT that holds the partitions
+"boot" and "rootfs":
+
+::
+
+   => wget ${loadaddr} http://192.168.1.65/disk.img     # into memory: no -o
+   => wget -o mmc 0 http://192.168.1.65/disk.img        # the whole device
+   => wget -o mmc 0:0 http://192.168.1.65/disk.img      # the same
+   => wget -o mmc 0 -s 8000 http://192.168.1.65/idbloader.img
+                                         # 32 KiB in, where a Rockchip SoC
+                                         # looks for its boot loader
+   => wget -o mmc 0:1 http://192.168.1.65/boot.img      # partition 1
+   => wget -o mmc 0#rootfs http://192.168.1.65/root.img # partition "rootfs"
+   => wget -o mmc 0#rootfs -s 400000 http://192.168.1.65/part.img
+                                         # 4 MiB into "rootfs"
+   => wget -o mmc 0.1 http://192.168.1.65/u-boot.bin    # boot0
+   => wget -o mmc 0.2 -s 40000 http://192.168.1.65/env.bin
+                                         # 256 KiB into boot1
+   => wget -o mmc 0.0:1 http://192.168.1.65/boot.img    # partition 1 of the
+                                         # user area, the same as 0:1
+   => wget -o mmc 0 -b 400000 http://192.168.1.65/disk.img
+                                         # with a 4 MiB write buffer
+   => wget cacert none
+   => wget -o mmc 0 https://example.com/disk.img        # HTTPS, the server
+                                         # not authenticated
+
+Writing into a partition, and two targets that wget refuses:
+
+::
+
+   => wget -o mmc 0#rootfs -s 400000 http://10.0.2.2:8099/small.bin
+   ##################################################
+   3000000 bytes transferred in 5282 ms (553.7 KiB/s)
+   Bytes transferred = 3000000 (2dc6c0 hex)
+   3000000 bytes written
+   => wget -o mmc 0: http://10.0.2.2:8099/boot.bin
+   sink: no partition number in mmc 0:
+   => wget -o mmc 0#boot http://10.0.2.2:8099/big.bin
+   wget: 12582912 bytes do not fit in 8388608 bytes
+
+Writing a disk image to the SD card of a ROCK Pi 4A with a 4 MiB write
+buffer:
+
+::
+
+   => dhcp
+   => wget -o mmc 1 -b 400000 http://192.168.1.65/ub-test/armbian.img
+   ##################################################
+   1862270976 bytes transferred in 197525 ms (9 MiB/s)
+   Bytes transferred = 1862270976 (6f000000 hex)
+   1862270976 bytes written
+
 Configuration
 -------------
 
@@ -179,7 +271,8 @@ The command is only available if CONFIG_CMD_WGET=y.
 To enable lwIP support set CONFIG_NET_LWIP=y. In this case, root certificates
 support can be enabled via CONFIG_WGET_BUILTIN_CACERT=y
 CONFIG_WGET_BUILTIN_CACERT_PATH=<some path> (for built-in certificates) and/or
-CONFIG_WGET_CACERT=y (for the wget cacert command).
+CONFIG_WGET_CACERT=y (for the wget cacert command). CONFIG_WGET_STREAM=y adds
+the -o, -s and -b options.
 
 TCP Selective Acknowledgments in the legacy network stack can be enabled via
 CONFIG_PROT_TCP_SACK=y. This will improve the download speed. Selective

@@ -622,6 +622,87 @@ static int dm_test_eth_async_ping_reply(struct unit_test_state *uts)
 }
 DM_TEST(dm_test_eth_async_ping_reply, UTF_SCAN_FDT);
 
+#ifdef CONFIG_PHY_NCSI
+static int check_ncsi_selection(struct unit_test_state *uts,
+				struct udevice *ncsi_dev)
+{
+	struct eth_sandbox_priv *priv = dev_get_priv(ncsi_dev);
+	int starts = priv->start_count;
+
+	ut_assertok(env_set("ethact", "eth@10003000"));
+	ut_assertok(env_set("ethrotate", "no"));
+	ut_assertok(env_set("netretry", "no"));
+	ut_assertok(env_set("ipaddr", "1.1.2.3"));
+
+	eth_set_dev(ncsi_dev);
+	ut_assert(net_loop(NCSI) < 0);
+
+	eth_set_dev(ncsi_dev);
+	net_ping_ip = string_to_ip("1.1.2.2");
+	ut_assertok(net_loop(PING));
+	ut_asserteq_str("eth@10003000", eth_get_name());
+	ut_asserteq(starts, priv->start_count);
+
+	/* No NC-SI controller answers on the first sandbox interface. */
+	ut_assertok(env_set("ethact", ncsi_dev->name));
+	net_ping_ip = string_to_ip("1.1.2.2");
+	ut_assert(net_loop(PING) < 0);
+	ut_asserteq(starts + 1, priv->start_count);
+
+	/* A retry on the ordinary interface must run the original protocol. */
+	ut_assertok(env_set("netretry", "once"));
+	ut_assertok(env_set("ethrotate", "yes"));
+	net_ping_ip = string_to_ip("1.1.2.2");
+	ut_assertok(net_loop(PING));
+	ut_asserteq_str("eth@10003000", eth_get_name());
+
+	return 0;
+}
+
+static int dm_test_eth_ncsi_select(struct unit_test_state *uts)
+{
+	static const char * const vars[] = { "ethact", "ethrotate", "ipaddr", "netretry" };
+	struct udevice *ncsi_dev, *old_dev = eth_get_dev();
+	struct in_addr old_ping_ip = net_ping_ip;
+	struct eth_pdata *pdata;
+	char *saved[ARRAY_SIZE(vars)] = {};
+	phy_interface_t old_interface;
+	int i, ret = -ENOMEM;
+
+	ut_assertok(uclass_get_device(UCLASS_ETH, 0, &ncsi_dev));
+	for (i = 0; i < ARRAY_SIZE(vars); i++) {
+		const char *value = env_get(vars[i]);
+
+		if (value) {
+			saved[i] = strdup(value);
+			if (!saved[i])
+				goto free_saved;
+		}
+	}
+
+	pdata = dev_get_plat(ncsi_dev);
+	old_interface = pdata->phy_interface;
+	pdata->phy_interface = PHY_INTERFACE_MODE_NCSI;
+	ret = check_ncsi_selection(uts, ncsi_dev);
+	eth_halt();
+	eth_set_dev(old_dev);
+	pdata->phy_interface = old_interface;
+	net_ping_ip = old_ping_ip;
+	for (i = 0; i < ARRAY_SIZE(vars); i++)
+		if (env_set(vars[i], saved[i]))
+			ret = -EINVAL;
+free_saved:
+	while (i)
+		free(saved[--i]);
+	ut_assertok(ret);
+
+	return 0;
+}
+
+DM_TEST(dm_test_eth_ncsi_select, UTF_SCAN_FDT);
+
+#endif
+
 #if IS_ENABLED(CONFIG_CMD_DHCP6) && IS_ENABLED(CONFIG_IPV6)
 #define DHCP6_DUID_LL_LEN	10	/* type(2) + hw_type(2) + MAC(6) */
 static bool dhcp6_request_seen;

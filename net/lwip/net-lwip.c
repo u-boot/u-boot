@@ -3,6 +3,7 @@
 /* Copyright (C) 2024 Linaro Ltd. */
 
 #include <command.h>
+#include <asm/unaligned.h>
 #include <console.h>
 #include <env.h>
 #include <image.h>
@@ -26,14 +27,59 @@
 #include <lwip/timeouts.h>
 #include <lwip-hooks.h>
 #include <net.h>
+#include <net/ncsi.h>
 #include <net/pcap.h>
 #include <net/wol.h>
 #include <timer.h>
 #include <time.h>
 #include <u-boot/schedule.h>
+#include "../cdp.h"
 
 /* xx:xx:xx:xx:xx:xx\0 */
 #define MAC_ADDR_STRLEN 18
+
+/* The PHY driver uses a global option but is linked with this phase's MACs. */
+#define LWIP_HAS_NCSI (CONFIG_IS_ENABLED(ETH) && IS_ENABLED(CONFIG_PHY_NCSI))
+
+static void net_lwip_keep_serveraddr(const u8 *frame, unsigned int len)
+{
+	static u8 saved[ETH_ALEN];
+	static struct in_addr server;
+	static int last_id = -1;
+	unsigned int hlen = ETHER_HDR_SIZE;
+	char addr[MAC_ADDR_STRLEN];
+	u16 type;
+	int id = env_get_id();
+
+	if (len < hlen || !is_valid_ethaddr(frame))
+		return;
+	if (last_id != id) {
+		server = string_to_ip(env_get("serverip"));
+		eth_env_get_enetaddr("serveraddr", saved);
+		last_id = id;
+	}
+	if (!server.s_addr || !memcmp(frame, saved, ETH_ALEN))
+		return;
+
+	type = get_unaligned_be16(frame + hlen - 2);
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+	if (type == PROT_VLAN) {
+		hlen += VLAN_HLEN;
+		if (len < hlen)
+			return;
+		type = get_unaligned_be16(frame + hlen - 2);
+	}
+#endif
+	if (type != PROT_IP || len < hlen + IP_HLEN ||
+	    memcmp(frame + hlen + offsetof(struct ip_hdr, dest),
+		   &server.s_addr, sizeof(server.s_addr)))
+		return;
+
+	/* This is the link address selected by ARP, including via a gateway. */
+	sprintf(addr, "%pM", frame);
+	if (!env_set("serveraddr", addr))
+		memcpy(saved, frame, sizeof(saved));
+}
 
 #if defined(CONFIG_API) || defined(CONFIG_EFI_LOADER)
 void (*push_packet)(void *, int len) = 0;
@@ -43,11 +89,18 @@ int net_restart_wrap;
 static struct {
 	struct udevice *dev;
 	struct netif *netif;
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+	int vlan;
+#endif
 	unsigned int users;
 	unsigned int env_users;
 	unsigned int strict_env_users;
 	unsigned int no_addr_users;
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+	bool accept_untagged;
+#endif
 	bool polling;
+	bool ncsi_configuring;
 #if CONFIG_IS_ENABLED(IPV6)
 	bool ip6_configured;
 	u64 ip6_lifetime_time;
@@ -60,6 +113,64 @@ static uchar net_pkt_buf[(PKTBUFSRX) * PKTSIZE_ALIGN + PKTALIGN]
 	__aligned(PKTALIGN);
 const u8 net_bcast_ethaddr[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 char *pxelinux_configfile;
+
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+static int env_vlan_id(const char *name)
+{
+	const char *value = env_get(name);
+	unsigned int id;
+
+	if (!value || net_lwip_parse_decimal(value, strlen(value),
+					     VLAN_VID_MASK - 1, &id))
+		return -1;
+
+	return id;
+}
+
+static int net_lwip_configure_vlan(void)
+{
+	int vlan = env_vlan_id("vlan");
+	bool untagged = vlan < 0 || vlan == env_vlan_id("nvlan");
+
+	/* ARP and IPv6 neighbor entries belong to the lifetime of the netif. */
+	if (net_lwip_runtime.users &&
+	    (vlan != net_lwip_runtime.vlan ||
+	     untagged != net_lwip_runtime.accept_untagged))
+		return -EBUSY;
+
+	net_lwip_runtime.vlan = vlan;
+	net_lwip_runtime.accept_untagged = untagged;
+	return 0;
+}
+
+int net_lwip_vlan_id(void)
+{
+	return net_lwip_runtime.vlan;
+}
+
+static bool net_lwip_accept_vlan(const uchar *packet, int len)
+{
+	int id = net_lwip_vlan_id();
+
+	if (len < ETHER_HDR_SIZE)
+		return false;
+	if (get_unaligned_be16(packet + 2 * ETH_ALEN) != PROT_VLAN)
+		return net_lwip_runtime.accept_untagged;
+
+	return len >= VLAN_ETH_HLEN && id >= 0 &&
+		(get_unaligned_be16(packet + ETHER_HDR_SIZE) & VLAN_VID_MASK) == id;
+}
+#else
+static int net_lwip_configure_vlan(void)
+{
+	return 0;
+}
+
+static bool net_lwip_accept_vlan(const uchar *packet, int len)
+{
+	return true;
+}
+#endif
 
 static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 {
@@ -101,6 +212,8 @@ static err_t net_lwip_tx(struct netif *netif, struct pbuf *p)
 	}
 
 	err = eth_get_ops(udev)->send(udev, pp, plen);
+	if (err >= 0 && CONFIG_IS_ENABLED(KEEP_SERVERADDR))
+		net_lwip_keep_serveraddr(pp, plen);
 	if (err >= 0 && CONFIG_IS_ENABLED(CMD_PCAP))
 		pcap_post(pp, plen, true);
 
@@ -205,12 +318,24 @@ int net_set_ether(uchar *xet, const uchar *dest_ethaddr, uint prot)
 {
 	struct ethernet_hdr *et = (struct ethernet_hdr *)xet;
 	const uchar *src = eth_get_ethaddr();
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+	int vlan_id = net_lwip_runtime.users ? net_lwip_vlan_id() :
+		env_vlan_id("vlan");
+#endif
 
 	memcpy(et->et_dest, dest_ethaddr, ARP_HLEN);
 	if (src)
 		memcpy(et->et_src, src, ARP_HLEN);
 	else
 		memset(et->et_src, 0, ARP_HLEN);
+#if CONFIG_IS_ENABLED(NET_LWIP_VLAN)
+	if (vlan_id >= 0) {
+		et->et_protlen = htons(PROT_VLAN);
+		put_unaligned_be16(vlan_id, xet + ETHER_HDR_SIZE);
+		put_unaligned_be16(prot, xet + ETHER_HDR_SIZE + 2);
+		return VLAN_ETH_HLEN;
+	}
+#endif
 	et->et_protlen = htons(prot);
 
 	return ETHER_HDR_SIZE;
@@ -336,8 +461,6 @@ static struct netif *new_netif(struct udevice *udev, bool with_ip)
 		return NULL;
 	}
 
-	netif_set_up(netif);
-	netif_set_link_up(netif);
 	/* Routing: use this interface to reach the default gateway */
 	netif_set_default(netif);
 
@@ -403,43 +526,88 @@ void net_lwip_ip6_update_lifetimes(void)
 	nd6_age_lifetimes(min_t(u64, elapsed, U32_MAX));
 }
 
+static int parse_ip4_tail(const char *p, u8 *bytes)
+{
+	for (int i = 0; i < 4; i++) {
+		const char *start = p;
+		unsigned int value;
+
+		while (isdigit(*p))
+			p++;
+		if ((p - start > 1 && *start == '0') ||
+		    net_lwip_parse_decimal(start, p - start, 255, &value))
+			return -EINVAL;
+		bytes[i] = value;
+		if (i != 3 && *p++ != '.')
+			return -EINVAL;
+	}
+
+	return *p ? -EINVAL : 0;
+}
+
 int net_lwip_ip6_aton(const char *text, ip6_addr_t *addr)
 {
 	const char *p = text;
-	unsigned int groups = 0;
-	bool compressed = false;
+	__be16 words[8];
+	int nr = 0, gap = -1;
 
-	/* Validate groups and compression before using lwIP's permissive parser. */
 	if (*p == ':') {
 		if (*++p != ':')
 			return -EINVAL;
-		compressed = true;
+		gap = 0;
 		p++;
 	}
 	while (*p) {
 		const char *start = p;
+		unsigned int value = 0;
 
-		while (isxdigit(*p))
-			p++;
-		if (p == start || p - start > 4 || ++groups > 8)
+		if (nr == ARRAY_SIZE(words))
 			return -EINVAL;
+		while (isxdigit(*p)) {
+			if (p - start == 4)
+				return -EINVAL;
+			value = (value << 4) | hex_to_bin(*p++);
+		}
+		if (*p == '.') {
+			u8 bytes[4];
+
+			/* A final dotted quad occupies two 16-bit groups. */
+			if (nr + 2 > ARRAY_SIZE(words) || parse_ip4_tail(start, bytes))
+				return -EINVAL;
+			words[nr] = htons((bytes[0] << 8) | bytes[1]);
+			words[nr + 1] = htons((bytes[2] << 8) | bytes[3]);
+			nr += 2;
+			break;
+		}
+		if (p == start)
+			return -EINVAL;
+		words[nr++] = htons(value);
 		if (!*p)
 			break;
 		if (*p++ != ':')
 			return -EINVAL;
 		if (*p == ':') {
-			if (compressed)
+			if (gap >= 0)
 				return -EINVAL;
-			compressed = true;
+			gap = nr;
 			p++;
 		} else if (!*p) {
 			return -EINVAL;
 		}
 	}
-	if (compressed ? groups >= 8 : groups != 8)
+	if (gap >= 0) {
+		int zeros = ARRAY_SIZE(words) - nr;
+
+		if (!zeros)
+			return -EINVAL;
+		memmove(words + gap + zeros, words + gap, (nr - gap) * sizeof(*words));
+		memset(words + gap, 0, zeros * sizeof(*words));
+	} else if (nr != ARRAY_SIZE(words)) {
 		return -EINVAL;
-	if (!ip6addr_aton(text, addr) || ip6_addr_isany(addr) ||
-	    ip6_addr_ismulticast(addr) || ip6_addr_isloopback(addr) ||
+	}
+	memcpy(addr->addr, words, sizeof(words));
+	ip6_addr_clear_zone(addr);
+	if (ip6_addr_isany(addr) || ip6_addr_ismulticast(addr) || ip6_addr_isloopback(addr) ||
 	    ip6_addr_isipv4mappedipv6(addr) || ip6_addr_isipv4compat(addr))
 		return -EINVAL;
 
@@ -450,7 +618,8 @@ static int net_lwip_ip6_env(const char *name, ip6_addr_t *addr, unsigned int *pr
 {
 	const char *value = env_get(name);
 	char text[IP6ADDR_STRLEN_MAX];
-	char *slash;
+	const char *slash;
+	size_t len;
 	unsigned int bits;
 
 	ip6_addr_set_zero(addr);
@@ -458,15 +627,17 @@ static int net_lwip_ip6_env(const char *name, ip6_addr_t *addr, unsigned int *pr
 		*prefix = 64;
 	if (!value || !*value)
 		return 0;
-	if (strlcpy(text, value, sizeof(text)) >= sizeof(text))
+	slash = strchr(value, '/');
+	len = slash ? slash - value : strlen(value);
+	if (len >= sizeof(text))
 		goto invalid;
-	slash = strchr(text, '/');
+	memcpy(text, value, len);
+	text[len] = '\0';
 	if (slash) {
 		if (!prefix || net_lwip_parse_decimal(slash + 1, strlen(slash + 1),
 						      128, &bits))
 			goto invalid;
 		*prefix = bits;
-		*slash = '\0';
 	}
 	if (net_lwip_ip6_aton(text, addr))
 		goto invalid;
@@ -732,6 +903,28 @@ static int net_lwip_configure(enum net_lwip_addr_mode addr_mode)
 	return 0;
 }
 
+static int net_lwip_ensure_ncsi(void)
+{
+	int ret;
+
+	if (!LWIP_HAS_NCSI || !phy_interface_is_ncsi())
+		return 0;
+	/* Do not re-enter synchronous NC-SI configuration from a callback. */
+	if (net_lwip_runtime.ncsi_configuring)
+		return -EBUSY;
+	if (ncsi_active())
+		return 0;
+	/* Discovery needs to poll for replies; defer it while polling. */
+	if (net_lwip_runtime.polling)
+		return -EBUSY;
+
+	net_lwip_runtime.ncsi_configuring = true;
+	ret = ncsi_lwip_configure();
+	net_lwip_runtime.ncsi_configuring = false;
+
+	return ret;
+}
+
 static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 			      enum net_lwip_addr_mode addr_mode,
 			      bool eth_started)
@@ -743,6 +936,8 @@ static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 		return -EINVAL;
 	if (ctx->netif || ctx->dev)
 		return -EBUSY;
+	if (net_lwip_runtime.users && !netif_is_up(net_lwip_runtime.netif))
+		return -EBUSY;
 	if (addr_mode != NET_LWIP_ADDR_ENV_STRICT &&
 	    addr_mode != NET_LWIP_ADDR_ENV_FLEXIBLE &&
 	    addr_mode != NET_LWIP_ADDR_NONE)
@@ -753,6 +948,10 @@ static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 	    (addr_mode == NET_LWIP_ADDR_ENV_STRICT &&
 	     net_lwip_runtime.no_addr_users))
 		return -EBUSY;
+
+	ret = net_lwip_configure_vlan();
+	if (ret)
+		return ret;
 
 	if (!net_lwip_runtime.users) {
 		/* net_start_again() already selected and started the next NIC. */
@@ -774,16 +973,16 @@ static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 #if CONFIG_IS_ENABLED(IPV6)
 		net_lwip_runtime.ip6_lifetime_time = get_timer_us(0);
 #endif
-	} else if (addr_mode == NET_LWIP_ADDR_NONE &&
-		   !net_lwip_runtime.no_addr_users) {
-		ret = net_lwip_configure(NET_LWIP_ADDR_NONE);
+	} else {
+		/* The controller can request reconfiguration while clients are attached. */
+		ret = net_lwip_ensure_ncsi();
 		if (ret)
 			return ret;
-	} else if (addr_mode != NET_LWIP_ADDR_NONE &&
-		   !net_lwip_runtime.no_addr_users) {
-		ret = net_lwip_configure(addr_mode);
-		if (ret)
-			return ret;
+		if (!net_lwip_runtime.no_addr_users) {
+			ret = net_lwip_configure(addr_mode);
+			if (ret)
+				return ret;
+		}
 	}
 
 	net_lwip_runtime.users++;
@@ -798,6 +997,15 @@ static int net_lwip_start_ctx(struct net_lwip_ctx *ctx,
 	ctx->dev = net_lwip_runtime.dev;
 	ctx->netif = net_lwip_runtime.netif;
 	ctx->addr_mode = addr_mode;
+
+	if (net_lwip_runtime.users == 1) {
+		ret = net_lwip_ensure_ncsi();
+		if (ret) {
+			net_lwip_stop(ctx);
+			return ret;
+		}
+		netif_set_up(ctx->netif);
+	}
 
 	return 0;
 }
@@ -857,8 +1065,8 @@ void net_lwip_stop(struct net_lwip_ctx *ctx)
 		return;
 	}
 
-	if (!net_lwip_runtime.no_addr_users &&
-	    net_lwip_runtime.env_users &&
+	if (!net_lwip_runtime.no_addr_users && net_lwip_runtime.env_users &&
+	    !net_lwip_configure_vlan() &&
 	    net_lwip_configure(NET_LWIP_ADDR_ENV_FLEXIBLE))
 		log_err("Failed to restore lwIP interface addressing\n");
 }
@@ -931,9 +1139,15 @@ int net_lwip_restart(struct net_lwip_ctx *ctx)
  */
 int net_lwip_refresh(struct net_lwip_ctx *ctx)
 {
+	int ret;
+
 	if (!ctx || ctx->netif != net_lwip_runtime.netif ||
 	    ctx->dev != net_lwip_runtime.dev || !net_lwip_runtime.users)
 		return -EINVAL;
+
+	ret = net_lwip_configure_vlan();
+	if (ret)
+		return ret;
 
 	if (net_lwip_runtime.no_addr_users && ctx->addr_mode != NET_LWIP_ADDR_NONE)
 		return 0;
@@ -1003,6 +1217,8 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 		flags = 0;
 
 		if (len > 0) {
+			if (CONFIG_IS_ENABLED(CMD_CDP))
+				net_lwip_cdp_receive(netif, packet, len);
 			if (CONFIG_IS_ENABLED(CMD_PCAP))
 				pcap_post(packet, len, false);
 
@@ -1013,13 +1229,24 @@ static int net_lwip_rx(struct udevice *udev, struct netif *netif)
 					       packet, len, true);
 			}
 
-			if (IS_ENABLED(CONFIG_CMD_WOL))
+			if (LWIP_HAS_NCSI && len >= ETHER_HDR_SIZE &&
+			    get_unaligned_be16(packet + 2 * ETH_ALEN) == PROT_NCSI &&
+			    phy_interface_is_ncsi()) {
+				ncsi_receive(packet + ETHER_HDR_SIZE, len - ETHER_HDR_SIZE);
+				goto release;
+			}
+
+			if (!netif_is_up(netif) || !net_lwip_accept_vlan(packet, len))
+				goto release;
+
+			if (CONFIG_IS_ENABLED(CMD_WOL))
 				net_lwip_wol_receive(netif, packet, len);
 
 			pbuf = alloc_pbuf_and_copy(packet, len);
 			if (pbuf)
 				netif->input(pbuf, netif);
 		}
+release:
 		if (len >= 0 && eth_get_ops(udev)->free_pkt)
 			eth_get_ops(udev)->free_pkt(udev, packet, len);
 		if (len <= 0)
@@ -1058,21 +1285,30 @@ int net_lwip_poll(void)
 	net_lwip_dhcp6_poll();
 #endif
 	ret = net_lwip_rx(net_lwip_runtime.dev, net_lwip_runtime.netif);
+	if (LWIP_HAS_NCSI && phy_interface_is_ncsi())
+		ncsi_poll_timeout();
 	net_lwip_runtime.polling = false;
 
 	return ret;
 }
 
+bool net_lwip_parse_ip(const char *text, ip_addr_t *addr)
+{
+#if CONFIG_IS_ENABLED(IPV6)
+	if (strchr(text, ':')) {
+		IP_SET_TYPE_VAL(*addr, IPADDR_TYPE_V6);
+		return !net_lwip_ip6_aton(text, ip_2_ip6(addr));
+	}
+#endif
+	return ipaddr_aton(text, addr);
+}
+
 int net_lwip_resolve(struct net_lwip_ctx *ctx, const char *name,
 		     ip_addr_t *addr, u8 type)
 {
-	if (ipaddr_aton(name, addr)) {
+	if (net_lwip_parse_ip(name, addr)) {
 		if (type != IPADDR_TYPE_ANY && IP_GET_TYPE(addr) != type)
 			return -EAFNOSUPPORT;
-#if CONFIG_IS_ENABLED(IPV6)
-		if (IP_IS_V6(addr))
-			return net_lwip_ip6_aton(name, ip_2_ip6(addr));
-#endif
 		return 0;
 	}
 	/* A malformed address is not a DNS hostname. */
@@ -1126,6 +1362,9 @@ int net_start_again(void)
 	char *nretry;
 	int retry_forever = 0;
 	unsigned long retrycnt = 0;
+
+	if (net_lwip_runtime.users)
+		return -EBUSY;
 
 	nretry = env_get("netretry");
 	if (nretry) {

@@ -75,11 +75,24 @@ exitfree:
 
 static int nfs_udp_init(struct nfs_ctx *ctx)
 {
-	ctx->pcb = udp_new_ip_type(IP_GET_TYPE(&ctx->nfs_server));
+	u8 type = IP_GET_TYPE(&ctx->nfs_server);
+	err_t err;
+
+	ctx->pcb = udp_new_ip_type(type);
 	if (!ctx->pcb)
 		return -ENOMEM;
 
-	ctx->pcb->local_port = nfs_our_port;
+	/* NFS servers normally require AUTH_SYS requests from a reserved port. */
+	for (int port = 1023; port >= 512; port--) {
+		err = udp_bind(ctx->pcb, IP46_ADDR_ANY(type), port);
+		if (err != ERR_USE)
+			break;
+	}
+	if (err) {
+		udp_remove(ctx->pcb);
+		ctx->pcb = NULL;
+		return -EADDRINUSE;
+	}
 	udp_recv(ctx->pcb, nfs_recv, ctx);
 
 	return 0;
@@ -104,12 +117,10 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 {
 	int ret;
 
-	ret = net_lwip_prepare_addr(net, &srvip);
-	if (ret)
-		return ret;
 	ip_addr_set(&sess_ctx.nfs_server, &srvip);
 	nfs_use_rpcbind = IP_IS_V6(&srvip);
 
+	net_boot_file_size = 0;
 	nfs_download_state = NETLOOP_FAIL;
 	net_set_state(NETLOOP_FAIL);
 
@@ -136,6 +147,8 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 	image_load_addr = addr;
 
 	nfs_timeout_count = 0;
+	choosen_nfs_version = NFS_V3;
+	nfs_reset_mount_state();
 	nfs_state = STATE_PRCLOOKUP_PROG_MOUNT_REQ;
 
 	ret = nfs_udp_init(&sess_ctx);
@@ -159,8 +172,10 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 			break;
 		}
 
-		if (nfs_timeout_check())
+		if (nfs_timeout_check()) {
+			ret = -EAGAIN;
 			break;
+		}
 	} while (true);
 	debug("%s: Loop exit at %lu\n", __func__, get_timer(0));
 
@@ -169,14 +184,13 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 
 	if (net_state == NETLOOP_SUCCESS) {
 		ret = 0;
-		if (net_boot_file_size > 0) {
+		if (net_boot_file_size)
 			printf("Bytes transferred = %u (%x hex)\n",
 			       net_boot_file_size, net_boot_file_size);
-			env_set_hex("filesize", net_boot_file_size);
-			env_set_hex("fileaddr", image_load_addr);
-		}
-
-	} else {
+		if (env_set_hex("filesize", net_boot_file_size) ||
+		    env_set_hex("fileaddr", image_load_addr))
+			ret = -EIO;
+	} else if (!ret) {
 		debug("%s: NFS loop failed\n", __func__);
 		ret = -1;
 	}
@@ -184,14 +198,14 @@ static int nfs_loop(struct net_lwip_ctx *net, ulong addr, char *fname,
 	return ret;
 }
 
-int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+int net_lwip_nfs_download(int argc, char *const argv[], const char *bootserver)
 {
 	struct net_lwip_ctx net = {};
 	int ret = CMD_RET_SUCCESS;
 	const char *arg = NULL;
 	char *arg_copy = NULL;
 	char *fname = NULL;
-	char *server_ip = NULL;
+	const char *server_ip = NULL;
 	char *end;
 	ip_addr_t srvip;
 	ulong laddr;
@@ -235,7 +249,7 @@ int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	}
 
 	if (!arg)
-		arg = *net_boot_file_name ? net_boot_file_name : env_get("bootfile");
+		arg = env_get("bootfile");
 
 	if (arg && *arg) {
 		arg_copy = strdup(arg);
@@ -269,6 +283,8 @@ int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	if (!server_ip || !*server_ip)
 		server_ip = env_get("nfsserverip");
 	if (!server_ip || !*server_ip)
+		server_ip = bootserver;
+	if (!server_ip || !*server_ip)
 		server_ip = env_get(ipv6 ? "serverip6" : "serverip");
 	if (!server_ip || !*server_ip) {
 		log_err("error: nfsserverip/serverip not set\n");
@@ -293,12 +309,35 @@ int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 		goto out;
 	}
 
-	if (net_lwip_resolve(&net, server_ip, &srvip,
-			     ipv6 ? IPADDR_TYPE_V6 : IPADDR_TYPE_ANY) ||
-	    nfs_loop(&net, laddr, fname, srvip) < 0)
-		ret = CMD_RET_FAILURE;
+	net_try_count = 1;
+	net_restart_wrap = 0;
+	do {
+		ret = net_lwip_resolve(&net, server_ip, &srvip,
+				       ipv6 ? IPADDR_TYPE_V6 : IPADDR_TYPE_ANY);
+		if (ret)
+			break;
+		ret = net_lwip_prepare_addr(&net, &srvip);
+		if (ret)
+			break;
+		ret = nfs_loop(&net, laddr, fname, srvip);
+		if (ret != -EAGAIN)
+			break;
+		puts("\nRetry count exceeded; starting again\n");
+		ret = net_lwip_restart(&net);
+	} while (!ret);
+	ret = ret ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
 out:
 	net_lwip_stop(&net);
 	free(arg_copy);
 	return ret;
+}
+
+int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+	int ret = net_lwip_nfs_download(argc, argv, NULL);
+
+	if (ret || !net_boot_file_size)
+		return ret;
+
+	return bootm_maybe_autostart(cmdtp, argv[0]);
 }

@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+/*
+ * Write a stream to a block device
+ */
+
+#ifndef __STREAM_SINK_H
+#define __STREAM_SINK_H
+
+#include <blk.h>
+#include <linux/types.h>
+
+struct stream_sink;
+
+/**
+ * sink_to_blk() - start writing a stream to a block device
+ *
+ * @dev:	the device
+ * @start:	first block to write
+ * @count:	blocks available from @start; more output fails the stream
+ * @wbuf:	size of the write buffer, a multiple of the block size
+ * Return:	the sink, or NULL with the reason printed
+ */
+struct stream_sink *sink_to_blk(struct blk_desc *dev, lbaint_t start,
+				lbaint_t count, size_t wbuf);
+
+/**
+ * sink_blk_area() - find the blocks that a command line names
+ *
+ * Without ":<part>" or "#<name>" the area is the whole device (or hardware
+ * partition), which a raw write wants even where the device has a partition
+ * table; ":0" names it too. An empty <part> and "auto" are refused: they
+ * leave the choice of partition to U-Boot. An empty <dev> or <name>, "0x"
+ * without digits, and a number of more than 8 digits or above 0x7fffffff are
+ * refused for the same reason, and so is a <hwpart> that the device does not
+ * have: one above 7 on MMC, one other than 0 elsewhere.
+ *
+ * @ifname:	interface, e.g. "mmc"
+ * @dev_part:	"<dev>[.<hwpart>][:<part>|#<name>]"
+ * @offs:	byte offset into the area, a multiple of the block size
+ * @dev:	returns the device
+ * @start:	returns the first block to write
+ * @count:	returns the blocks from @start to the end of the area
+ * Return:	0, or a negative error with the reason printed
+ */
+int sink_blk_area(const char *ifname, const char *dev_part, u64 offs,
+		  struct blk_desc **dev, lbaint_t *start, lbaint_t *count);
+
+/**
+ * sink_write() - feed the next piece of the stream
+ *
+ * @s:		the sink
+ * @buf:	input data
+ * @len:	length of @buf
+ * Return:	0, or a negative error with the reason printed
+ */
+int sink_write(struct stream_sink *s, const void *buf, size_t len);
+
+/**
+ * sink_finish() - complete the stream and release the sink
+ *
+ * This writes out what is still buffered, the last partial block padded with
+ * zeroes, and frees @s. After a failed sink_write() it only frees @s and
+ * returns that error.
+ * Either way it reads the partition table again: the stream may have
+ * replaced it.
+ *
+ * @s:		the sink
+ * @outlen:	if not NULL, receives the number of bytes that sink_write()
+ *		took, also when the stream failed
+ * Return:	0, or a negative error with the reason printed
+ */
+int sink_finish(struct stream_sink *s, u64 *outlen);
+
+/**
+ * sink_abort() - release the sink of a stream that did not complete
+ *
+ * Output already written stays where it is; this drops the buffered tail
+ * and reads the partition table again.
+ *
+ * @s:		the sink
+ */
+void sink_abort(struct stream_sink *s);
+
+#endif /* __STREAM_SINK_H */

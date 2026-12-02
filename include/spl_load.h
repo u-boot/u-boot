@@ -74,7 +74,7 @@ static inline int _spl_load(struct spl_image_info *spl_image,
 		return spl_load_legacy_lzma(spl_image, info, offset);
 	}
 
-	ret = spl_parse_image_header(spl_image, bootdev, header);
+	ret = spl_parse_image_header_size(spl_image, bootdev, header, size);
 	if (ret)
 		return ret;
 

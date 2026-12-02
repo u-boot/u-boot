@@ -2167,12 +2167,12 @@ config BOOTP_RANDOM_XID
 	  Selecting this will allow for a random transaction ID to get
 	  selected for each BOOTP/DHCPv4 exchange.
 
+endif
+
 config CMD_RARP
 	bool "rarpboot"
 	help
 	  Boot image via network using RARP/TFTP protocol
-
-endif
 
 config SYS_DISABLE_AUTOLOAD
 	bool "Disable automatically loading files over the network"
@@ -2190,8 +2190,6 @@ config CMD_PING6
 	select PROT_RAW_LWIP if NET_LWIP
 	help
 	  Send ICMPv6 ECHO_REQUEST to network host
-
-if NET_LEGACY
 
 config CMD_CDP
 	bool "cdp"
@@ -2213,8 +2211,6 @@ config CMD_NCSI
 	  Manually configure the attached NIC via NC-SI.
 	  Normally this happens automatically before other network
 	  operations.
-
-endif  # if NET_LEGACY
 
 config IPV6_ROUTER_DISCOVERY
 	bool "Do IPv6 router discovery"
@@ -2361,6 +2357,16 @@ config WGET_HTTPS
 	select PKCS7_MESSAGE_PARSER
 	help
 	  Enable TLS over http for wget.
+
+config WGET_STREAM
+	bool "wget -o: write the download to a block device"
+	depends on CMD_WGET && NET_LWIP && BLK && PARTITIONS
+	default y
+	select STREAM_SINK
+	help
+	  Add wget options that write the download to a block device, or
+	  a partition of it, while it arrives, so a disk image never has
+	  to fit in RAM.
 
 config WGET_CACERT
 	bool "wget cacert"

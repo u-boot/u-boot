@@ -8,14 +8,21 @@
  *	Copyright 2000-2002 Wolfgang Denk, wd@denx.de
  */
 
-#if defined(CONFIG_CMD_CDP)
-
 #ifndef __CDP_H__
 #define __CDP_H__
 
+#define CDP_TIMEOUT 250 /* milliseconds */
+struct cdp_vlans {
+	int native;
+	int appliance;
+};
+
+extern const u8 net_cdp_ethaddr[6];
+int cdp_build_trigger(uchar *frame, const u8 *src);
+bool cdp_parse_frame(const u8 *frame, unsigned int len, struct cdp_vlans *result);
+struct netif;
+void net_lwip_cdp_receive(struct netif *netif, const u8 *frame, unsigned int len);
 void cdp_start(void);
-/* Process a received CDP packet */
-void cdp_receive(const uchar *pkt, unsigned len);
+void cdp_receive(const uchar *frame, unsigned int len);
 
 #endif /* __CDP_H__ */
-#endif

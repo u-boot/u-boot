@@ -930,30 +930,8 @@ out:
 	return ret;
 }
 
-static int dhcp_nfs_autoload(struct cmd_tbl *cmdtp, int flag, int argc,
-			     char *const argv[])
-{
-	const char *server = env_get("tftpserverip");
-	int ret;
-
-	/*
-	 * DHCP's siaddr is a boot server, not necessarily the address server
-	 * stored in serverip. Supply it only for this download, preserving an
-	 * explicit nfsserverip and the NFS command's filename-prefix priority.
-	 */
-	if (!server || env_get("nfsserverip"))
-		return do_nfs(cmdtp, flag, argc, argv);
-	if (env_set("nfsserverip", server))
-		return CMD_RET_FAILURE;
-	ret = do_nfs(cmdtp, flag, argc, argv);
-	if (env_set("nfsserverip", NULL))
-		return CMD_RET_FAILURE;
-
-	return ret;
-}
-
 static int bootp_run(struct cmd_tbl *cmdtp, int flag, int argc,
-		     char *const argv[], bool bootp)
+		     char *const argv[], bool bootp, bool download_only)
 {
 	struct net_lwip_ctx net = {};
 	struct dhcp_options *options;
@@ -986,7 +964,14 @@ static int bootp_run(struct cmd_tbl *cmdtp, int flag, int argc,
 		      sizeof(net_boot_file_name));
 
 	hostname = IS_ENABLED(CONFIG_BOOTP_SEND_HOSTNAME) ? env_get("hostname") : NULL;
-	vendor = env_get("bootp_vci") ?: CONFIG_BOOTP_VCI_STRING;
+	vendor = env_get("bootp_vci");
+	if (!vendor) {
+#ifdef CONFIG_SPL_BUILD
+		vendor = CONFIG_SPL_NET_VCI_STRING;
+#else
+		vendor = CONFIG_BOOTP_VCI_STRING;
+#endif
+	}
 	if ((hostname && strlen(hostname) > 255) || strlen(vendor) > 255) {
 		log_err("BOOTP/DHCP hostname/vendor class exceeds 255 bytes\n");
 		return CMD_RET_FAILURE;
@@ -1036,8 +1021,8 @@ static int bootp_run(struct cmd_tbl *cmdtp, int flag, int argc,
 		acquisition_timeout = ret == -ETIMEDOUT;
 		if (!ret) {
 			autoload = env_get("autoload");
-			if ((autoload && !strcmp(autoload, "NFS")) ||
-			    env_get_yesno("autoload") == 0)
+			if (!download_only && ((autoload && !strcmp(autoload, "NFS")) ||
+					       env_get_yesno("autoload") == 0))
 				break;
 			if (!IS_ENABLED(CONFIG_CMD_TFTPBOOT)) {
 				log_err("Cannot autoload with TFTP: command is disabled\n");
@@ -1078,24 +1063,36 @@ static int bootp_run(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	if (ret)
 		return CMD_RET_FAILURE;
-	if (downloaded)
-		return net_boot_file_size ? bootm_maybe_autostart(cmdtp, argv[0]) : 0;
-	autoload = env_get("autoload");
-	if (autoload && !strcmp(autoload, "NFS")) {
-		if (IS_ENABLED(CONFIG_CMD_NFS))
-			return dhcp_nfs_autoload(cmdtp, flag, argc, argv);
-		log_err("Cannot autoload with NFS: command is disabled\n");
-		return CMD_RET_FAILURE;
+	if (IS_ENABLED(CONFIG_SPL_BUILD) || download_only)
+		return downloaded && net_boot_file_size ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
+	if (!downloaded) {
+		autoload = env_get("autoload");
+		if (!autoload || strcmp(autoload, "NFS"))
+			return CMD_RET_SUCCESS;
+		if (!IS_ENABLED(CONFIG_CMD_NFS)) {
+			log_err("Cannot autoload with NFS: command is disabled\n");
+			return CMD_RET_FAILURE;
+		}
+		ret = net_lwip_nfs_download(argc, argv, env_get("tftpserverip"));
+		if (ret)
+			return ret;
 	}
-	return CMD_RET_SUCCESS;
+	return net_boot_file_size ? bootm_maybe_autostart(cmdtp, argv[0]) : 0;
 }
 
 int do_dhcp(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
-	return bootp_run(cmdtp, flag, argc, argv, false);
+	return bootp_run(cmdtp, flag, argc, argv, false, IS_ENABLED(CONFIG_SPL_BUILD));
 }
 
 int do_bootp(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
-	return bootp_run(cmdtp, flag, argc, argv, true);
+	return bootp_run(cmdtp, flag, argc, argv, true, IS_ENABLED(CONFIG_SPL_BUILD));
+}
+
+int net_lwip_load_bootfile(void)
+{
+	char *const argv[] = { "bootp", NULL };
+
+	return bootp_run(NULL, 0, 1, argv, !IS_ENABLED(CONFIG_CMD_DHCP), true) ? -EIO : 0;
 }

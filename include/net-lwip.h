@@ -82,6 +82,7 @@ void net_lwip_stop(struct net_lwip_ctx *ctx);
 int net_lwip_restart(struct net_lwip_ctx *ctx);
 int net_lwip_refresh(struct net_lwip_ctx *ctx);
 int net_lwip_poll(void);
+bool net_lwip_parse_ip(const char *text, ip_addr_t *addr);
 int net_lwip_resolve(struct net_lwip_ctx *ctx, const char *name,
 		     ip_addr_t *addr, u8 type);
 int net_lwip_prepare_addr(struct net_lwip_ctx *ctx, ip_addr_t *addr);
@@ -106,6 +107,7 @@ void net_lwip_dhcp6_poll(void);
 int net_lwip_ip6_prepare(struct net_lwip_ctx *ctx, ip_addr_t *dest);
 #endif
 int net_lwip_tftp_download(struct net_lwip_ctx *net, int argc, char *const argv[]);
+int net_lwip_load_bootfile(void);
 
 /**
  * wget_validate_uri() - varidate the uri
@@ -118,6 +120,7 @@ bool wget_validate_uri(char *uri);
 int do_bootp(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[]);
 int do_dns(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[]);
 int do_nfs(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[]);
+int net_lwip_nfs_download(int argc, char *const argv[], const char *bootserver);
 int do_tftpput(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[]);
 int do_tftpsrv(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[]);
 int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[]);
