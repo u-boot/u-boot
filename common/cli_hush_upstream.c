@@ -10349,6 +10349,7 @@ static NOINLINE int run_pipe(struct pipe *pi)
 			 * argv, we need to free it.
 			 */
 			free(argv_expanded);
+			argv_expanded = NULL;
 
 			/*
 			 * We also restore command->argv to its original value
