@@ -386,6 +386,8 @@ static int dm_test_ofnode_phandle(struct unit_test_state *uts)
 	ut_asserteq(12, args.args[0]);
 	ret = ofnode_parse_phandle_with_args(node, prop, cell, 0, 5, &args);
 	ut_asserteq(-ENOENT, ret);
+	ret = ofnode_parse_phandle_with_args(node, prop, cell, 0, -1, &args);
+	ut_asserteq(-EINVAL, ret);
 
 	/* Test ofnode_count_phandle_with_args with cell count */
 	ret = ofnode_count_phandle_with_args(node, "missing", NULL, 2);
@@ -481,6 +483,9 @@ static int dm_test_ofnode_phandle_ot(struct unit_test_state *uts)
 	ut_asserteq(12, args.args[0]);
 	ret = oftree_parse_phandle_with_args(otree, node, prop, cell, 0, 5, &args);
 	ut_asserteq(-ENOENT, ret);
+	ret = oftree_parse_phandle_with_args(otree, node, prop, cell, 0, -1,
+					     &args);
+	ut_asserteq(-EINVAL, ret);
 
 	/* Test oftree_count_phandle_with_args with cell count */
 	ret = oftree_count_phandle_with_args(otree, node, "missing", NULL, 2);

@@ -1053,6 +1053,10 @@ int ofnode_parse_phandle_with_args(ofnode node, const char *list_name,
 				   int index,
 				   struct ofnode_phandle_args *out_args)
 {
+	/* -ve index causes inconsistent behaviour for fdtdec vs livetree */
+	if (index < 0)
+		return -EINVAL;
+
 	if (ofnode_is_np(node)) {
 		struct of_phandle_args args;
 		int ret;
@@ -1085,6 +1089,9 @@ int oftree_parse_phandle_with_args(oftree tree, ofnode node, const char *list_na
 				   int index,
 				   struct ofnode_phandle_args *out_args)
 {
+	if (index < 0)
+		return -EINVAL;
+
 	if (ofnode_is_np(node)) {
 		struct of_phandle_args args;
 		int ret;
