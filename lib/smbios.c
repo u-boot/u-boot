@@ -965,6 +965,9 @@ static int smbios_scan_subnodes(ulong *current, struct smbios_ctx *ctx,
 	int len = 0;
 	struct smbios_ctx ctx_bak;
 
+	if (!ofnode_valid(ctx->node))
+		return 0;
+
 	memcpy(&ctx_bak, ctx, sizeof(ctx_bak));
 
 	for (i = 0, child = ofnode_first_subnode(ctx->node);
