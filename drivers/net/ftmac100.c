@@ -199,7 +199,7 @@ static int _ftmac100_send(struct ftmac100_data *priv, void *packet, int length)
 
 	if (curr_des->txdes0 & FTMAC100_TXDES0_TXDMA_OWN) {
 		debug ("%s(): no TX descriptor available\n", __func__);
-		return -1;
+		return -EBUSY;
 	}
 
 	debug ("%s(%lx, %x)\n", __func__, (unsigned long)packet, length);
@@ -228,7 +228,7 @@ static int _ftmac100_send(struct ftmac100_data *priv, void *packet, int length)
 	while (curr_des->txdes0 & FTMAC100_TXDES0_TXDMA_OWN) {
 		if (get_timer(start) >= 5) {
 			debug ("%s(): timed out\n", __func__);
-			return -1;
+			return -ETIMEDOUT;
 		}
 	}
 
@@ -254,9 +254,8 @@ static void ftmac100_stop(struct udevice *dev)
 static int ftmac100_send(struct udevice *dev, void *packet, int length)
 {
 	struct ftmac100_data *priv = dev_get_priv(dev);
-	int ret;
-	ret = _ftmac100_send(priv , packet , length);
-	return ret ? 0 : -ETIMEDOUT;
+
+	return _ftmac100_send(priv, packet, length);
 }
 
 static int ftmac100_recv(struct udevice *dev, int flags, uchar **packetp)
