@@ -7,6 +7,7 @@
 #include <bootm.h>
 #include <bootstage.h>
 #include <env.h>
+#include <errno.h>
 #include <image.h>
 #include <fdt_support.h>
 #include <log.h>
@@ -286,7 +287,7 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 
 	/* No need for those on MIPS */
 	if (flag & BOOTM_STATE_OS_BD_T)
-		return -1;
+		return -ENOSYS;
 
 	/*
 	 * Cmdline init has been moved to 'bootm prep' because it has to be

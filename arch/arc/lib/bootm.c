@@ -6,6 +6,7 @@
 #include <bootm.h>
 #include <bootstage.h>
 #include <env.h>
+#include <errno.h>
 #include <image.h>
 #include <irq_func.h>
 #include <log.h>
@@ -78,7 +79,7 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 
 	/* No need for those on ARC */
 	if ((flag & BOOTM_STATE_OS_BD_T) || (flag & BOOTM_STATE_OS_CMDLINE))
-		return -1;
+		return -ENOSYS;
 
 	if (flag & BOOTM_STATE_OS_PREP)
 		return boot_prep_linux(images);
@@ -88,5 +89,5 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 		return 0;
 	}
 
-	return -1;
+	return -ENOSYS;
 }

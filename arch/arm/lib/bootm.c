@@ -20,6 +20,7 @@
 #include <asm/global_data.h>
 #include <dm/root.h>
 #include <env.h>
+#include <errno.h>
 #include <image.h>
 #include <u-boot/zlib.h>
 #include <asm/byteorder.h>
@@ -380,7 +381,7 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 
 	/* No need for those on ARM */
 	if (flag & BOOTM_STATE_OS_BD_T || flag & BOOTM_STATE_OS_CMDLINE)
-		return -1;
+		return -ENOSYS;
 
 	if (flag & BOOTM_STATE_OS_PREP) {
 		boot_prep_linux(images);

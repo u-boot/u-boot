@@ -6,6 +6,7 @@
 
 #include <bootm.h>
 #include <bootstage.h>
+#include <errno.h>
 #include <image.h>
 #include <asm/io.h>
 
@@ -67,6 +68,10 @@ static int boot_prep_linux(struct bootm_headers *images)
 int do_bootm_linux(int flag, struct bootm_info *bmi)
 {
 	struct bootm_headers *images = bmi->images;
+
+	/* No need for those on sandbox */
+	if (flag & BOOTM_STATE_OS_BD_T || flag & BOOTM_STATE_OS_CMDLINE)
+		return -ENOSYS;
 
 	if (flag & BOOTM_STATE_OS_PREP)
 		return boot_prep_linux(images);

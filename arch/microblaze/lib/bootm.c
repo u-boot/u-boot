@@ -12,6 +12,7 @@
 #include <command.h>
 #include <cpu_func.h>
 #include <env.h>
+#include <errno.h>
 #include <fdt_support.h>
 #include <hang.h>
 #include <image.h>
@@ -69,7 +70,7 @@ int do_bootm_linux(int flag, struct bootm_info *bmi)
 
 	/* cmdline init is the part of 'prep' and nothing to do for 'bdt' */
 	if (flag & BOOTM_STATE_OS_BD_T || flag & BOOTM_STATE_OS_CMDLINE)
-		return -1;
+		return -ENOSYS;
 
 	if (flag & BOOTM_STATE_OS_PREP) {
 		boot_prep_linux(images);

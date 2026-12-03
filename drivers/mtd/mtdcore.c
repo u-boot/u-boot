@@ -30,6 +30,7 @@
 #include <linux/bug.h>
 #include <linux/err.h>
 #include <ubi_uboot.h>
+#include <dm/device-internal.h>
 #endif
 
 #include <linux/log2.h>
@@ -397,6 +398,44 @@ static struct device_type mtd_devtype = {
 };
 #endif
 
+static bool mtd_is_blk_master(struct mtd_info *mtd)
+{
+	return IS_ENABLED(CONFIG_MTD_BLOCK) && mtd->dev &&
+	       !mtd_is_partition(mtd) && !mtd_type_is_nand(mtd);
+}
+
+static void mtd_blk_unbind(struct mtd_info *mtd, struct udevice *blk)
+{
+	struct mtd_info **mtdp;
+	int ret;
+
+	if (strcmp(blk->driver->name, "mtd_blk"))
+		return;
+
+	mtdp = dev_get_priv(blk);
+	if (!mtdp || *mtdp != mtd)
+		return;
+
+	ret = device_remove(blk, DM_REMOVE_NORMAL);
+	if (!ret)
+		ret = device_unbind(blk);
+	if (ret) {
+		pr_warn("mtd: %s: cannot unbind the block device: %d\n",
+			mtd->name, ret);
+		return;
+	}
+
+	kfree(mtdp);
+}
+
+static void mtd_blk_unbind_master(struct mtd_info *mtd)
+{
+	struct udevice *blk, *next;
+
+	list_for_each_entry_safe(blk, next, &mtd->dev->child_head, sibling_node)
+		mtd_blk_unbind(mtd, blk);
+}
+
 static void mtd_blk_bind_master(struct mtd_info *mtd)
 {
 	struct mtd_info **mtdp;
@@ -404,7 +443,7 @@ static void mtd_blk_bind_master(struct mtd_info *mtd)
 
 	/*
 	 * mtd_bind() keeps the passed pointer, so it needs storage that lives
-	 * as long as the block device; an MTD master is never removed.
+	 * as long as the block device.
 	 */
 	mtdp = kmalloc(sizeof(*mtdp), GFP_KERNEL);
 	if (!mtdp) {
@@ -521,8 +560,7 @@ int add_mtd_device(struct mtd_info *mtd)
 
 	mutex_unlock(&mtd_table_mutex);
 
-	if (IS_ENABLED(CONFIG_MTD_BLOCK) && mtd->dev &&
-	    !mtd_is_partition(mtd) && !mtd_type_is_nand(mtd)) {
+	if (mtd_is_blk_master(mtd)) {
 		/*
 		 * Expose a non-NAND MTD master (parallel NOR, SPI-NOR, ...) as
 		 * a mtd_blk block device, so its partitions are reachable
@@ -607,6 +645,10 @@ int del_mtd_device(struct mtd_info *mtd)
 #ifndef __UBOOT__
 		device_unregister(&mtd->dev);
 #endif
+
+		if (CONFIG_IS_ENABLED(DM_DEVICE_REMOVE) &&
+		    mtd_is_blk_master(mtd))
+			mtd_blk_unbind_master(mtd);
 
 		idr_remove(&mtd_idr, mtd->index);
 
