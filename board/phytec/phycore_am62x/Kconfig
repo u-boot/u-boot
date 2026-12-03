@@ -39,6 +39,7 @@ endif
 
 config PHYCORE_AM62X_RAM_SIZE_FIX
 	bool "Set phyCORE-AM62x RAM size fix instead of detecting"
+	depends on TARGET_PHYCORE_AM62X_R5
 	default false
 	help
 	  RAM size is automatic being detected with the help of
