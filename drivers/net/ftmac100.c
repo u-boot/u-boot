@@ -164,6 +164,8 @@ static int _ftmac100_free_pkt(struct ftmac100_data *priv)
 {
 	struct ftmac100_rxdes *curr_des;
 	curr_des = &priv->rxdes[priv->rx_index];
+	/* Finish all accesses to the buffer before giving it back to the MAC */
+	mb();
 	/* release buffer to DMA */
 	curr_des->rxdes0 |= FTMAC100_RXDES0_RXDMA_OWN;
 	priv->rx_index = (priv->rx_index + 1) % PKTBUFSRX;
