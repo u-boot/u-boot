@@ -188,36 +188,32 @@ config NR_DRAM_BANKS
 	default 2
 
 config K3_REMOTEPROC_R5F
-	bool "Enable K3 Remoteproc driver for R5F"
-	depends on ARM64
-	select REMOTEPROC
+	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_AM62P5 || \
+				SOC_K3_AM642 || SOC_K3_AM654 || \
+				SOC_K3_J721E || SOC_K3_J721S2 || \
+				SOC_K3_J722S || SOC_K3_J784S4)
+	imply REMOTEPROC
 	imply REMOTEPROC_TI_K3_R5F
-	default y if (SOC_K3_AM62A7 || SOC_K3_AM654 || SOC_K3_J721E || SOC_K3_J784S4 || SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_AM62P5 || SOC_K3_AM642)
 
 config K3_REMOTEPROC_DSP
-	bool "Enable K3 Remoteproc driver for DSP"
-	depends on ARM64
-	select REMOTEPROC
+	def_bool y if ARM64 && (SOC_K3_AM62A7 || SOC_K3_J721E || \
+				SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_J784S4)
+	imply REMOTEPROC
 	imply REMOTEPROC_TI_K3_DSP
-	default y if (SOC_K3_AM62A7 || SOC_K3_J721E || SOC_K3_J784S4 || SOC_K3_J721S2 || SOC_K3_J722S)
 
 config K3_REMOTEPROC_M4F
-	bool "Enable K3 Remoteproc driver for M4F"
-	depends on ARM64
-	select REMOTEPROC
+	def_bool y if ARM64 && (SOC_K3_AM625 || SOC_K3_AM642)
+	imply REMOTEPROC
 	imply REMOTEPROC_TI_K3_M4F
-	default y if (SOC_K3_AM625 || SOC_K3_AM642)
 
 config K3_REMOTEPROC_PRU
-	bool "Enable K3 Remoteproc driver for PRU"
-	depends on ARM64
-	select REMOTEPROC
+	def_bool y if ARM64 && (SOC_K3_AM642 || SOC_K3_AM654)
+	imply REMOTEPROC
 	imply REMOTEPROC_TI_PRU
-	default y if (SOC_K3_AM642 || SOC_K3_AM654)
 
 config K3_HSM_FW
 	bool "Package firmware for HSM core"
-	depends on (SOC_K3_J721S2 || SOC_K3_J784S4 || SOC_K3_J722S)
+	depends on (SOC_K3_J721S2 || SOC_K3_J722S || SOC_K3_J784S4)
 	help
 	  Enabling this will indicate that the system has a HSM (High Security
 	  Module) M4 Core and the firmware for the core is available. When
