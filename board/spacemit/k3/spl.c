@@ -9,6 +9,7 @@
 #include <dm/device.h>
 #include <dm/uclass.h>
 #include <errno.h>
+#include <fdt_support.h>
 #include <linux/string.h>
 #include <soc/spacemit/k3-ddr.h>
 #include <spl.h>
@@ -17,6 +18,12 @@
 #define K3_TLV_CODE_DDR_PART_NUMBER	0x45
 
 DECLARE_GLOBAL_DATA_PTR;
+
+void spl_perform_board_fixups(struct spl_image_info *spl_image)
+{
+	if (spl_image->fdt_addr)
+		fdt_fixup_memory(spl_image->fdt_addr, gd->ram_base, gd->ram_size);
+}
 
 static int read_ddr_part_number(char *part, size_t part_size)
 {
