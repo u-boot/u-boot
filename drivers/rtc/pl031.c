@@ -126,6 +126,8 @@ static int pl031_of_to_plat(struct udevice *dev)
 	struct pl031_plat *pdata = dev_get_plat(dev);
 
 	pdata->base = dev_read_addr(dev);
+	if (pdata->base == FDT_ADDR_T_NONE)
+		return -EINVAL;
 
 	return 0;
 }
