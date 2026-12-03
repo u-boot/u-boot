@@ -182,11 +182,19 @@ static int __ftmac100_recv(struct ftmac100_data *priv)
 	if (curr_des->rxdes0 & FTMAC100_RXDES0_RXDMA_OWN)
 		return 0;
 
+	/* Read the frame only after the MAC has given the descriptor back */
+	rmb();
+
 	if (curr_des->rxdes0 & (FTMAC100_RXDES0_RX_ERR |
 				FTMAC100_RXDES0_CRC_ERR |
 				FTMAC100_RXDES0_FTL |
 				FTMAC100_RXDES0_RUNT |
 				FTMAC100_RXDES0_RX_ODD_NB)) {
+		/*
+		 * Nobody else gives this descriptor back to the MAC, and the
+		 * ring stops at a descriptor that the MAC does not own.
+		 */
+		_ftmac100_free_pkt(priv);
 		return 0;
 	}
 
