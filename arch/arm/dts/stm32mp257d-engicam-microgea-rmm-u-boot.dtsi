@@ -12,6 +12,11 @@
 	};
 };
 
+&ltdc {
+	clocks = <&rcc CK_KER_LTDC>, <&rcc CK_BUS_LTDC>, <&syscfg>, <&lvds>;
+	bootph-all;
+};
+
 &usart2 {
 	bootph-all;
 };

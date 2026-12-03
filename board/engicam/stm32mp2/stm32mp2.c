@@ -8,11 +8,22 @@
 
 #include <alist.h>
 #include <config.h>
+#include <dm.h>
 #include <env.h>
+#include <event.h>
 #include <extension_board.h>
 #include <log.h>
+#include <splash.h>
+#include <asm/arch/stm32.h>
+#include <asm/arch/sys_proto.h>
+#include <dm/device-internal.h>
 #include <dm/ofnode.h>
+#include <dm/ofnode_graph.h>
+#include <dm/uclass-internal.h>
 #include <linux/string.h>
+
+#define MICROGEA_RK050HR345 "rk050hr345-ct106a"
+#define MICROGEA_AM1280800W8TZQW "am-1280800w8tzqw-t00h"
 
 int checkboard(void)
 {
@@ -37,6 +48,174 @@ static const char *microgea_get_display(void)
 
 	return display;
 }
+
+/* Disable a node and unbind its device, if any */
+static int microgea_disable_node(ofnode node)
+{
+	struct udevice *dev;
+	int ret;
+
+	if (!ofnode_valid(node))
+		return 0;
+
+	if (!device_find_global_by_ofnode(node, &dev)) {
+		ret = device_unbind(dev);
+		if (ret)
+			return ret;
+	}
+
+	return ofnode_set_enabled(node, false);
+}
+
+static int microgea_ltdc_connect(ofnode ltdc, ofnode ep)
+{
+	u32 ltdc_phandle, phandle;
+	ofnode ltdc_ep;
+	int ret;
+
+	ltdc_ep = ofnode_graph_get_endpoint_by_regs(ltdc, -1, -1);
+	if (!ofnode_valid(ltdc_ep) || !ofnode_valid(ep) ||
+	    ofnode_read_u32(ltdc_ep, "phandle", &ltdc_phandle) ||
+	    ofnode_read_u32(ep, "phandle", &phandle))
+		return -EINVAL;
+
+	ret = ofnode_write_u32(ltdc_ep, "remote-endpoint", phandle);
+	if (ret)
+		return ret;
+
+	return ofnode_write_u32(ep, "remote-endpoint", ltdc_phandle);
+}
+
+static int microgea_disable_compatible(const char *compat)
+{
+	return microgea_disable_node(ofnode_by_compatible(ofnode_null(),
+							  compat));
+}
+
+static const struct microgea_display {
+	const char *name;	/* value of the "display" env variable */
+	const char *compatible;	/* compatible of its panel */
+	const char *bridge;	/* compatible of its bridge, if any */
+} microgea_displays[] = {
+	{
+		.name = MICROGEA_RK050HR345,
+		.compatible = "rocktech," MICROGEA_RK050HR345,
+	},
+	{
+		.name = MICROGEA_AM1280800W8TZQW,
+		.compatible = "ampire," MICROGEA_AM1280800W8TZQW,
+		.bridge = "st,stm32mp25-lvds",
+	},
+};
+
+static bool microgea_uses_bridge(const struct microgea_display *d,
+				 const char *bridge)
+{
+	return d && d->bridge && !strcmp(d->bridge, bridge);
+}
+
+/*
+ * The U-Boot devicetree includes the overlays of all the displays. Keep
+ * only the one in use, or disable the LTDC if it is not supported.
+ */
+static int microgea_settings_r(void)
+{
+	const char *display = microgea_get_display();
+	const struct microgea_display *sel = NULL, *d;
+	struct udevice *video;
+	ofnode ltdc, node, ep;
+	int i, ret;
+
+	if (uclass_find_first_device(UCLASS_VIDEO, &video) || !video)
+		return 0;
+
+	ltdc = dev_ofnode(video);
+
+	for (i = 0; i < ARRAY_SIZE(microgea_displays); i++) {
+		if (display && !strcmp(display, microgea_displays[i].name)) {
+			sel = &microgea_displays[i];
+			break;
+		}
+	}
+
+	for (i = 0; i < ARRAY_SIZE(microgea_displays); i++) {
+		d = &microgea_displays[i];
+		if (d == sel)
+			continue;
+
+		ret = microgea_disable_compatible(d->compatible);
+		if (ret)
+			return ret;
+
+		if (d->bridge && !microgea_uses_bridge(sel, d->bridge)) {
+			ret = microgea_disable_compatible(d->bridge);
+			if (ret)
+				return ret;
+		}
+	}
+
+	if (!sel)
+		return microgea_disable_node(ltdc);
+
+	node = ofnode_by_compatible(ofnode_null(), sel->compatible);
+	if (!ofnode_valid(node))
+		return microgea_disable_node(ltdc);
+
+	/* Connect the RGB panel to the LTDC */
+	if (!sel->bridge) {
+		ep = ofnode_graph_get_endpoint_by_regs(node, -1, -1);
+		return microgea_ltdc_connect(ltdc, ep);
+	}
+
+	/* The bridge does not use the LTDC pins */
+	ret = ofnode_delete_prop(ltdc, "pinctrl-names");
+	if (!ret)
+		ret = ofnode_delete_prop(ltdc, "pinctrl-0");
+	if (!ret)
+		ret = ofnode_delete_prop(ltdc, "pinctrl-1");
+	if (ret)
+		return ret;
+
+	node = ofnode_by_compatible(ofnode_null(), sel->bridge);
+	if (!ofnode_valid(node))
+		return -ENODEV;
+
+	/* Connect the bridge to the LTDC */
+	ep = ofnode_graph_get_endpoint_by_regs(node, 0, -1);
+	return microgea_ltdc_connect(ltdc, ep);
+}
+EVENT_SPY_SIMPLE(EVT_SETTINGS_R, microgea_settings_r);
+
+#if CONFIG_IS_ENABLED(SPLASH_SOURCE)
+static struct splash_location microgea_splash_locations[] = {
+	{
+		.name = "mmc",
+		.storage = SPLASH_STORAGE_MMC,
+		.flags = SPLASH_STORAGE_FS,
+	},
+};
+
+/* Load the customer splash image from its partition, else the built-in logo */
+int splash_screen_prepare(void)
+{
+	static char devpart[8];
+	u32 bootmode = get_bootmode();
+	unsigned int instance = (bootmode & TAMP_BOOT_INSTANCE_MASK) - 1;
+
+	switch (bootmode & TAMP_BOOT_DEVICE_MASK) {
+	case BOOT_FLASH_SD:
+	case BOOT_FLASH_EMMC:
+		snprintf(devpart, sizeof(devpart), "%u:a", instance);
+		microgea_splash_locations[0].devpart = devpart;
+		if (!splash_source_load(microgea_splash_locations,
+					ARRAY_SIZE(microgea_splash_locations)))
+			return 0;
+		break;
+	}
+
+	return splash_video_logo_load();
+}
+#endif
 
 int board_late_init(void)
 {
