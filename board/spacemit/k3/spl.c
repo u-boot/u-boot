@@ -5,17 +5,32 @@
 
 #include <asm/arch/spl.h>
 #include <asm/global_data.h>
+#include <asm/io.h>
 #include <display_options.h>
 #include <dm/device.h>
 #include <dm/uclass.h>
 #include <errno.h>
 #include <fdt_support.h>
+#include <linux/bitops.h>
 #include <linux/string.h>
 #include <soc/spacemit/k3-ddr.h>
 #include <spl.h>
 #include <tlv_eeprom.h>
 
 #define K3_TLV_CODE_DDR_PART_NUMBER	0x45
+
+#define K3_BOOT_MODE_REG		0xd4282d10
+#define K3_BOOT_MODE_MASK		GENMASK(11, 0)
+
+enum k3_boot_mode {
+	K3_BOOT_MODE_USB = 0x55a,
+	K3_BOOT_MODE_UART = 0x66b,
+	K3_BOOT_MODE_EMMC = 0xb00,
+	K3_BOOT_MODE_NOR = 0xb01,
+	K3_BOOT_MODE_NAND = 0xb02,
+	K3_BOOT_MODE_UFS = 0xb03,
+	K3_BOOT_MODE_SD = 0xb10,
+};
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -103,7 +118,24 @@ int spl_board_init_f(void)
 
 u32 spl_boot_device(void)
 {
-	return BOOT_DEVICE_SPI;
+	u32 mode = readl((void __iomem *)K3_BOOT_MODE_REG) & K3_BOOT_MODE_MASK;
+
+	switch (mode) {
+	case K3_BOOT_MODE_USB:
+		return BOOT_DEVICE_BOARD;
+	case K3_BOOT_MODE_UART:
+		return BOOT_DEVICE_UART;
+	case K3_BOOT_MODE_EMMC:
+		return BOOT_DEVICE_MMC2;
+	case K3_BOOT_MODE_NOR:
+		return BOOT_DEVICE_SPI;
+	case K3_BOOT_MODE_NAND:
+		return BOOT_DEVICE_NAND;
+	case K3_BOOT_MODE_SD:
+		return BOOT_DEVICE_MMC1;
+	default:
+		return BOOT_DEVICE_NONE;
+	}
 }
 
 void *board_spl_fit_buffer_addr(ulong fit_size, int sectors, int bl_len)
