@@ -1242,6 +1242,23 @@ config SPL_BLOBLIST_ALLOC
 
 endchoice
 
+config SPL_BLOBLIST_PASS_REGS
+	bool "Pass the bloblist to the next phase in registers"
+	depends on ARM
+	help
+	  Pass the bloblist to the next phase, normally U-Boot proper, in
+	  registers with the register conventions of the Firmware Handoff
+	  specification. The next phase then finds the bloblist without relying
+	  on a fixed address in memory.
+
+	  When SPL starts BL31 (SPL_ATF), the registers are passed to BL33
+	  through its entry point arguments instead of the primary CPU MPID,
+	  and BL31 must pass them on unchanged.
+
+	  SPL works out the register values in struct spl_image_info. The
+	  default jump_to_image() uses them, other implementations need to do
+	  the same.
+
 endif # SPL_BLOBLIST
 
 if TPL_BLOBLIST

@@ -541,11 +541,38 @@ int bloblist_init(void);
 int bloblist_check_reg_conv(ulong rfdt, ulong rzero, ulong rsig, ulong xlist);
 
 /**
+ * bloblist_get_reg_conv() - Get the register values for passing the bloblist
+ *			     according to the Firmware Handoff spec.
+ *
+ * This is the counterpart of bloblist_check_reg_conv(). The register that
+ * must be zero is not returned. Call bloblist_finish() before passing the
+ * bloblist on.
+ *
+ * @rfdt:  Returns the FDT base address, or 0 if there is no control FDT in
+ *	   the bloblist.
+ * @rsig:  Returns the signature and register conventions version.
+ * @xlist: Returns the transfer list base address.
+ * Return: 0 if OK, -ENOENT if there is no bloblist.
+ */
+int bloblist_get_reg_conv(ulong *rfdt, ulong *rsig, ulong *xlist);
+
+/**
  * xferlist_from_boot_arg() - Get bloblist from the boot args.
  *
  * @addr: Address of the bloblist
  * Return: 0 if OK, else on error
  */
 int xferlist_from_boot_arg(ulong *addr);
+
+/**
+ * xferlist_to_boot_arg() - Get the boot args for passing on the bloblist
+ *
+ * Fills in the arguments for the first four registers of the next stage
+ * according to the register conventions of the Firmware Handoff spec.
+ *
+ * @args: Returns the four register values, in register order
+ * Return: 0 if OK, -ENOSYS if not supported, else on error
+ */
+int xferlist_to_boot_arg(ulong *args);
 
 #endif /* __BLOBLIST_H */

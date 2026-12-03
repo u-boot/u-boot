@@ -649,3 +649,27 @@ static int bloblist_test_blob_maxsize(struct unit_test_state *uts)
 	return 0;
 }
 BLOBLIST_TEST(bloblist_test_blob_maxsize, UFT_BLOBLIST);
+
+/* Test that the register values for passing a bloblist pass the check */
+static int bloblist_test_reg_conv(struct unit_test_state *uts)
+{
+	ulong rfdt, rsig, xlist;
+	void *fdt;
+
+	clear_bloblist();
+	ut_assertok(bloblist_new(TEST_ADDR, TEST_BLOBLIST_SIZE, 0, 0));
+	fdt = bloblist_add(BLOBLISTT_CONTROL_FDT, TEST_SIZE, 0);
+	ut_assertnonnull(fdt);
+	ut_assertok(bloblist_finish());
+
+	ut_assertok(bloblist_get_reg_conv(&rfdt, &rsig, &xlist));
+	ut_asserteq((ulong)fdt, rfdt);
+	ut_asserteq(TEST_ADDR, xlist);
+	ut_assertok(bloblist_check_reg_conv(rfdt, 0, rsig, xlist));
+
+	ut_asserteq(-EIO, bloblist_check_reg_conv(rfdt, 1, rsig, xlist));
+	ut_asserteq(-EIO, bloblist_check_reg_conv(rfdt, 0, rsig + 1, xlist));
+
+	return 0;
+}
+BLOBLIST_TEST(bloblist_test_reg_conv, UFT_BLOBLIST);

@@ -298,6 +298,9 @@ struct spl_image_info {
 	ulong fdt_size;
 	u32 flags;
 	void *arg;
+	/* Register values to pass a bloblist to the next phase, if valid */
+	ulong bloblist_args[4];
+	bool bloblist_args_valid;
 #ifdef CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK
 	ulong dcrc_data;
 	ulong dcrc_length;
