@@ -630,7 +630,7 @@ static const struct pinconf_param zynqmp_conf_params[] = {
 	{"schmitt-cmos", PIN_CONFIG_SCHMITTCMOS, PM_PINCTRL_INPUT_TYPE_SCHMITT},
 };
 
-static struct pinctrl_ops zynqmp_pinctrl_ops = {
+static const struct pinctrl_ops zynqmp_pinctrl_ops = {
 	.get_pins_count = zynqmp_pinctrl_get_pins_count,
 	.get_pin_name = zynqmp_pinctrl_get_pin_name,
 	.get_pin_muxing = zynqmp_pinctrl_get_pin_muxing,

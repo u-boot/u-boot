@@ -2710,7 +2710,7 @@ static int octeon_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops octeon_ops = {
+static const struct ram_ops octeon_ops = {
 	.get_info = octeon_get_info,
 };
 

@@ -83,7 +83,7 @@ static int vexpress_config_write(struct udevice *dev,
 	return vexpress_config_exec(priv, true, (void *)buf, size);
 }
 
-static struct misc_ops vexpress_config_ops = {
+static const struct misc_ops vexpress_config_ops = {
 	.read = vexpress_config_read,
 	.write = vexpress_config_write,
 };

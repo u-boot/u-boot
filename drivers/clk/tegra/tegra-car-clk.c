@@ -100,7 +100,7 @@ static int tegra_car_clk_disable(struct clk *clk)
 	return 0;
 }
 
-static struct clk_ops tegra_car_clk_ops = {
+static const struct clk_ops tegra_car_clk_ops = {
 	.request = tegra_car_clk_request,
 	.get_rate = tegra_car_clk_get_rate,
 	.set_rate = tegra_car_clk_set_rate,

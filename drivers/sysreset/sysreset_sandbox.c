@@ -95,7 +95,7 @@ int sandbox_sysreset_get_last(struct udevice *dev)
 	return state->jumped_fname ? SYSRESET_WARM : SYSRESET_POWER;
 }
 
-static struct sysreset_ops sandbox_sysreset_ops = {
+static const struct sysreset_ops sandbox_sysreset_ops = {
 	.request	= sandbox_sysreset_request,
 	.get_status	= sandbox_sysreset_get_status,
 	.get_last	= sandbox_sysreset_get_last,
@@ -113,7 +113,7 @@ U_BOOT_DRIVER(sysreset_sandbox) = {
 	.ops		= &sandbox_sysreset_ops,
 };
 
-static struct sysreset_ops sandbox_warm_sysreset_ops = {
+static const struct sysreset_ops sandbox_warm_sysreset_ops = {
 	.request	= sandbox_warm_sysreset_request,
 	.get_status	= sandbox_warm_sysreset_get_status,
 	.get_last	= sandbox_warm_sysreset_get_last,

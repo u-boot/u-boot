@@ -138,7 +138,7 @@ static int starfive_ddr_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops starfive_ddr_ops = {
+static const struct ram_ops starfive_ddr_ops = {
 	.get_info = starfive_ddr_get_info,
 };
 

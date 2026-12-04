@@ -39,7 +39,7 @@ static int sandbox_adder_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct axi_ops sandbox_adder_ops = {
+static const struct axi_ops sandbox_adder_ops = {
 	.read	= sandbox_adder_read,
 	.write	= sandbox_adder_write,
 };

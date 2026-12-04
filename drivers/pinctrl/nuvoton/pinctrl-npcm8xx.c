@@ -984,7 +984,7 @@ static void npcm8xx_pinctrl_clear_events(struct npcm8xx_pinctrl_priv *priv)
 	}
 }
 
-static struct pinctrl_ops npcm8xx_pinctrl_ops = {
+static const struct pinctrl_ops npcm8xx_pinctrl_ops = {
 	.set_state	= pinctrl_generic_set_state,
 	.get_pins_count = npcm8xx_get_pins_count,
 	.get_pin_name = npcm8xx_get_pin_name,

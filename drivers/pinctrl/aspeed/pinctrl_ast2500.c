@@ -104,7 +104,7 @@ static int ast2500_pinctrl_group_set(struct udevice *dev, unsigned selector,
 	return 0;
 }
 
-static struct pinctrl_ops ast2500_pinctrl_ops = {
+static const struct pinctrl_ops ast2500_pinctrl_ops = {
 	.set_state = pinctrl_generic_set_state,
 	.get_groups_count = ast2500_pinctrl_get_groups_count,
 	.get_group_name = ast2500_pinctrl_get_group_name,

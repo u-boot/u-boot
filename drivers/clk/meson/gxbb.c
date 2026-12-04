@@ -949,7 +949,7 @@ static int meson_clk_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct clk_ops meson_clk_ops = {
+static const struct clk_ops meson_clk_ops = {
 	.disable	= meson_gxbb_clk_disable,
 	.enable		= meson_gxbb_clk_enable,
 	.get_rate	= meson_gxbb_clk_get_rate,

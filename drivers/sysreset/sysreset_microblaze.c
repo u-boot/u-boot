@@ -20,7 +20,7 @@ static int microblaze_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops microblaze_sysreset = {
+static const struct sysreset_ops microblaze_sysreset = {
 	.request = microblaze_sysreset_request,
 };
 

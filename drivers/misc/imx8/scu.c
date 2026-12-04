@@ -227,7 +227,7 @@ static int imx8_scu_bind(struct udevice *dev)
 	return 0;
 }
 
-static struct misc_ops imx8_scu_ops = {
+static const struct misc_ops imx8_scu_ops = {
 	.call = imx8_scu_call,
 };
 

@@ -65,7 +65,7 @@ static int sti_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops sti_sysreset = {
+static const struct sysreset_ops sti_sysreset = {
 	.request	= sti_sysreset_request,
 };
 

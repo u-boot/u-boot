@@ -21,7 +21,7 @@ static int resetctl_reboot_request(struct udevice *dev, enum sysreset_t type)
 	return reset_assert_bulk(&priv->resets);
 }
 
-static struct sysreset_ops resetctl_reboot_ops = {
+static const struct sysreset_ops resetctl_reboot_ops = {
 	.request = resetctl_reboot_request,
 };
 

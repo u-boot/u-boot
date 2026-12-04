@@ -76,7 +76,7 @@ static int socfpga_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops socfpga_sysreset = {
+static const struct sysreset_ops socfpga_sysreset = {
 	.request = socfpga_sysreset_request,
 };
 

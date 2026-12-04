@@ -397,7 +397,7 @@ static int stm32mp1_ddr_get_info(struct udevice *dev, struct ram_info *info)
 	return 0;
 }
 
-static struct ram_ops stm32mp1_ddr_ops = {
+static const struct ram_ops stm32mp1_ddr_ops = {
 	.get_info = stm32mp1_ddr_get_info,
 };
 

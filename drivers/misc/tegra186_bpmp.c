@@ -241,7 +241,7 @@ static int tegra186_bpmp_remove(struct udevice *dev)
 	return 0;
 }
 
-static struct misc_ops tegra186_bpmp_ops = {
+static const struct misc_ops tegra186_bpmp_ops = {
 	.call = tegra186_bpmp_call,
 };
 

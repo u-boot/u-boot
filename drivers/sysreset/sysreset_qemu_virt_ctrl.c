@@ -45,7 +45,7 @@ static int qemu_virt_ctrl_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops qemu_virt_ctrl_ops = {
+static const struct sysreset_ops qemu_virt_ctrl_ops = {
 	.request = qemu_virt_ctrl_request,
 };
 

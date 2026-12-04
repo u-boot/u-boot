@@ -241,7 +241,7 @@ static int cros_ec_probe(struct udevice *dev)
 	return cros_ec_register(dev);
 }
 
-static struct dm_cros_ec_ops cros_ec_ops = {
+static const struct dm_cros_ec_ops cros_ec_ops = {
 	.packet = cros_ec_lpc_packet,
 	.command = cros_ec_lpc_command,
 	.check_version = cros_ec_lpc_check_version,

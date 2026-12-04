@@ -62,7 +62,7 @@ static ulong vexpress_osc_clk_set_rate(struct clk *clk, ulong rate)
 }
 #endif
 
-static struct clk_ops vexpress_osc_clk_ops = {
+static const struct clk_ops vexpress_osc_clk_ops = {
 	.get_rate = vexpress_osc_clk_get_rate,
 #ifndef CONFIG_XPL_BUILD
 	.set_rate = vexpress_osc_clk_set_rate,

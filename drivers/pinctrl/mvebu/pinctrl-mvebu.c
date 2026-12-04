@@ -214,7 +214,7 @@ int mvebu_pinctl_probe(struct udevice *dev)
 	return mvebu_pinctrl_set_state_all(dev, dev);
 }
 
-static struct pinctrl_ops mvebu_pinctrl_ops = {
+static const struct pinctrl_ops mvebu_pinctrl_ops = {
 	.set_state	= mvebu_pinctrl_set_state
 };
 

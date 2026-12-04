@@ -29,7 +29,7 @@ static int tps80031_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops tps80031_sysreset = {
+static const struct sysreset_ops tps80031_sysreset = {
 	.request = tps80031_sysreset_request,
 };
 

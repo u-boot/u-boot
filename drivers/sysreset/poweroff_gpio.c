@@ -72,7 +72,7 @@ static int poweroff_gpio_probe(struct udevice *dev)
 	return gpio_request_by_name(dev, "gpios", 0, &priv->gpio, flags);
 }
 
-static struct sysreset_ops poweroff_gpio_ops = {
+static const struct sysreset_ops poweroff_gpio_ops = {
 	.request = poweroff_gpio_request,
 };
 

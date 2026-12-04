@@ -41,7 +41,7 @@ static int palmas_sysreset_request(struct udevice *dev,
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops palmas_sysreset = {
+static const struct sysreset_ops palmas_sysreset = {
 	.request = palmas_sysreset_request,
 };
 

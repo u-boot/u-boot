@@ -144,7 +144,7 @@ static const struct udevice_id x86_sysreset_ids[] = {
 	{ }
 };
 
-static struct sysreset_ops x86_sysreset_ops = {
+static const struct sysreset_ops x86_sysreset_ops = {
 	.request = x86_sysreset_request,
 	.get_last = x86_sysreset_get_last,
 };

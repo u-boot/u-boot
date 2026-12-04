@@ -26,7 +26,7 @@ static int max8907_sysreset_request(struct udevice *dev, enum sysreset_t type)
 	return -EINPROGRESS;
 }
 
-static struct sysreset_ops max8907_sysreset = {
+static const struct sysreset_ops max8907_sysreset = {
 	.request = max8907_sysreset_request,
 };
 
