@@ -21,6 +21,7 @@
 #include <imx_thermal.h>
 #include <linux/bitfield.h>
 #include <linux/iopoll.h>
+#include <memalign.h>
 #include <scmi_agent.h>
 #include <scmi_nxp_protocols.h>
 #include "common.h"
@@ -618,7 +619,7 @@ __weak unsigned long board_spl_mmu_tlb_base(void)
  */
 __weak unsigned long board_early_mmu_tlb_base(void)
 {
-	return CFG_SYS_SDRAM_BASE + SZ_64M - SZ_2M;
+	return ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) + SZ_64M - SZ_2M;
 }
 
 /*
@@ -663,7 +664,9 @@ static void early_enable_dcache(void)
 			/* Use the empty slot reserved in imx9_mem_map */
 			imx9_mem_map[i].phys = PHYS_SDRAM;
 			imx9_mem_map[i].virt = PHYS_SDRAM;
-			imx9_mem_map[i].size = SZ_64M;
+			/* map from PHYS_SDRAM to u-boot TEXT BASE + 64MB */
+			imx9_mem_map[i].size = ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) -
+					       PHYS_SDRAM + SZ_64M;
 			imx9_mem_map[i].attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 						PTE_BLOCK_OUTER_SHARE;
 			e = i;
@@ -696,6 +699,7 @@ static void early_enable_dcache(void)
 static void update_early_mmu_table(void)
 {
 	phys_size_t effective_sz;
+	phys_addr_t val;
 
 	if (CONFIG_IS_ENABLED(SYS_ICACHE_OFF) || CONFIG_IS_ENABLED(SYS_DCACHE_OFF))
 		return;
@@ -705,13 +709,14 @@ static void update_early_mmu_table(void)
 
 	/* Remap u-boot effective size to normal memory */
 	effective_sz = get_effective_memsize();
-	if (effective_sz <= SZ_64M)
-		return;
 
-	mmu_change_region_attr(PHYS_SDRAM + SZ_64M, effective_sz - SZ_64M,
-			       PTE_BLOCK_MEMTYPE(MT_NORMAL)	|
-			       PTE_BLOCK_OUTER_SHARE		|
-			       PTE_TYPE_VALID);
+	val = ALIGN_DOWN(CONFIG_TEXT_BASE, SZ_2M) + SZ_64M;
+	if (val < PHYS_SDRAM + effective_sz) {
+		mmu_change_region_attr(val, PHYS_SDRAM + effective_sz - val,
+				       PTE_BLOCK_MEMTYPE(MT_NORMAL)	|
+				       PTE_BLOCK_OUTER_SHARE		|
+				       PTE_TYPE_VALID);
+	}
 }
 
 void spl_board_prepare_for_boot(void)
@@ -1261,7 +1266,8 @@ int imx9_probe_mu(void)
 	struct udevice *dev;
 	int ret;
 	u32 res;
-	struct ele_get_info_data info;
+	ALLOC_CACHE_ALIGN_BUFFER(struct ele_get_info_data, info, 1);
+	ulong end = (ulong)info + sizeof(*info);
 
 	ret = uclass_get_device_by_driver(UCLASS_SCMI_AGENT, DM_DRIVER_GET(scmi_mbox), &dev);
 	if (ret)
@@ -1278,12 +1284,15 @@ int imx9_probe_mu(void)
 	if (gd->flags & GD_FLG_RELOC)
 		return 0;
 
-	flush_dcache_range((ulong)&info, (ulong)&info + sizeof(struct ele_get_info_data));
-	ret = ele_get_info(&info, &res);
+	flush_dcache_range((ulong)info, end);
+	ret = ele_get_info(info, &res);
 	if (ret)
 		return ret;
 
-	set_cpu_info(&info);
+	/* invalidate it to avoid any speculative access */
+	invalidate_dcache_range((ulong)info, end);
+
+	set_cpu_info(info);
 
 	arch_init_post_dm_f();
 

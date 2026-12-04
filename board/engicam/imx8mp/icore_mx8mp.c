@@ -19,6 +19,7 @@
 #include <asm/arch/imx8mp_pins.h>
 #include <asm/arch/clock.h>
 #include <asm/arch/sys_proto.h>
+#include <asm/mach-imx/boot_mode.h>
 #include <asm/mach-imx/gpio.h>
 
 static void setup_fec(void)
@@ -47,7 +48,31 @@ int board_init(void)
 	return 0;
 }
 
+int board_mmc_get_env_dev(int devno)
+{
+	return devno;
+}
+
 int board_late_init(void)
 {
+	const char *targets, *cur_targets, *def_targets;
+
+	switch (get_boot_device()) {
+	case SD2_BOOT:
+		targets = "mmc1 mmc2";
+		break;
+	case MMC3_BOOT:
+		targets = "mmc2 mmc1";
+		break;
+	default:
+		return 0;
+	}
+
+	/* Try the boot device first, unless the boot order was changed */
+	cur_targets = env_get("boot_targets");
+	def_targets = env_get_default("boot_targets");
+	if (cur_targets && def_targets && !strcmp(cur_targets, def_targets))
+		env_set("boot_targets", targets);
+
 	return 0;
 }

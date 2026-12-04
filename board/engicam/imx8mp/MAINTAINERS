@@ -6,3 +6,11 @@ F:	board/engicam/imx8mp
 F:	board/engicam/common
 F:	include/configs/imx8mp_icore_mx8mp.h
 F:	configs/imx8mp-icore-mx8mp-edimm2.2_defconfig
+
+i.Core-MX8M-Plus-FE-CTOUCH2.0
+M:	Dario Binacchi <dario.binacchi@amarulasolutions.com>
+S:	Maintained
+F:	arch/arm/dts/imx8mp-icore-mx8mp-ctouch2.dtsi
+F:	arch/arm/dts/imx8mp-icore-mx8mp-fe*
+F:	arch/arm/dts/imx8mp-icore-mx8mp.dtsi
+F:	configs/imx8mp-icore-mx8mp-fe-ctouch2_defconfig
