@@ -171,6 +171,99 @@ def test_avb_persistent_values(ubman, avb_device_id):
 
 
 @pytest.mark.buildconfigspec('cmd_avb')
+@pytest.mark.buildconfigspec('optee_ta_avb')
+def test_avb_persistent_values_hex(ubman, avb_device_id):
+    """Test reading/writing binary persistent values as hex
+
+    Values such as the digest of a user-provisioned root key are binary and
+    may contain zero bytes, which the string commands cannot handle.
+    """
+
+    response = ubman.run_command('avb init %x' % avb_device_id)
+    assert response == ''
+
+    response = ubman.run_command('avb write_pvalue_hex test_hex 00ff0010')
+    assert response == 'Wrote 4 bytes'
+
+    response = ubman.run_command('avb read_pvalue_hex test_hex 4')
+    assert response == 'Read 4 bytes, value = 00ff0010'
+
+    # The length read is the stored one, not the size of the buffer
+    response = ubman.run_command('avb read_pvalue_hex test_hex 8')
+    assert response == 'Read 4 bytes, value = 00ff0010'
+
+    # A string value reads back with its terminating zero byte
+    response = ubman.run_command('avb write_pvalue test_str ab')
+    assert response == 'Wrote 3 bytes'
+
+    response = ubman.run_command('avb read_pvalue_hex test_str 3')
+    assert response == 'Read 3 bytes, value = 616200'
+
+    # Malformed values are rejected and leave the stored value alone
+    response = ubman.run_command('avb write_pvalue_hex test_hex 0')
+    assert 'Value must be an even number of hex digits' in response
+
+    response = ubman.run_command('avb write_pvalue_hex test_hex zz')
+    assert 'Value is not a valid hex string' in response
+
+    response = ubman.run_command('avb read_pvalue_hex test_hex 4')
+    assert response == 'Read 4 bytes, value = 00ff0010'
+
+
+@pytest.mark.boardspec('sandbox')
+@pytest.mark.buildconfigspec('cmd_avb')
+@pytest.mark.buildconfigspec('optee_ta_avb')
+def test_avb_lock_unlock(ubman, avb_device_id):
+    """Test locking and unlocking the device
+
+    The lock state decides whether AVB accepts verification errors, and AVB
+    requires the stored rollback indexes to be cleared on every change of
+    that state.
+
+    Sandbox only: on a real device this would clear the rollback indexes
+    and leave it unlocked.
+    """
+
+    response = ubman.run_command('avb init %x' % avb_device_id)
+    assert response == ''
+
+    try:
+        # Locking the unlocked device resets the rollback indexes
+        response = ubman.run_command('avb write_rb 5 3')
+        assert response == ''
+
+        response = ubman.run_command('avb lock')
+        assert response == 'Device locked, rollback indexes reset'
+
+        response = ubman.run_command('avb is_unlocked')
+        assert response == 'Unlocked = 0'
+
+        response = ubman.run_command('avb read_rb 5')
+        assert response == 'Rollback index: 0'
+
+        # Locking a locked device keeps the rollback indexes
+        response = ubman.run_command('avb write_rb 5 7')
+        assert response == ''
+
+        ubman.run_command('avb lock')
+        response = ubman.run_command('avb read_rb 5')
+        assert response == 'Rollback index: 7'
+
+        # Unlocking it resets them
+        response = ubman.run_command('avb unlock')
+        assert response == 'Device unlocked, rollback indexes reset'
+
+        response = ubman.run_command('avb is_unlocked')
+        assert response == 'Unlocked = 1'
+
+        response = ubman.run_command('avb read_rb 5')
+        assert response == 'Rollback index: 0'
+    finally:
+        # The other tests expect the unlocked state the TA starts in
+        ubman.run_command('avb unlock')
+
+
+@pytest.mark.buildconfigspec('cmd_avb')
 @pytest.mark.buildconfigspec('cmd_mmc')
 def test_avb_init_interface(ubman):
     """Check that 'avb init' accepts an explicit interface
