@@ -72,6 +72,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	clang-20 \
 	coreutils \
 	cpio \
+	cryptsetup-bin \
 	curl \
 	device-tree-compiler \
 	dosfstools \
