@@ -707,9 +707,9 @@ int board_late_init(void)
 #endif
 
 #if CONFIG_IS_ENABLED(DM_USB) && CONFIG_IS_ENABLED(OF_CONTROL)
-	if (device_okay("/ocp/omap_dwc3@48380000"))
+	if (device_okay("usb0"))
 		enable_usb_clocks(0);
-	if (device_okay("/ocp/omap_dwc3@483c0000"))
+	if (device_okay("usb1"))
 		enable_usb_clocks(1);
 #endif
 
@@ -826,11 +826,7 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 #if defined(CONFIG_SPL_LOAD_FIT) || defined(CONFIG_DTB_RESELECT)
 int board_fit_config_name_match(const char *name)
 {
-	bool eeprom_read = board_ti_was_eeprom_read();
-
-	if (!strcmp(name, "am4372-generic") && !eeprom_read)
-		return 0;
-	else if (board_is_evm() && !strcmp(name, "am437x-gp-evm"))
+	if (board_is_evm() && !strcmp(name, "am437x-gp-evm"))
 		return 0;
 	else if (board_is_sk() && !strcmp(name, "am437x-sk-evm"))
 		return 0;

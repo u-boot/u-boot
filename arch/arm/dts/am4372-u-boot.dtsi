@@ -4,18 +4,14 @@
  */
 
 /{
+	chosen {
+		tick-timer = &timer2;
+	};
+
 	aliases {
 		usb0 = &usb1;
 		usb1 = &usb2;
 	};
-};
-
-&am43xx_control_usb2phy1 {
-	compatible = "ti,control-phy-usb2-am437", "syscon";
-};
-
-&am43xx_control_usb2phy2 {
-	compatible = "ti,control-phy-usb2-am437", "syscon";
 };
 
 &ocp2scp0 {
@@ -38,10 +34,6 @@
 	bootph-pre-ram;
 };
 
-&am43xx_control_usb2phy1 {
-	bootph-pre-ram;
-};
-
 &ocp2scp0 {
 	bootph-pre-ram;
 };
@@ -58,10 +50,62 @@
 	bootph-pre-ram;
 };
 
-&am43xx_control_usb2phy2 {
+&ocp2scp1 {
 	bootph-pre-ram;
 };
 
-&ocp2scp1 {
+&prm_wkup {
 	bootph-pre-ram;
+};
+
+&prm_per {
+	bootph-pre-ram;
+};
+
+&prcm_clocks {
+	compatible = "simple-bus";
+};
+
+&scm_clocks {
+	compatible = "simple-bus";
+};
+
+/*
+ * Some boards boot directly to U-Boot without SPL. In this case we need
+ * support for reading the EEPROM before relocation.
+ */
+&i2c0 {
+	bootph-some-ram;
+};
+
+&l3_clkctrl {
+	bootph-some-ram;
+};
+
+&l4_wkup_clkctrl {
+	bootph-some-ram;
+};
+
+&prm_per {
+	bootph-some-ram;
+};
+
+&prm_wkup {
+	bootph-some-ram;
+};
+
+&l4_wkup {
+	segment@100000 {
+		/* PRCM */
+		target-module@f0000 {
+			bootph-some-ram;
+		};
+	};
+
+	segment@200000 {
+		/* I2C0 */
+		target-module@b000 {
+			bootph-some-ram;
+		};
+	};
 };
