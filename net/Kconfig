@@ -175,17 +175,15 @@ config BOOTP_MAX_ROOT_PATH_LEN
 	help
 	  Maximum root path size, including the terminating NUL byte.
 
-if NET_LEGACY
-
 config USE_GATEWAYIP
-	bool "Set a default 'gateway' value in the environment"
+	bool "Set a default 'gatewayip' value in the environment"
 	help
 	  Defines a default value for the IP address of the default router
 	  where packets to other networks are sent to.  (Environment variable
 	  "gatewayip")
 
 config GATEWAYIP
-	string "Value of the default 'gateway' value in the environment"
+	string "Value of the default 'gatewayip' value in the environment"
 	depends on USE_GATEWAYIP
 
 config USE_IPADDR
@@ -222,12 +220,14 @@ config USE_SERVERIP
 	bool "Set a default 'serverip' value in the environment"
 	help
 	  Defines a default value for the IP address of a TFTP server to
-	  contact when using the "tftboot" command.  (Environment variable
+	  contact when using the "tftpboot" command.  (Environment variable
 	  "serverip")
 
 config SERVERIP
 	string "Value of the default 'serverip' value in the environment"
 	depends on USE_SERVERIP
+
+if NET_LEGACY
 
 config PROT_TCP
 	bool "TCP stack"

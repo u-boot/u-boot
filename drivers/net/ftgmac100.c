@@ -498,6 +498,7 @@ static int ftgmac100_recv(struct udevice *dev, int flags, uchar **packetp)
 				FTGMAC100_RXDES0_FTL |
 				FTGMAC100_RXDES0_RUNT |
 				FTGMAC100_RXDES0_RX_ODD_NB)) {
+		ftgmac100_free_pkt(dev, NULL, 0);
 		return -EAGAIN;
 	}
 
