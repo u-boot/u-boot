@@ -77,6 +77,9 @@ config FLASH_CFI_DRIVER
 choice
 	prompt "Data-width of the flash device"
 	depends on FLASH_CFI_DRIVER
+	default SYS_FLASH_CFI_WIDTH_32BIT if \
+		TARGET_QEMU_ARM_32BIT || TARGET_QEMU_ARM_64BIT || \
+		TARGET_QEMU_VIRT
 	default SYS_FLASH_CFI_WIDTH_8BIT
 
 config SYS_FLASH_CFI_WIDTH_8BIT
