@@ -380,6 +380,13 @@ config SPL_MXC_OCOTP
 	  Programmable memory pages, that are stored on some
 	  Freescale i.MX processors, in SPL.
 
+config ASPEED_OTP
+	bool "ASPEED AST2600 OTP read support"
+	depends on ASPEED_AST2600 && MISC
+	help
+	  Enable read-only access to the ASPEED AST2600 OTP controller.
+	  AST2600 secure boot controller through Driver Model
+
 config NPCM_OTP
 	bool "Nnvoton NPCM BMC On-Chip OTP Memory Support"
 	depends on (ARM && ARCH_NPCM)
