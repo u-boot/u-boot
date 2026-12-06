@@ -22,6 +22,11 @@ Notes
    instruction-only. This is true for all commercial LA64 hardware. Refer to
    arch/loongarch/lib/cache.c for further description.
 
+4. To precisely determine the cacheability of memory access, paging is enabled
+   when turning on data cache. A handler for TLB refill exception is installed
+   in this case, which fills 1:1 mappings with cacheability depending on
+   whether it belongs to the main memory (``gd->dram``).
+
 Toolchain
 ---------
 
