@@ -4,6 +4,9 @@
 # ==========================================================================
 
 # Modified for U-Boot
+ifeq ($(origin src),command line)
+prefix := .
+else
 prefix := vpl
 src := $(patsubst $(prefix)/%,%,$(obj))
 ifeq ($(obj),$(src))
@@ -14,6 +17,7 @@ prefix := spl
 src := $(patsubst $(prefix)/%,%,$(obj))
 ifeq ($(obj),$(src))
 prefix := .
+endif
 endif
 endif
 endif
@@ -57,7 +61,8 @@ include scripts/Makefile.compiler
 
 # The filename Kbuild has precedence over Makefile
 kbuild-dir := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
-include $(or $(wildcard $(kbuild-dir)/Kbuild),$(kbuild-dir)/Makefile)
+kbuild-file := $(or $(wildcard $(kbuild-dir)/Kbuild),$(kbuild-dir)/Makefile)
+include $(kbuild-file)
 
 # Added for U-Boot
 asflags-y  += $(PLATFORM_CPPFLAGS)
@@ -498,6 +503,10 @@ $(subdir-ym):
 	$(if $(filter $@/, $(KBUILD_SINGLE_TARGETS)),single-build=) \
 	need-builtin=$(if $(filter $@/built-in.a, $(subdir-builtin)),1) \
 	need-modorder=$(if $(filter $@/modules.order, $(subdir-modorder)),1)
+
+PHONY += __dtc_flags
+__dtc_flags:
+	@echo $(DTC_FLAGS)
 
 # Add FORCE to the prequisites of a target to force it to be always rebuilt.
 # ---------------------------------------------------------------------------

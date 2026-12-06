@@ -19,6 +19,7 @@
 *.dtb.clean.dts
 *.dtb.diff
 *.dtb.full.dts
+/dts/external/
 *.elf
 *.exe
 *.fit
