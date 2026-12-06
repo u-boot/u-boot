@@ -7,10 +7,12 @@
 #include <asm/cache.h>
 #include <asm/global_data.h>
 #include <asm/loongarch.h>
+#include <asm/tlb.h>
 #include <cpu_func.h>
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
 #include <linux/kernel.h>
+#include <linux/sizes.h>
 
 #define CPUCFG_LX_IUPRE		BIT(0)
 #define CPUCFG_LX_IUUNIFY	BIT(1)
@@ -160,19 +162,6 @@ __weak void flush_cache(unsigned long addr, unsigned long size)
 	flush_dcache_range(addr, addr + size);
 }
 
-__weak void dcache_enable(void)
-{
-}
-
-__weak void dcache_disable(void)
-{
-}
-
-__weak int dcache_status(void)
-{
-	return 0;
-}
-
 static void populate_dcache_properties(u32 cfg0, unsigned int level,
 				       unsigned int cfgoff)
 {
@@ -228,6 +217,69 @@ void probe_caches(void)
 	gd->arch.dcache_levels = level;
 }
 
+static u64 page_get_mat(phys_addr_t addr)
+{
+	int i;
+
+	for (i = 0; i < CONFIG_NR_DRAM_BANKS; i++) {
+		struct dram_bank *bank = &gd->dram[i];
+
+		if (bank->start <= addr && addr < bank->start + bank->size)
+			return MAT_CC;
+	}
+
+	return MAT_SUC;
+}
+
+static inline u64 page_entrylo(phys_addr_t addr)
+{
+	u64 mat = page_get_mat(addr);
+
+	return FIELD_PREP(CSR_TLBLO0_PFN, addr >> 12)	|
+	       CSR_TLBLO0_GLOBAL			|
+	       FIELD_PREP(CSR_TLBLO0_CCA, mat)		|
+	       FIELD_PREP(CSR_TLBLO0_PLV, 0)		|
+	       CSR_TLBLO0_WE				|
+	       CSR_TLBLO0_V;
+}
+
+asmlinkage void do_tlb_refill(struct pt_regs *regs)
+{
+	phys_addr_t addr = ALIGN_DOWN(read_csr_tlbrbadv(), PAGE_SIZE * 2);
+
+	write_csr_tlbrelo0(page_entrylo(addr));
+	write_csr_tlbrelo1(page_entrylo(addr + PAGE_SIZE));
+
+	tlb_fill();
+}
+
+__weak void dcache_enable(void)
+{
+	csr_write64(0, LOONGARCH_CSR_DMWIN0);
+	csr_write64(0, LOONGARCH_CSR_DMWIN1);
+	csr_write64(0, LOONGARCH_CSR_DMWIN2);
+	csr_write64(0, LOONGARCH_CSR_DMWIN3);
+
+	write_csr_stlbpgsize(PAGE_SHIFT);
+	write_csr_tlbrentry((unsigned long)&tlb_refill_entry);
+	write_csr_tlbrehi(FIELD_PREP(CSR_TLBREHI_PS, PAGE_SHIFT));
+	write_csr_asid(0);
+	tlbclr();
+
+	csr_xchg64(CSR_CRMD_PG, CSR_CRMD_DA | CSR_CRMD_PG, LOONGARCH_CSR_CRMD);
+}
+
+__weak void dcache_disable(void)
+{
+	csr_xchg64(CSR_CRMD_DA, CSR_CRMD_DA | CSR_CRMD_PG, LOONGARCH_CSR_CRMD);
+}
+
+__weak int dcache_status(void)
+{
+	return !!(csr_read64(LOONGARCH_CSR_CRMD) & CSR_CRMD_PG);
+}
+
 __weak void enable_caches(void)
 {
+	dcache_enable();
 }

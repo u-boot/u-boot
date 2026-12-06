@@ -6,4 +6,4 @@
 extra-y = start.o
 
 obj-y += cpu.o
-obj-y += smp_secondary.o genex.o
+obj-y += smp_secondary.o genex.o tlbex.o
