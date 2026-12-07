@@ -323,8 +323,10 @@ xyzModem_get_hdr (void)
 	}
       else
 	{
-	  /* Data stream timed out */
-	  xyzModem_flush ();	/* Toss any current input */
+	  /*
+	   * Data stream timed out. The line has been idle for
+	   * xyzModem_CHAR_TIMEOUT, so there is no input to flush.
+	   */
 	  ZM_DEBUG (zm_dump (__LINE__));
 	  CYGACC_CALL_IF_DELAY_US ((cyg_int32) 250000);
 	  return xyzModem_timeout;
