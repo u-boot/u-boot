@@ -1,5 +1,6 @@
 COLIBRI_T20
 M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
 S:	Maintained
 F:	board/toradex/colibri_t20/
 F:	board/toradex/common/

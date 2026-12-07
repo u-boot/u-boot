@@ -5,5 +5,6 @@ F:	configs/verdin-imx95_defconfig
 F:	doc/board/toradex/verdin-imx95.rst
 F:	include/configs/verdin-imx95.h
 M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
 S:	Maintained
 W:	https://www.toradex.com/computer-on-modules/verdin-arm-family/nxp-imx95

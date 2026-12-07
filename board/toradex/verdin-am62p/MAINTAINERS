@@ -1,5 +1,6 @@
 Verdin AM62P
 M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
 W:	https://www.toradex.com/computer-on-modules/verdin-arm-family/ti-am62p
 S:	Maintained
 F:	arch/arm/dts/k3-am62p5-verdin-lpddr4-1600.dtsi

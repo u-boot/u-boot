@@ -1,5 +1,6 @@
 AQUILA AM69
 M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
 W:	https://www.toradex.com/computer-on-modules/aquila-arm-family/ti-am69
 S:	Maintained
 F:	arch/arm/dts/k3-am69-aquila-dev-u-boot.dtsi

@@ -1,5 +1,6 @@
 Apalis T30
 M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
 S:	Maintained
 F:	board/toradex/apalis_t30/
 F:	board/toradex/common/
