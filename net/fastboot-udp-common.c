@@ -3,13 +3,15 @@
  * Copyright (C) 2016 The Android Open Source Project
  */
 
-#include <command.h>
 #include <fastboot.h>
 #include <fastboot-internal.h>
-#include <net.h>
+#include <asm/byteorder.h>
 #include <asm/unaligned.h>
 #include <net/fastboot_udp.h>
+#include <linux/build_bug.h>
+#include <linux/kernel.h>
 #include <linux/printk.h>
+#include <linux/string.h>
 
 enum {
 	FASTBOOT_ERROR = 0,
@@ -19,275 +21,310 @@ enum {
 };
 
 struct __packed fastboot_header {
-	uchar id;
-	uchar flags;
-	unsigned short seq;
+	u8 id;
+	u8 flags;
+	__be16 seq;
 };
 
-#define PACKET_SIZE 1024
-#define DATA_SIZE (PACKET_SIZE - sizeof(struct fastboot_header))
+#define FASTBOOT_UDP_MIN_PACKET_SIZE	512
+#define FASTBOOT_UDP_CONTINUATION	BIT(0)
 
-/* Sequence number sent for every packet */
-static unsigned short sequence_number = 1;
-static unsigned short packet_size;
-static const unsigned short udp_version = 1;
+static enum {
+	UDP_COMMAND,	/* collecting command fragments */
+	UDP_READY,	/* complete command, waiting for a host read */
+	UDP_QUEUED,	/* read received, run outside the receive callback */
+	UDP_RUNNING,
+	UDP_DISCARD,	/* acknowledge the rest of a failed host write */
+	UDP_RESULT,	/* response pending for the next host read */
+	UDP_DOWNLOAD,
+	UDP_MORE,
+} state;
+
+static void *session_peer;
+static fastboot_udp_output_fn send_packet;
+static void (*poll_rx)(void);
+static u16 sequence_number, max_packet_size;
 static bool initialized;
-static char command[FASTBOOT_COMMAND_LEN];
-static int cmd = -1;
-static bool pending_command;
 
-static uchar tx_packet[PACKET_SIZE];
+struct fastboot_packet {
+	struct fastboot_header header;
+	char data[FASTBOOT_RESPONSE_LEN];
+};
 
-/* Keep track of last packet for resubmission */
-static uchar last_packet[PACKET_SIZE];
+static struct fastboot_packet last_packet;
+static_assert(sizeof(last_packet) <= FASTBOOT_UDP_MIN_PACKET_SIZE);
 static unsigned int last_packet_len;
+static int cached_action, boot_action;
 
-/**
- * fastboot_udp_send_response() - Send an response into UDP
- *
- * @response: Response to send
- */
-static void fastboot_udp_send_response(const char *response)
+static struct fastboot_header command_read;
+static char command[FASTBOOT_COMMAND_LEN], result[FASTBOOT_RESPONSE_LEN];
+static unsigned int command_len;
+static int command_id;
+static bool read_answered;
+static const char *progress_message;
+
+static void send_uncached(const struct fastboot_header *header, const void *data,
+			  unsigned int len, void *peer)
 {
-	uchar *packet;
-	uchar *packet_base;
-	int len = 0;
+	struct fastboot_packet packet;
 
-	struct fastboot_header response_header = {
-		.id = FASTBOOT_FASTBOOT,
-		.flags = 0,
-		.seq = htons(sequence_number)
-	};
-	++sequence_number;
-	packet = tx_packet;
-	packet_base = packet;
-
-	/* Write headers */
-	memcpy(packet, &response_header, sizeof(response_header));
-	packet += sizeof(response_header);
-	/* Write response */
-	memcpy(packet, response, strlen(response));
-	packet += strlen(response);
-
-	len = packet - packet_base;
-
-	last_packet_len = len;
-	memcpy(last_packet, packet_base, len);
-	fastboot_udp_output(packet_base, len);
+	packet.header = *header;
+	memcpy(packet.data, data, len);
+	send_packet(peer, (const u8 *)&packet, sizeof(*header) + len);
 }
 
-/**
- * fastboot_timed_send_info() - Send INFO packet every 30 seconds
- *
- * @msg: String describing the reason for waiting
- *
- * Send an INFO packet during long commands based on timer. An INFO packet
- * is sent if the time is 30 seconds after start. Else, noop.
- */
-static void fastboot_timed_send_info(const char *msg)
+static void send_cached(void *peer)
 {
-	static ulong start;
-	char response[FASTBOOT_RESPONSE_LEN] = {0};
-
-	/* Initialize timer */
-	if (start == 0)
-		start = get_timer(0);
-	ulong time = get_timer(start);
-	/* Send INFO packet to host every 30 seconds */
-	if (time >= 30000) {
-		start = get_timer(0);
-		fastboot_response("INFO", response, "%s", msg);
-		fastboot_udp_send_response(response);
+	if (send_packet(peer, (const u8 *)&last_packet, last_packet_len) && cached_action >= 0) {
+		boot_action = cached_action;
+		cached_action = -1;
 	}
 }
 
-/**
- * fastboot_send() - Sends a packet in response to received fastboot packet
- *
- * @header: Header for response packet
- * @fastboot_data: Pointer to received fastboot data
- * @fastboot_data_len: Length of received fastboot data
- * @retransmit: Nonzero if sending last sent packet
- */
-static void fastboot_send(struct fastboot_header header, char *fastboot_data,
-			  unsigned int fastboot_data_len, uchar retransmit)
+static void cache_reply(const struct fastboot_header *header, unsigned int len,
+			int action, void *peer)
 {
-	uchar *packet;
-	uchar *packet_base;
-	int len = 0;
-	const char *error_msg = "An error occurred.";
-	short tmp;
-	struct fastboot_header response_header = header;
-	char response[FASTBOOT_RESPONSE_LEN] = {0};
+	last_packet.header = *header;
+	last_packet.header.flags = 0;
+	last_packet_len = sizeof(*header) + len;
+	cached_action = action;
+	sequence_number++;
+	send_cached(peer);
+}
 
-	/*
-	 * We will always be sending some sort of packet, so
-	 * cobble together the packet headers now.
-	 */
-	packet = tx_packet;
-	packet_base = packet;
+static void reply(const struct fastboot_header *header, const char *response,
+		  int action, void *peer)
+{
+	strlcpy(last_packet.data, response, sizeof(last_packet.data));
+	cache_reply(header, strlen(last_packet.data), action, peer);
+}
 
-	/* Resend last packet */
-	if (retransmit) {
-		fastboot_udp_output(last_packet, last_packet_len);
+static void send_result(const struct fastboot_header *header, void *peer)
+{
+	int action = -1;
+
+	if (!strncmp(result, "DATA", 4) && command_id == FASTBOOT_COMMAND_DOWNLOAD) {
+		state = UDP_DOWNLOAD;
+	} else if (!strncmp(result, "INFO", 4)) {
+		state = UDP_MORE;
+	} else {
+		state = UDP_COMMAND;
+		if (!strncmp(result, "OKAY", 4) && fastboot_is_boot_command(command_id))
+			action = command_id;
+	}
+	reply(header, result, action, peer);
+}
+
+static void ack_failed_write(const struct fastboot_header *header, void *peer)
+{
+	state = header->flags & FASTBOOT_UDP_CONTINUATION ? UDP_DISCARD : UDP_RESULT;
+	reply(header, "", -1, peer);
+}
+
+static void fail_write(const struct fastboot_header *header, const char *reason,
+		       void *peer)
+{
+	command_id = -1;
+	fastboot_fail(reason, result);
+	ack_failed_write(header, peer);
+}
+
+static void send_progress(const struct fastboot_header *header, void *peer)
+{
+	char response[FASTBOOT_RESPONSE_LEN];
+
+	fastboot_response("INFO", response, "%s", progress_message ?: "");
+	read_answered = true;
+	reply(header, response, -1, peer);
+}
+
+static void fastboot_udp_progress(const char *msg)
+{
+	if (state != UDP_RUNNING || !initialized)
 		return;
-	}
 
-	response_header.seq = htons(response_header.seq);
-	memcpy(packet, &response_header, sizeof(response_header));
-	packet += sizeof(response_header);
-
-	switch (header.id) {
-	case FASTBOOT_QUERY:
-		tmp = htons(sequence_number);
-		memcpy(packet, &tmp, sizeof(tmp));
-		packet += sizeof(tmp);
-		break;
-	case FASTBOOT_INIT:
-		if (cmd == FASTBOOT_COMMAND_DOWNLOAD)
-			fastboot_download_reset();
-		cmd = -1;
-		pending_command = false;
-		packet_size = min_t(u16, PACKET_SIZE, get_unaligned_be16(fastboot_data + 2));
-		initialized = true;
-		tmp = htons(udp_version);
-		memcpy(packet, &tmp, sizeof(tmp));
-		packet += sizeof(tmp);
-		tmp = htons(packet_size);
-		memcpy(packet, &tmp, sizeof(tmp));
-		packet += sizeof(tmp);
-		break;
-	case FASTBOOT_ERROR:
-		memcpy(packet, error_msg, strlen(error_msg));
-		packet += strlen(error_msg);
-		break;
-	case FASTBOOT_FASTBOOT:
-		if (cmd == FASTBOOT_COMMAND_DOWNLOAD) {
-			if (!fastboot_data_len && !fastboot_data_remaining()) {
-				fastboot_data_complete(response);
-			} else {
-				fastboot_data_download(fastboot_data,
-						       fastboot_data_len,
-						       response);
-			}
-		} else if (!pending_command) {
-			strlcpy(command, fastboot_data,
-				min((size_t)fastboot_data_len + 1,
-				    sizeof(command)));
-			pending_command = true;
-		} else {
-			cmd = fastboot_handle_command(command, response);
-			pending_command = false;
-
-			if (!strncmp(FASTBOOT_MULTIRESPONSE_START, response, 4)) {
-				while (1) {
-					/* Call handler to obtain next response */
-					fastboot_multiresponse(cmd, response);
-
-					/*
-					 * Send more responses or break to send
-					 * final OKAY/FAIL response
-					 */
-					if (strncmp("OKAY", response, 4) &&
-					    strncmp("FAIL", response, 4))
-						fastboot_udp_send_response(response);
-					else
-						break;
-				}
-			}
-		}
-		/*
-		 * Sent some INFO packets, need to update sequence number in
-		 * header
-		 */
-		if (header.seq != sequence_number) {
-			response_header.seq = htons(sequence_number);
-			memcpy(packet_base, &response_header,
-			       sizeof(response_header));
-		}
-		/* Write response to packet */
-		memcpy(packet, response, strlen(response));
-		packet += strlen(response);
-		break;
-	default:
-		pr_err("ID %d not implemented.\n", header.id);
-		return;
-	}
-
-	len = packet - packet_base;
-
-	if (header.id != FASTBOOT_QUERY) {
-		last_packet_len = len;
-		memcpy(last_packet, packet_base, len);
-	}
-	fastboot_udp_output(packet_base, len);
-
-	fastboot_handle_boot(cmd, strncmp("OKAY", response, 4) == 0);
-
-	if (!strncmp("OKAY", response, 4) || !strncmp("FAIL", response, 4))
-		cmd = -1;
+	progress_message = msg;
+	if (!read_answered)
+		send_progress(&command_read, session_peer);
+	poll_rx();
+	progress_message = NULL;
 }
 
-/**
- * fastboot_udp_input() - Process an incoming UDP payload.
- *
- * @packet: Pointer to incoming UDP packet
- * @len: Packet length
- */
-void fastboot_udp_input(uchar *packet, unsigned int len)
+bool fastboot_udp_input(const u8 *packet, unsigned int len, void *sender, bool same_peer)
 {
 	struct fastboot_header header;
-	char fastboot_data[DATA_SIZE] = {0};
-	unsigned int fastboot_data_len = 0;
+	u16 version, packet_size, seq;
 
-	if (len < sizeof(struct fastboot_header) || len > PACKET_SIZE)
-		return;
+	if (len < sizeof(header) || len > FASTBOOT_UDP_PACKET_SIZE)
+		return false;
 	memcpy(&header, packet, sizeof(header));
-	header.flags = 0;
-	header.seq = ntohs(header.seq);
 	packet += sizeof(header);
 	len -= sizeof(header);
-	if (header.id == FASTBOOT_INIT &&
-	    (len != 4 || !get_unaligned_be16(packet) || get_unaligned_be16(packet + 2) < 512))
-		return;
-	if (header.id == FASTBOOT_FASTBOOT && (!initialized || len + sizeof(header) > packet_size))
-		return;
+	seq = be16_to_cpu(header.seq);
+	if (header.flags & ~FASTBOOT_UDP_CONTINUATION ||
+	    (header.id != FASTBOOT_FASTBOOT && header.flags))
+		return false;
 
-	switch (header.id) {
-	case FASTBOOT_QUERY:
-		fastboot_send(header, fastboot_data, 0, 0);
+	if (header.id == FASTBOOT_QUERY) {
+		__be16 next = cpu_to_be16(sequence_number);
+
+		if (len)
+			return false;
+		send_uncached(&header, &next, sizeof(next), sender);
+		return false;
+	}
+
+	if (header.id == FASTBOOT_INIT) {
+		if (len != 4)
+			return false;
+		version = get_unaligned_be16(packet);
+		packet_size = get_unaligned_be16(packet + 2);
+		if (!version || packet_size < FASTBOOT_UDP_MIN_PACKET_SIZE)
+			return false;
+	} else if (header.id != FASTBOOT_FASTBOOT) {
+		static const char error[] = "An error occurred.";
+
+		header.id = FASTBOOT_ERROR;
+		send_uncached(&header, error, sizeof(error) - 1, sender);
+		return false;
+	} else if (!initialized || !same_peer || sizeof(header) + len > max_packet_size) {
+		return false;
+	}
+
+	if (seq != sequence_number) {
+		if (seq == (u16)(sequence_number - 1) && same_peer &&
+		    last_packet_len && header.id == last_packet.header.id)
+			send_cached(sender);
+		return false;
+	}
+	if (boot_action >= 0)
+		return false;
+
+	if (header.id == FASTBOOT_INIT) {
+		if (state == UDP_RUNNING) {
+			/* Reserve this sequence for the Init retry after the command returns. */
+			initialized = false;
+			return false;
+		}
+		/* Abandon data from a download that did not finish. */
+		if (state == UDP_DOWNLOAD)
+			fastboot_download_reset();
+		state = UDP_COMMAND;
+		command_len = 0;
+		initialized = true;
+		max_packet_size = min_t(u16, packet_size, FASTBOOT_UDP_PACKET_SIZE);
+		put_unaligned_be16(1, last_packet.data);
+		put_unaligned_be16(max_packet_size, last_packet.data + sizeof(u16));
+		cache_reply(&header, 2 * sizeof(u16), -1, sender);
+		return true;
+	}
+
+	switch (state) {
+	case UDP_COMMAND:
+		if (len >= sizeof(command) - command_len) {
+			command_len = 0;
+			fail_write(&header, "Fastboot command too long", sender);
+			break;
+		}
+		memcpy(command + command_len, packet, len);
+		command_len += len;
+		command[command_len] = '\0';
+		if (!header.flags && command_len)
+			state = UDP_READY;
+		reply(&header, "", -1, sender);
 		break;
-	case FASTBOOT_INIT:
-	case FASTBOOT_FASTBOOT:
-		fastboot_data_len = len;
-		if (len > 0)
-			memcpy(fastboot_data, packet, len);
-		if (header.seq == sequence_number) {
-			fastboot_send(header, fastboot_data,
-				      fastboot_data_len, 0);
-			sequence_number++;
-		} else if (last_packet_len && header.seq == (u16)(sequence_number - 1) &&
-			   header.id == last_packet[0]) {
-			/* Retransmit last sent packet */
-			fastboot_send(header, fastboot_data,
-				      fastboot_data_len, 1);
+	case UDP_READY:
+		if (len) {
+			command_len = 0;
+			fail_write(&header, "Unexpected Fastboot data", sender);
+		} else if (!header.flags) {
+			command_read = header;
+			state = UDP_QUEUED;
 		}
 		break;
-	default:
-		pr_err("ID %d not implemented.\n", header.id);
-		header.id = FASTBOOT_ERROR;
-		fastboot_send(header, fastboot_data, 0, 0);
+	case UDP_RUNNING:
+		if (!len && !header.flags)
+			send_progress(&header, sender);
+		break;
+	case UDP_DISCARD:
+		ack_failed_write(&header, sender);
+		break;
+	case UDP_RESULT:
+		if (!len && !header.flags)
+			send_result(&header, sender);
+		break;
+	case UDP_DOWNLOAD:
+		if (len) {
+			fastboot_data_download(packet, len, result);
+			if (result[0]) {
+				fastboot_download_reset();
+				ack_failed_write(&header, sender);
+			} else {
+				reply(&header, "", -1, sender);
+			}
+		} else if (!fastboot_data_remaining()) {
+			fastboot_data_complete(result);
+			send_result(&header, sender);
+		} else {
+			reply(&header, "", -1, sender);
+		}
+		break;
+	case UDP_MORE:
+		if (len) {
+			fail_write(&header, "Unexpected Fastboot data", sender);
+		} else {
+			fastboot_multiresponse(command_id, result);
+			send_result(&header, sender);
+		}
+		break;
+	case UDP_QUEUED:
 		break;
 	}
+
+	return false;
 }
 
-void fastboot_udp_init(void)
+int fastboot_udp_run_pending(void)
 {
+	int action;
+
+	if (state == UDP_QUEUED) {
+		state = UDP_RUNNING;
+		read_answered = false;
+		result[0] = '\0';
+		if (poll_rx)
+			fastboot_set_progress_callback(fastboot_udp_progress);
+		command_id = fastboot_handle_command(command, result);
+		fastboot_set_progress_callback(NULL);
+		command_len = 0;
+
+		if (!initialized) {
+			state = UDP_COMMAND;
+			return -1;
+		}
+		if (!strncmp(result, FASTBOOT_MULTIRESPONSE_START, 4))
+			fastboot_multiresponse(command_id, result);
+		if (read_answered)
+			state = UDP_RESULT;
+		else
+			send_result(&command_read, session_peer);
+	}
+
+	action = boot_action;
+	boot_action = -1;
+	return action;
+}
+
+void fastboot_udp_init(void *peer, fastboot_udp_output_fn output, void (*poll)(void))
+{
+	session_peer = peer;
+	send_packet = output;
+	poll_rx = poll;
+	initialized = false;
 	sequence_number = 1;
 	last_packet_len = 0;
-	initialized = false;
-	pending_command = false;
-	cmd = -1;
-	if (IS_ENABLED(CONFIG_FASTBOOT_FLASH))
-		fastboot_set_progress_callback(fastboot_timed_send_info);
+	cached_action = -1;
+	boot_action = -1;
+	command_len = 0;
+	state = UDP_COMMAND;
 }
