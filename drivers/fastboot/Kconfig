@@ -28,7 +28,8 @@ config USB_FUNCTION_FASTBOOT
 	  This enables the USB part of the fastboot gadget.
 
 config UDP_FUNCTION_FASTBOOT
-	depends on NET_LEGACY
+	depends on NET
+	select PROT_UDP_LWIP if NET_LWIP
 	select FASTBOOT
 	bool "Enable fastboot protocol over UDP"
 	help

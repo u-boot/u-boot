@@ -51,4 +51,11 @@ int fastboot_udp_run_pending(void);
  */
 void fastboot_udp_poll(void);
 
+/**
+ * fastboot_udp_run() - Run the UDP Fastboot server using lwIP
+ *
+ * Return: 0 after a boot, continue or reboot command, or a negative error code
+ */
+int fastboot_udp_run(void);
+
 #endif /* __NET_FASTBOOT_H__ */
