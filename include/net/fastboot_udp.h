@@ -11,4 +11,11 @@
  */
 void fastboot_udp_start_server(void);
 
+/* Transport hooks used by the common UDP protocol engine. */
+uchar *fastboot_udp_tx_buffer(void);
+void fastboot_udp_output(unsigned int len);
+
+void fastboot_udp_input(uchar *packet, unsigned int len);
+void fastboot_udp_init(void);
+
 #endif /* __NET_FASTBOOT_H__ */
