@@ -19,6 +19,74 @@
 
 #define FB_ALIAS_PREFIX "fastboot_partition_alias_"
 
+static int check_command(struct unit_test_state *uts, const char *cmd,
+			 const char *expected)
+{
+	char command[FASTBOOT_COMMAND_LEN], response[FASTBOOT_RESPONSE_LEN];
+
+	strlcpy(command, cmd, sizeof(command));
+	fastboot_handle_command(command, response);
+	ut_asserteq_str(expected, response);
+
+	return 0;
+}
+
+static int dm_test_fastboot_download_image(struct unit_test_state *uts)
+{
+	char response[FASTBOOT_RESPONSE_LEN];
+	u8 buf[4];
+
+	fastboot_init(buf, sizeof(buf));
+	ut_assertok(check_command(uts, "boot", "FAILNo complete image downloaded"));
+	ut_assertok(check_command(uts, "download:00000004", "DATA00000004"));
+	fastboot_data_download("1234", 4, response);
+	ut_asserteq_str("", response);
+	fastboot_data_complete(response);
+	ut_asserteq_str("OKAY", response);
+
+	/* A rejected replacement also invalidates the old image. */
+	ut_assertok(check_command(uts, "download:00000005", "FAIL00000005"));
+	ut_assertok(check_command(uts, "boot", "FAILNo complete image downloaded"));
+	ut_asserteq_mem("1234", buf, sizeof(buf));
+
+	/* A board boot command need not use the download buffer. */
+	fastboot_init(buf, sizeof(buf));
+	ut_assertok(env_set("fastboot_bootcmd", "setenv fastboot_boot_test ran"));
+	ut_assertok(check_command(uts, "boot", "OKAY"));
+	fastboot_handle_boot(FASTBOOT_COMMAND_BOOT, true);
+	ut_asserteq_str("ran", env_get("fastboot_boot_test"));
+	ut_assertok(env_set("fastboot_boot_test", NULL));
+	ut_assertok(check_command(uts, "flash:unused", "FAILNo complete image downloaded"));
+
+	ut_assertok(check_command(uts, "download:00000004", "DATA00000004"));
+	fastboot_data_download("ab", 2, response);
+	ut_asserteq_str("", response);
+	fastboot_data_complete(response);
+	ut_asserteq_str("FAILIncomplete download", response);
+	ut_assertok(check_command(uts, "flash:unused", "FAILNo complete image downloaded"));
+	ut_assertok(check_command(uts, "boot", "FAILNo complete image downloaded"));
+
+	/* Reopening the transport does not restore the overwritten bytes. */
+	fastboot_init(buf, sizeof(buf));
+	ut_assertok(check_command(uts, "boot", "FAILNo complete image downloaded"));
+	ut_assertok(check_command(uts, "download:00000004", "DATA00000004"));
+	fastboot_data_download("ab", 2, response);
+	fastboot_data_download("cd", 2, response);
+	ut_asserteq_str("", response);
+	fastboot_data_complete(response);
+	ut_asserteq_str("OKAY", response);
+	ut_assertok(check_command(uts, "boot", "OKAY"));
+	ut_asserteq_mem("abcd", buf, sizeof(buf));
+
+	ut_assertok(env_set("fastboot_bootcmd", NULL));
+	fastboot_init(NULL, 0);
+	ut_assertok(check_command(uts, "boot", "FAILNo complete image downloaded"));
+
+	return 0;
+}
+
+DM_TEST(dm_test_fastboot_download_image, UTF_SCAN_FDT);
+
 static int dm_test_fastboot_mmc_part(struct unit_test_state *uts)
 {
 	char response[FASTBOOT_RESPONSE_LEN] = {0};

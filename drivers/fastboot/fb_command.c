@@ -28,9 +28,11 @@
 #define FASTBOOT_DOT_LINE_WIDTH_DEFAULT	74
 
 /**
- * image_size - final fastboot image size
+ * image_size - size of the completed download, or zero if there is none
  */
 static u32 image_size;
+/* Discarding a transfer does not undo writes to the download buffer. */
+static bool download_incomplete;
 
 /**
  * fastboot_bytes_received - number of bytes received in the current download
@@ -301,6 +303,15 @@ static void okay(char *cmd_parameter, char *response)
 	fastboot_okay(NULL, response);
 }
 
+static bool require_download(char *response)
+{
+	if (image_size && !fastboot_bytes_expected)
+		return true;
+
+	fastboot_fail("No complete image downloaded", response);
+	return false;
+}
+
 /**
  * boot_image() - accept "boot"; the downloaded image is started afterwards
  *
@@ -309,6 +320,9 @@ static void okay(char *cmd_parameter, char *response)
 static void __maybe_unused boot_image(char *cmd_parameter, char *response)
 {
 	if (flashing_refuse_if_locked(response))
+		return;
+	if ((download_incomplete || !env_get("fastboot_bootcmd")) &&
+	    !require_download(response))
 		return;
 
 	fastboot_okay(NULL, response);
@@ -341,31 +355,32 @@ void fastboot_download_reset(void)
  */
 static void download(char *cmd_parameter, char *response)
 {
-	char *tmp;
+	char *end;
+	ulong size;
 
 	fastboot_download_reset();
 	if (!cmd_parameter) {
 		fastboot_fail("Expected command parameter", response);
 		return;
 	}
-	fastboot_bytes_expected = hextoul(cmd_parameter, &tmp);
-	if (fastboot_bytes_expected == 0) {
+	size = hextoul(cmd_parameter, &end);
+	if (*end || end - cmd_parameter > 8) {
+		fastboot_fail("Invalid download size", response);
+		return;
+	}
+	if (!size) {
 		fastboot_fail("Expected nonzero image size", response);
 		return;
 	}
-	/*
-	 * Nothing to download yet. Response is of the form:
-	 * [DATA|FAIL]$cmd_parameter
-	 *
-	 * where cmd_parameter is an 8 digit hexadecimal number
-	 */
-	if (fastboot_bytes_expected > fastboot_buf_size) {
+	if (size > fastboot_buf_size) {
 		fastboot_fail(cmd_parameter, response);
-	} else {
-		printf("Starting download of %d bytes\n",
-		       fastboot_bytes_expected);
-		fastboot_response("DATA", response, "%s", cmd_parameter);
+		return;
 	}
+
+	download_incomplete = true;
+	fastboot_bytes_expected = size;
+	printf("Starting download of %u bytes\n", fastboot_bytes_expected);
+	fastboot_response("DATA", response, "%08x", fastboot_bytes_expected);
 }
 
 /**
@@ -408,9 +423,6 @@ static int fastboot_dot_line_width(void)
  * Copies image data from fastboot_data to fastboot_buf_addr. Writes to
  * response. fastboot_bytes_received is updated to indicate the number
  * of bytes that have been transferred.
- *
- * On completion sets image_size and ${filesize} to the total size of the
- * downloaded image.
  */
 void fastboot_data_download(const void *fastboot_data,
 			    unsigned int fastboot_data_len,
@@ -419,9 +431,7 @@ void fastboot_data_download(const void *fastboot_data,
 #define BYTES_PER_DOT	0x20000
 	u32 pre_dot_num, now_dot_num;
 
-	if (fastboot_data_len == 0 ||
-	    (fastboot_bytes_received + fastboot_data_len) >
-	    fastboot_bytes_expected) {
+	if (!fastboot_data_len || fastboot_data_len > fastboot_data_remaining()) {
 		fastboot_fail("Received invalid data length",
 			      response);
 		return;
@@ -458,8 +468,9 @@ void fastboot_data_complete(char *response)
 
 	/* Download complete. Respond with "OKAY" */
 	fastboot_okay(NULL, response);
-	printf("\ndownloading of %d bytes finished\n", fastboot_bytes_received);
+	printf("\ndownloading of %u bytes finished\n", fastboot_bytes_received);
 	image_size = fastboot_bytes_received;
+	download_incomplete = false;
 #if CONFIG_IS_ENABLED(ENV_SUPPORT)
 	env_set_hex("filesize", image_size);
 #endif
@@ -469,9 +480,7 @@ void fastboot_data_complete(char *response)
 
 static void __maybe_unused boot(char *cmd_parameter, char *response)
 {
-	if (!image_size || fastboot_bytes_expected)
-		fastboot_fail("No complete image downloaded", response);
-	else
+	if (require_download(response))
 		fastboot_okay(NULL, response);
 }
 
@@ -499,7 +508,7 @@ u32 fastboot_get_boot_image(void **buf)
  */
 static void __maybe_unused flash(char *cmd_parameter, char *response)
 {
-	if (flashing_refuse_if_locked(response))
+	if (flashing_refuse_if_locked(response) || !require_download(response))
 		return;
 
 	if (CONFIG_IS_ENABLED(FASTBOOT_FLASH_BLOCK))
