@@ -571,7 +571,7 @@ static ulong rk3308_vop_get_clk(struct clk *clk)
 			parent = priv->vpll0_hz;
 			break;
 		case DCLK_VOP_PLL_SEL_VPLL1:
-			parent = priv->vpll0_hz;
+			parent = priv->vpll1_hz;
 			break;
 		default:
 			printf("do not support this vop pll sel\n");
