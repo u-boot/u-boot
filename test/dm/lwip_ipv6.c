@@ -1347,6 +1347,54 @@ static int dm_test_lwip_ip6_config(struct unit_test_state *uts)
 }
 DM_TEST(dm_test_lwip_ip6_config, UTF_SCAN_FDT);
 
+#if CONFIG_IS_ENABLED(UDP_FUNCTION_FASTBOOT) || CONFIG_IS_ENABLED(TCP_FUNCTION_FASTBOOT)
+static void fastboot_sample_addr(void *arg)
+{
+	ip6_addr_t *addr = arg;
+
+	if (netif_default && ip6_addr_islinklocal(netif_ip6_addr(netif_default, 0)))
+		ip6_addr_copy(*addr, *netif_ip6_addr(netif_default, 1));
+	console_in_puts("\x03");
+}
+
+static int ip6_test_fastboot(struct unit_test_state *uts, struct ip6_test *test)
+{
+	static const char *const commands[] = {
+		CONFIG_IS_ENABLED(UDP_FUNCTION_FASTBOOT) ? "fastboot udp" : NULL,
+		CONFIG_IS_ENABLED(TCP_FUNCTION_FASTBOOT) ? "fastboot tcp" : NULL,
+	};
+	ip6_addr_t expected, addr;
+	int ret;
+
+	ut_assertok(net_init());
+	ut_assertok(env_set("ip6addr", "2001:db8::10/64"));
+	ut_assert(ip6addr_aton("2001:db8::10", &expected));
+	for (unsigned int i = 0; i < ARRAY_SIZE(commands); i++) {
+		if (!commands[i])
+			continue;
+		ut_assertnull(netif_default);
+		ip6_addr_set_zero(&addr);
+		sys_timeout(1, fastboot_sample_addr, &addr);
+		ret = run_command(commands[i], 0);
+		sys_untimeout(fastboot_sample_addr, &addr);
+		ut_asserteq(CMD_RET_FAILURE, ret);
+		ut_assert(had_ctrlc());
+		clear_ctrlc();
+		ut_assert(ip6_addr_zoneless_eq(&addr, &expected));
+		ut_assertnull(netif_default);
+	}
+
+	return 0;
+}
+
+static int dm_test_fastboot_lwip_listeners(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_fastboot);
+}
+
+DM_TEST(dm_test_fastboot_lwip_listeners, UTF_SCAN_FDT | UTF_CONSOLE);
+#endif
+
 #if CONFIG_IS_ENABLED(WGET)
 static int ip6_test_http_ports(struct unit_test_state *uts, struct ip6_test *test)
 {

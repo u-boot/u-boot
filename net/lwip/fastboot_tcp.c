@@ -233,6 +233,64 @@ static int process_input(struct fastboot_conn *conn)
 	return 0;
 }
 
+#if CONFIG_IS_ENABLED(UT_DM)
+int fastboot_tcp_test_stream(const u8 *data, unsigned int len,
+			     unsigned int chunk_size, char *response,
+			     unsigned int max_responses,
+			     unsigned int *response_count)
+{
+	struct fastboot_conn conn = { .action = -1, .multi = -1 };
+	unsigned int offset = 0;
+	int ret = 0;
+
+	if (!response || !response_count || !max_responses)
+		return -EINVAL;
+	if (!chunk_size)
+		chunk_size = len;
+	if (!chunk_size)
+		return -EINVAL;
+
+	*response_count = 0;
+	response[0] = '\0';
+	while (offset < len) {
+		struct pbuf *p;
+		unsigned int size = min(chunk_size, len - offset);
+
+		p = pbuf_alloc(PBUF_RAW, size, PBUF_RAM);
+		if (!p) {
+			ret = -ENOMEM;
+			break;
+		}
+		if (pbuf_take(p, data + offset, size)) {
+			pbuf_free(p);
+			ret = -ENOMEM;
+			break;
+		}
+		received(&conn, NULL, p, ERR_OK);
+		offset += size;
+
+		while (conn.rx) {
+			ret = process_input(&conn);
+			if (ret)
+				goto out;
+			if (conn.response[0]) {
+				if (*response_count == max_responses) {
+					ret = -ENOSPC;
+					goto out;
+				}
+				strlcpy(response + *response_count * FASTBOOT_RESPONSE_LEN,
+					conn.response, FASTBOOT_RESPONSE_LEN);
+				(*response_count)++;
+				conn.response[0] = '\0';
+			}
+		}
+	}
+out:
+	reset_connection(&conn);
+	return ret;
+}
+#endif
+
 int fastboot_tcp_run(void)
 {
 	struct fastboot_conn conn = {};

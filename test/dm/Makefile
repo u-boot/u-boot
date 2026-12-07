@@ -55,6 +55,9 @@ endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_PROT_UDP_LWIP),yy)
 obj-y += lwip.o
 endif
+ifeq ($(CONFIG_NET_LWIP)$(CONFIG_TCP_FUNCTION_FASTBOOT),yy)
+obj-$(CONFIG_UT_DM) += fastboot_tcp.o
+endif
 ifeq ($(CONFIG_NET_LWIP)$(CONFIG_CMD_PING6),yy)
 obj-y += lwip_ipv6.o
 endif
