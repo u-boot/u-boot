@@ -51,7 +51,7 @@ static void fastboot_udp_send_response(const char *response)
 		.seq = htons(sequence_number)
 	};
 	++sequence_number;
-	packet = fastboot_udp_tx_buffer();
+	packet = last_packet;
 	packet_base = packet;
 
 	/* Write headers */
@@ -63,11 +63,8 @@ static void fastboot_udp_send_response(const char *response)
 
 	len = packet - packet_base;
 
-	/* Save packet for retransmitting */
 	last_packet_len = len;
-	memcpy(last_packet, packet_base, last_packet_len);
-
-	fastboot_udp_output(len);
+	fastboot_udp_output(packet_base, len);
 }
 
 /**
@@ -121,13 +118,12 @@ static void fastboot_send(struct fastboot_header header, char *fastboot_data,
 	 * We will always be sending some sort of packet, so
 	 * cobble together the packet headers now.
 	 */
-	packet = fastboot_udp_tx_buffer();
+	packet = last_packet;
 	packet_base = packet;
 
 	/* Resend last packet */
 	if (retransmit) {
-		memcpy(packet, last_packet, last_packet_len);
-		fastboot_udp_output(last_packet_len);
+		fastboot_udp_output(last_packet, last_packet_len);
 		return;
 	}
 
@@ -208,11 +204,8 @@ static void fastboot_send(struct fastboot_header header, char *fastboot_data,
 
 	len = packet - packet_base;
 
-	/* Save packet for retransmitting */
 	last_packet_len = len;
-	memcpy(last_packet, packet_base, last_packet_len);
-
-	fastboot_udp_output(len);
+	fastboot_udp_output(packet_base, len);
 
 	fastboot_handle_boot(cmd, strncmp("OKAY", response, 4) == 0);
 

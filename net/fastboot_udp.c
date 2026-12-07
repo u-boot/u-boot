@@ -10,15 +10,11 @@ static struct in_addr fastboot_remote_ip;
 static int fastboot_remote_port;
 static int fastboot_our_port;
 
-uchar *fastboot_udp_tx_buffer(void)
+bool fastboot_udp_output(const u8 *packet, unsigned int len)
 {
-	return net_tx_packet + net_eth_hdr_size() + IP_UDP_HDR_SIZE;
-}
-
-void fastboot_udp_output(unsigned int len)
-{
-	net_send_udp_packet(net_server_ethaddr, fastboot_remote_ip,
-			    fastboot_remote_port, fastboot_our_port, len);
+	memcpy(net_tx_packet + net_eth_hdr_size() + IP_UDP_HDR_SIZE, packet, len);
+	return net_send_udp_packet(net_server_ethaddr, fastboot_remote_ip,
+				   fastboot_remote_port, fastboot_our_port, len) >= 0;
 }
 
 static void fastboot_handler(uchar *packet, unsigned int dport,
