@@ -960,6 +960,80 @@ static int ip6_test_ping(struct unit_test_state *uts, struct ip6_test *test)
 	return 0;
 }
 
+static int ip6_test_no_neighbor_queue(struct unit_test_state *uts,
+				     struct ip6_test *test)
+{
+	struct udp_pcb *udp;
+	struct pbuf *packet;
+	ip_addr_t dest;
+	ip_addr_t source;
+	ip6_addr_t dest6;
+	int neighbor = -1;
+	err_t ret;
+
+	ut_assertok(env_set("ipaddr", "192.0.2.10"));
+	ut_assertok(env_set("netmask", "255.255.255.0"));
+	ut_assertok(env_set("ip6addr", "2001:db8:1::10/64"));
+	ut_assertok(net_lwip_start(&test->net, NET_LWIP_ADDR_ENV_STRICT));
+	ut_assertok(net_lwip_ip6_start(&test->net));
+	ut_assertok(run_command("ping6 2001:db8:1::2", 0));
+	udp = udp_new_ip_type(IPADDR_TYPE_V6);
+	ut_assertnonnull(udp);
+	ut_asserteq(ERR_OK, udp_bind(udp, netif_ip_addr6(test->net.netif, 1), 0));
+
+	ip6addr_aton("2001:db8:1::99", &dest6);
+	ip_addr_copy_from_ip6(dest, dest6);
+	packet = pbuf_alloc(PBUF_RAW, 1, PBUF_RAM);
+	ut_assertnonnull(packet);
+	*(u8 *)packet->payload = 0;
+	packet->flags |= PBUF_FLAG_NO_NEIGHBOR_QUEUE;
+	ret = udp_sendto_if(udp, packet, &dest, 1234, test->net.netif);
+	pbuf_free(packet);
+	ut_asserteq(ERR_WOULDBLOCK, ret);
+
+	for (unsigned int i = 0; i < LWIP_ND6_NUM_NEIGHBORS; i++) {
+		if (neighbor_cache[i].state != ND6_NO_ENTRY &&
+		    ip6_addr_eq(&neighbor_cache[i].next_hop_address, &dest6)) {
+			neighbor = i;
+			break;
+		}
+	}
+	ut_assert(neighbor >= 0);
+	ut_assertnull(neighbor_cache[neighbor].q);
+
+	packet = pbuf_alloc(PBUF_RAW, 1, PBUF_RAM);
+	ut_assertnonnull(packet);
+	*(u8 *)packet->payload = 0;
+	ut_asserteq(ERR_OK, udp_sendto_if(udp, packet, &dest, 1234,
+					 test->net.netif));
+	pbuf_free(packet);
+	ut_assertnonnull(neighbor_cache[neighbor].q);
+	udp_remove(udp);
+
+	udp = udp_new_ip_type(IPADDR_TYPE_V4);
+	ut_assertnonnull(udp);
+	IP_ADDR4(&source, 192, 0, 2, 10);
+	ut_asserteq(ERR_OK, udp_bind(udp, &source, 0));
+	IP_ADDR4(&dest, 192, 0, 2, 99);
+	packet = pbuf_alloc(PBUF_RAW, 1, PBUF_RAM);
+	ut_assertnonnull(packet);
+	*(u8 *)packet->payload = 0;
+	packet->flags |= PBUF_FLAG_NO_NEIGHBOR_QUEUE;
+	ret = udp_sendto_if(udp, packet, &dest, 1234, test->net.netif);
+	pbuf_free(packet);
+	ut_asserteq(ERR_WOULDBLOCK, ret);
+
+	packet = pbuf_alloc(PBUF_RAW, 1, PBUF_RAM);
+	ut_assertnonnull(packet);
+	*(u8 *)packet->payload = 0;
+	ut_asserteq(ERR_OK, udp_sendto_if(udp, packet, &dest, 1234,
+					 test->net.netif));
+	pbuf_free(packet);
+	udp_remove(udp);
+
+	return 0;
+}
+
 static int ip6_test_dad(struct unit_test_state *uts, struct ip6_test *test)
 {
 	test->conflict = true;
@@ -3244,6 +3318,12 @@ static int dm_test_lwip_ip6_ping(struct unit_test_state *uts)
 	return ip6_test_run(uts, ip6_test_ping);
 }
 DM_TEST(dm_test_lwip_ip6_ping, UTF_SCAN_FDT);
+
+static int dm_test_lwip_ip6_no_neighbor_queue(struct unit_test_state *uts)
+{
+	return ip6_test_run(uts, ip6_test_no_neighbor_queue);
+}
+DM_TEST(dm_test_lwip_ip6_no_neighbor_queue, UTF_SCAN_FDT);
 
 static int dm_test_lwip_ip6_dad(struct unit_test_state *uts)
 {

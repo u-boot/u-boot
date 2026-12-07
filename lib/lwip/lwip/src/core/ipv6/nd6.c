@@ -2395,6 +2395,10 @@ nd6_get_next_hop_addr_or_queue(struct netif *netif, struct pbuf *q, const ip6_ad
 
   /* We should queue packet on this interface. */
   *hwaddrp = NULL;
+  if (q && (q->flags & PBUF_FLAG_NO_NEIGHBOR_QUEUE)) {
+    return ERR_WOULDBLOCK;
+  }
+
   return nd6_queue_packet(i, q);
 }
 
