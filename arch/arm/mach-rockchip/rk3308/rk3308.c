@@ -4,6 +4,7 @@
  */
 #include <init.h>
 #include <asm/armv8/mmu.h>
+#include <asm/gic.h>
 #include <asm/arch-rockchip/bootrom.h>
 #include <asm/arch-rockchip/cru_rk3308.h>
 #include <asm/arch-rockchip/grf_rk3308.h>
@@ -36,6 +37,10 @@ struct mm_region *mem_map = rk3308_mem_map;
 #define GRF_BASE	0xff000000
 #define SGRF_BASE	0xff2b0000
 #define CRU_BASE	0xff500000
+#define GICD_BASE	0xff581000
+#define GICC_BASE	0xff582000
+#define GICC_CTLR_EOIMODES	BIT(9)
+#define RK3308_USB_OTG_INTID	98	/* GIC_SPI 66 + 32 */
 
 enum {
 	GPIO4D3_SHIFT           = 6,
@@ -154,6 +159,40 @@ int arch_cpu_init(void)
 	clrsetbits_le32(&cru->glb_rst_con, 0x3, 0x3);
 
 	return 0;
+}
+
+void spl_soc_prepare_for_boot(void)
+{
+	void __iomem *gicd = (void *)GICD_BASE;
+	void __iomem *gicc = (void *)GICC_BASE;
+	u32 reg = GICD_ISACTIVERn + (RK3308_USB_OTG_INTID / 32) * 4;
+	u32 bit = BIT(RK3308_USB_OTG_INTID % 32);
+	u32 lines, i;
+
+	if (!IS_ENABLED(CONFIG_SPL_BUILD))
+		return;
+
+	/*
+	 * On USB Maskrom (0x0472) boot, the RK3308 BootROM jumps to SPL from
+	 * inside its DWC2 USB IRQ handler (INTID 98) without issuing GICC_EOIR.
+	 * Retire the active IRQ and clear GIC-400 state before entering BL31.
+	 */
+	if (!(readl(gicd + reg) & bit))
+		return;
+
+	writel(RK3308_USB_OTG_INTID, gicc + GICC_EOIR);
+	if (readl(gicc + GICC_CTLR) & GICC_CTLR_EOIMODES)
+		writel(RK3308_USB_OTG_INTID, gicc + GICC_DIR);
+
+	lines = (readl(gicd + GICD_TYPER) & 0x1f) + 1;
+	for (i = 0; i < lines; i++) {
+		writel(0xffffffff, gicd + GICD_ICENABLERn + i * 4);
+		writel(0xffffffff, gicd + GICD_ICPENDRn + i * 4);
+		writel(0xffffffff, gicd + GICD_ICACTIVERn + i * 4);
+	}
+
+	writel(0, gicc + GICC_APRn);
+	writel(0, gicc + GICC_NSAPRn);
 }
 #endif
 

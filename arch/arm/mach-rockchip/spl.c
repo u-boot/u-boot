@@ -145,8 +145,14 @@ void board_init_f(ulong dummy)
 	preloader_console_init();
 }
 
+__weak void spl_soc_prepare_for_boot(void)
+{
+}
+
 void spl_board_prepare_for_boot(void)
 {
+	spl_soc_prepare_for_boot();
+
 	if (!IS_ENABLED(CONFIG_ARM64) || CONFIG_IS_ENABLED(SYS_DCACHE_OFF))
 		return;
 
