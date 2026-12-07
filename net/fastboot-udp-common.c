@@ -5,7 +5,9 @@
 
 #include <command.h>
 #include <fastboot.h>
+#include <fastboot-internal.h>
 #include <net.h>
+#include <asm/unaligned.h>
 #include <net/fastboot_udp.h>
 #include <linux/printk.h>
 
@@ -27,8 +29,12 @@ struct __packed fastboot_header {
 
 /* Sequence number sent for every packet */
 static unsigned short sequence_number = 1;
-static const unsigned short packet_size = PACKET_SIZE;
+static unsigned short packet_size;
 static const unsigned short udp_version = 1;
+static bool initialized;
+static char command[FASTBOOT_COMMAND_LEN];
+static int cmd = -1;
+static bool pending_command;
 
 static uchar tx_packet[PACKET_SIZE];
 
@@ -112,9 +118,6 @@ static void fastboot_send(struct fastboot_header header, char *fastboot_data,
 	const char *error_msg = "An error occurred.";
 	short tmp;
 	struct fastboot_header response_header = header;
-	static char command[FASTBOOT_COMMAND_LEN];
-	static int cmd = -1;
-	static bool pending_command;
 	char response[FASTBOOT_RESPONSE_LEN] = {0};
 
 	/*
@@ -141,6 +144,12 @@ static void fastboot_send(struct fastboot_header header, char *fastboot_data,
 		packet += sizeof(tmp);
 		break;
 	case FASTBOOT_INIT:
+		if (cmd == FASTBOOT_COMMAND_DOWNLOAD)
+			fastboot_download_reset();
+		cmd = -1;
+		pending_command = false;
+		packet_size = min_t(u16, PACKET_SIZE, get_unaligned_be16(fastboot_data + 2));
+		initialized = true;
 		tmp = htons(udp_version);
 		memcpy(packet, &tmp, sizeof(tmp));
 		packet += sizeof(tmp);
@@ -238,6 +247,11 @@ void fastboot_udp_input(uchar *packet, unsigned int len)
 	header.seq = ntohs(header.seq);
 	packet += sizeof(header);
 	len -= sizeof(header);
+	if (header.id == FASTBOOT_INIT &&
+	    (len != 4 || !get_unaligned_be16(packet) || get_unaligned_be16(packet + 2) < 512))
+		return;
+	if (header.id == FASTBOOT_FASTBOOT && (!initialized || len + sizeof(header) > packet_size))
+		return;
 
 	switch (header.id) {
 	case FASTBOOT_QUERY:
@@ -252,7 +266,8 @@ void fastboot_udp_input(uchar *packet, unsigned int len)
 			fastboot_send(header, fastboot_data,
 				      fastboot_data_len, 0);
 			sequence_number++;
-		} else if (header.seq == sequence_number - 1) {
+		} else if (last_packet_len && header.seq == (u16)(sequence_number - 1) &&
+			   header.id == last_packet[0]) {
 			/* Retransmit last sent packet */
 			fastboot_send(header, fastboot_data,
 				      fastboot_data_len, 1);
@@ -268,6 +283,11 @@ void fastboot_udp_input(uchar *packet, unsigned int len)
 
 void fastboot_udp_init(void)
 {
+	sequence_number = 1;
+	last_packet_len = 0;
+	initialized = false;
+	pending_command = false;
+	cmd = -1;
 	if (IS_ENABLED(CONFIG_FASTBOOT_FLASH))
 		fastboot_set_progress_callback(fastboot_timed_send_info);
 }
