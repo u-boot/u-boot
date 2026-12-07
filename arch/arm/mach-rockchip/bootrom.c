@@ -3,6 +3,7 @@
  * Copyright (c) 2017 Google, Inc
  */
 
+#include <config.h>
 #include <hang.h>
 #include <setjmp.h>
 #include <asm/arch-rockchip/bootrom.h>
@@ -30,6 +31,17 @@ void back_to_bootrom(enum rockchip_bootrom_cmd brom_cmd)
 	_back_to_bootrom(brom_cmd);
 }
 
+static bool is_brom_usb_boot(void)
+{
+#ifdef CFG_IRAM_BASE
+	u32 bootsource_id = readl(BROM_BOOTSOURCE_ID_ADDR);
+
+	return bootsource_id == BROM_BOOTSOURCE_USB || bootsource_id == 0x81;
+#else
+	return false;
+#endif
+}
+
 /*
  * we back to bootrom download mode if get a
  * BOOT_BROM_DOWNLOAD flag in boot mode register
@@ -51,7 +63,7 @@ static bool check_back_to_brom_dnl_flag(void)
 		boot_mode = readl(CONFIG_ROCKCHIP_BOOT_MODE_REG);
 		if (boot_mode == BOOT_BROM_DOWNLOAD) {
 			writel(0, CONFIG_ROCKCHIP_BOOT_MODE_REG);
-			return true;
+			return !is_brom_usb_boot();
 		}
 	}
 
