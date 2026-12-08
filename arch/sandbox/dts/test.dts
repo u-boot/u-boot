@@ -854,6 +854,11 @@
 				linaro,sandbox-channel-id = <0x14>;
 			};
 
+			sensor_scmi: protocol@15 {
+				reg = <0x15>;
+				#thermal-sensor-cells = <1>;
+			};
+
 			reset_scmi: protocol@16 {
 				reg = <0x16>;
 				#reset-cells = <1>;
@@ -2250,6 +2255,35 @@
 
 	thermal {
 		compatible = "sandbox,thermal";
+	};
+
+	/* Inert provider: leave the original sandbox thermal fixture untouched. */
+	scmi_test_foreign_thermal: scmi-test-foreign-thermal {
+		#thermal-sensor-cells = <1>;
+	};
+
+	thermal-zones {
+		scmi-test-high-bit {
+			polling-delay = <0>;
+			polling-delay-passive = <0>;
+			thermal-sensors = <&sensor_scmi 0x80000002>;
+		};
+
+		scmi-test-second {
+			polling-delay = <0>;
+			polling-delay-passive = <0>;
+			thermal-sensors = <&sensor_scmi 7>;
+		};
+
+		scmi-test-disabled {
+			/* A matching provider must not bind a disabled zone. */
+			status = "disabled";
+			thermal-sensors = <&sensor_scmi 0x80000002>;
+		};
+
+		scmi-test-foreign {
+			thermal-sensors = <&scmi_test_foreign_thermal 7>;
+		};
 	};
 
 	fwu-mdata {

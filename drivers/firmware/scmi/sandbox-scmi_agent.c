@@ -12,6 +12,7 @@
 #include <scmi_protocols.h>
 #include <asm/io.h>
 #include <asm/scmi_test.h>
+#include <asm/unaligned.h>
 #include <dm/device_compat.h>
 #include <linux/bitfield.h>
 #include <linux/kernel.h>
@@ -67,6 +68,9 @@ struct scmi_channel {
 static u8 protocols[] = {
 	CONFIG_IS_ENABLED(SCMI_POWER_DOMAIN, (SCMI_PROTOCOL_ID_POWER_DOMAIN,))
 	CONFIG_IS_ENABLED(CLK_SCMI, (SCMI_PROTOCOL_ID_CLOCK,))
+#if CONFIG_IS_ENABLED(SCMI_SENSOR)
+	SCMI_PROTOCOL_ID_SENSOR,
+#endif
 	CONFIG_IS_ENABLED(RESET_SCMI, (SCMI_PROTOCOL_ID_RESET_DOMAIN,))
 	CONFIG_IS_ENABLED(DM_REGULATOR_SCMI, (SCMI_PROTOCOL_ID_VOLTAGE_DOMAIN,))
 };
@@ -1161,6 +1165,168 @@ static int sandbox_scmi_voltd_level_get(struct udevice *dev,
 	return 0;
 }
 
+/* Sensor protocol. Use wire offsets, not host structure sizes/alignment. */
+#define SANDBOX_SCMI_SENSOR_PAYLOAD_SIZE 100
+
+static size_t sandbox_scmi_sensor_desc_size(struct sandbox_scmi_sensor *sensor,
+					    bool legacy)
+{
+	if (legacy || !(sensor->attr_low & BIT(8)))
+		return 28;
+
+	return sensor->attr_high & BIT(8) ? 32 : 52;
+}
+
+static int sandbox_scmi_sensor_reply(struct scmi_msg *msg, s32 status,
+				     size_t size)
+{
+	if (!msg->out_msg || msg->out_msg_sz < size)
+		return -EINVAL;
+	put_unaligned_le32(status, msg->out_msg);
+	msg->out_msg_sz = size;
+
+	return 0;
+}
+
+static int sandbox_scmi_sensor_process(struct udevice *dev, struct scmi_msg *msg)
+{
+	struct sandbox_scmi_agent *agent = dev_get_priv(dev);
+	struct sandbox_scmi_sensor *sensor = NULL;
+	u8 *out = msg->out_msg;
+	size_t size, offset;
+	u32 id = 0, count, i, index;
+	bool legacy = agent->sensor_version == 0x10000;
+
+	if (!out || msg->out_msg_sz < 4)
+		return -EINVAL;
+	if (msg->message_id == SCMI_SENSOR_DESCRIPTION_GET ||
+	    msg->message_id == SCMI_SENSOR_READING_GET ||
+	    msg->message_id == SCMI_SENSOR_CONFIG_GET ||
+	    msg->message_id == SCMI_SENSOR_CONFIG_SET) {
+		if (!msg->in_msg || msg->in_msg_sz < 4)
+			return -EINVAL;
+		id = get_unaligned_le32(msg->in_msg);
+	}
+	/* Count configuration attempts to check skipped and failed requests. */
+	if (msg->message_id == SCMI_SENSOR_CONFIG_GET)
+		agent->sensor_config_get_calls++;
+	else if (msg->message_id == SCMI_SENSOR_CONFIG_SET)
+		agent->sensor_config_set_calls++;
+	/* Model the original SMT transmit check for a 128-byte channel. */
+	if (msg->out_msg_sz > SANDBOX_SCMI_SENSOR_PAYLOAD_SIZE)
+		return -ETOOSMALL;
+	if (msg->message_id == agent->sensor_fault_command) {
+		if (agent->sensor_transport_error)
+			return agent->sensor_transport_error;
+		if (agent->sensor_status || agent->sensor_short_reply)
+			return sandbox_scmi_sensor_reply(msg, agent->sensor_status, 4);
+	}
+	for (i = 0; i < SANDBOX_SCMI_SENSOR_COUNT; i++) {
+		if (agent->sensor[i].id == id)
+			sensor = &agent->sensor[i];
+	}
+	switch (msg->message_id) {
+	case SCMI_PROTOCOL_VERSION:
+		if (msg->out_msg_sz < 8)
+			return -EINVAL;
+		put_unaligned_le32(agent->sensor_version, out + 4);
+		return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, 8);
+	case SCMI_PROTOCOL_ATTRIBUTES:
+		size = 20;
+		if (msg->out_msg_sz < size)
+			return -EINVAL;
+		memset(out, 0, size);
+		put_unaligned_le16(SANDBOX_SCMI_SENSOR_COUNT, out + 4);
+		return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, size);
+	case SCMI_SENSOR_DESCRIPTION_GET:
+		index = id;
+		if (index >= SANDBOX_SCMI_SENSOR_COUNT)
+			return sandbox_scmi_sensor_reply(msg, SCMI_INVALID_PARAMETERS, 4);
+		/* Firmware selects the page, independently of client capacity. */
+		size = 8;
+		count = 0;
+		for (i = index; i < SANDBOX_SCMI_SENSOR_COUNT &&
+		     count < agent->sensor_page_max_desc; i++) {
+			offset = sandbox_scmi_sensor_desc_size(&agent->sensor[i], legacy);
+			if (offset > SANDBOX_SCMI_SENSOR_PAYLOAD_SIZE - size)
+				break;
+			size += offset;
+			count++;
+		}
+		if (msg->out_msg_sz < size)
+			return -ETOOSMALL;
+		memset(out, 0, size);
+		if (agent->sensor_page == SANDBOX_SCMI_SENSOR_PAGE_ZERO) {
+			put_unaligned_le32((SANDBOX_SCMI_SENSOR_COUNT - index) << 16,
+					   out + 4);
+			return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, 8);
+		}
+		put_unaligned_le32(count |
+			((SANDBOX_SCMI_SENSOR_COUNT - index - count) << 16), out + 4);
+		offset = 8;
+		for (i = index; i < index + count; i++) {
+			sensor = &agent->sensor[i];
+			put_unaligned_le32(sensor->id, out + offset);
+			put_unaligned_le32(sensor->attr_low, out + offset + 4);
+			put_unaligned_le32(sensor->attr_high, out + offset + 8);
+			memcpy(out + offset + 12, sensor->name, 16);
+			offset += 28;
+			/* LOW[8] extended; HIGH[8] axes, HIGH[21:16] axis count. */
+			if (!legacy && (sensor->attr_low & BIT(8))) {
+				put_unaligned_le32(123, out + offset);
+				offset += 4;
+				if (!(sensor->attr_high & BIT(8))) {
+					put_unaligned_le32(456, out + offset);
+					put_unaligned_le64(-40000LL, out + offset + 4);
+					put_unaligned_le64(125000, out + offset + 12);
+					offset += 20;
+				}
+			}
+		}
+		if (agent->sensor_page == SANDBOX_SCMI_SENSOR_PAGE_TRUNCATED)
+			offset--;
+		if (agent->sensor_page == SANDBOX_SCMI_SENSOR_PAGE_REMAINING)
+			put_unaligned_le32(count | (7 << 16), out + 4);
+		return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, offset);
+	case SCMI_SENSOR_READING_GET:
+		if (msg->in_msg_sz != 8 || get_unaligned_le32(msg->in_msg + 4))
+			return sandbox_scmi_sensor_reply(msg, SCMI_INVALID_PARAMETERS, 4);
+		if (!sensor)
+			return sandbox_scmi_sensor_reply(msg, SCMI_NOT_FOUND, 4);
+		size = legacy ? 12 : 20;
+		if (msg->out_msg_sz < size)
+			return -EINVAL;
+		put_unaligned_le64(sensor->value, out + 4);
+		if (!legacy)
+			put_unaligned_le64(0x123456789abcdef0ULL, out + 12);
+		return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, size);
+	case SCMI_SENSOR_CONFIG_GET:
+	case SCMI_SENSOR_CONFIG_SET:
+		if (legacy)
+			return sandbox_scmi_sensor_reply(msg, SCMI_NOT_SUPPORTED, 4);
+		if (!sensor)
+			return sandbox_scmi_sensor_reply(msg, SCMI_NOT_FOUND, 4);
+		if (msg->message_id == SCMI_SENSOR_CONFIG_GET) {
+			if (msg->out_msg_sz < 8)
+				return -EINVAL;
+			put_unaligned_le32(sensor->config, out + 4);
+			return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, 8);
+		}
+		if (msg->in_msg_sz != 8)
+			return -EINVAL;
+		agent->sensor_config_wire = get_unaligned_le32(msg->in_msg + 4);
+		/* A zero interval requests no change to the effective interval. */
+		if (agent->sensor_config_wire & GENMASK(31, 11))
+			sensor->config = agent->sensor_config_wire;
+		else
+			sensor->config = (sensor->config & GENMASK(31, 11)) |
+					 (agent->sensor_config_wire & GENMASK(1, 0));
+		return sandbox_scmi_sensor_reply(msg, SCMI_SUCCESS, 4);
+	default:
+		return sandbox_scmi_sensor_reply(msg, SCMI_NOT_SUPPORTED, 4);
+	}
+}
+
 /**
  * sandbox_scmi_of_get_channel - assigne a channel
  * @dev:	SCMI agent device
@@ -1356,9 +1522,12 @@ static int sandbox_scmi_test_process_msg(struct udevice *dev,
 			break;
 		}
 		break;
+	case SCMI_PROTOCOL_ID_SENSOR:
+		if (!CONFIG_IS_ENABLED(SCMI_SENSOR))
+			return sandbox_scmi_sensor_reply(msg, SCMI_NOT_SUPPORTED, 4);
+		return sandbox_scmi_sensor_process(dev, msg);
 	case SCMI_PROTOCOL_ID_SYSTEM:
 	case SCMI_PROTOCOL_ID_PERF:
-	case SCMI_PROTOCOL_ID_SENSOR:
 		return sandbox_proto_not_supported(msg);
 	default:
 		break;
@@ -1396,6 +1565,21 @@ static int sandbox_scmi_test_probe(struct udevice *dev)
 		.reset_count = ARRAY_SIZE(scmi_reset),
 		.voltd = scmi_voltd,
 		.voltd_count = ARRAY_SIZE(scmi_voltd),
+		.sensor_version = 0x30000,
+		.sensor_page_max_desc = 2,
+		.sensor = {
+			{ .id = 0x80000001, .attr_high = 5 | (29 << 11),
+			  .name = "voltage", .value = 3300 },
+			{ .id = 0xffffffff, .attr_low = BIT(8),
+			  .attr_high = 2 | BIT(8) | (3 << 16),
+			  .name = "axis-temperature" },
+			{ .id = 0x80000002, .attr_low = BIT(8),
+			  .attr_high = 2 | (28 << 11),
+			  .name = "temperature", .value = -123456,
+			  .config = BIT(1) | (9 << 16) },
+			{ .id = 7, .attr_high = 2, .name = "second-temp",
+			  .value = 99 },
+		},
 	};
 
 	debug_print_agent_state(dev, "probed");

@@ -18,6 +18,8 @@
 #include <scmi_agent.h>
 #include <scmi_agent-uclass.h>
 #include <scmi_protocols.h>
+#include <scmi_sensor.h>
+#include <thermal.h>
 #include <stdio.h>
 #include <asm/scmi_test.h>
 #include <dm/device-internal.h>
@@ -223,9 +225,11 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 	 * This estimation is correct as far as a corresponding
 	 * protocol support is added to sandbox fake serer.
 	 */
-	if (CONFIG_IS_ENABLED(POWER_DOMAIN))
+	if (CONFIG_IS_ENABLED(SCMI_POWER_DOMAIN))
 		num_proto++;
 	if (CONFIG_IS_ENABLED(CLK_SCMI))
+		num_proto++;
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR))
 		num_proto++;
 	if (CONFIG_IS_ENABLED(RESET_SCMI))
 		num_proto++;
@@ -248,6 +252,8 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 		ut_assert_nextline("      Power domain management");
 	if (CONFIG_IS_ENABLED(CLK_SCMI))
 		ut_assert_nextline("      Clock management");
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR))
+		ut_assert_nextline("      Sensor management");
 	if (CONFIG_IS_ENABLED(RESET_SCMI))
 		ut_assert_nextline("      Reset domain management");
 	if (CONFIG_IS_ENABLED(DM_REGULATOR_SCMI))
@@ -321,6 +327,10 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 		ut_assert_nextline("                      - bit 30: Clock parent control");
 		ut_assert_nextline("                      - bit 31: Clock state control");
 
+	}
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR)) {
+		ut_assert_nextline("      Sensor management");
+		ut_assert_nextline("          Version: 0x00030000");
 	}
 	if (CONFIG_IS_ENABLED(RESET_SCMI)) {
 		ut_assert_nextline("      Reset domain management");
@@ -543,6 +553,65 @@ static int dm_test_scmi_clocks(struct unit_test_state *uts)
 	return release_sandbox_scmi_test_devices(uts, dev);
 }
 DM_TEST(dm_test_scmi_clocks, UTF_SCAN_FDT);
+
+static int dm_test_scmi_sensor(struct unit_test_state *uts)
+{
+	struct sandbox_scmi_agent *agent;
+	struct scmi_sensor_info info;
+	struct udevice *agent_dev, *sensor, *dev;
+	s64 value;
+	u32 config;
+	u16 count;
+	int ret;
+
+	if (!CONFIG_IS_ENABLED(SCMI_SENSOR))
+		return -EAGAIN;
+
+	ret = load_sandbox_scmi_test_devices(uts, &agent, &dev);
+	if (ret)
+		return ret;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_SCMI_AGENT, "scmi",
+					      &agent_dev));
+	sensor = scmi_get_protocol(agent_dev, SCMI_PROTOCOL_ID_SENSOR);
+	ut_assertnonnull(sensor);
+	ut_assertok(device_probe(sensor));
+
+	/* Test sensor discovery and a scalar reading */
+	ut_assertok(scmi_sensor_get_count(sensor, &count));
+	ut_asserteq(SANDBOX_SCMI_SENSOR_COUNT, count);
+	ut_assertok(scmi_sensor_get_info(sensor, 2, &info));
+	ut_asserteq(agent->sensor[2].id, info.id);
+	ut_asserteq_str("temperature", info.name);
+	ut_asserteq(SCMI_SENSOR_TYPE_CELSIUS, info.type);
+	ut_assertok(scmi_sensor_read(sensor, &info, &value));
+	ut_assert(value == agent->sensor[2].value);
+
+	/* Test sensor enablement */
+	ut_assertok(scmi_sensor_config_get(sensor, info.id, &config));
+	ut_assert(!(agent->sensor[2].config & BIT(0)));
+	ut_assertok(scmi_sensor_enable(sensor, info.id));
+	ut_assert(agent->sensor[2].config & BIT(0));
+
+	if (CONFIG_IS_ENABLED(SCMI_THERMAL)) {
+		struct udevice *thermal;
+		int temp;
+
+		/* Test the DT-selected thermal zone and millidegree conversion */
+		ut_assertok(uclass_get_device_by_name(UCLASS_THERMAL,
+						      "scmi-test-high-bit", &thermal));
+		ut_assertok(thermal_get_temp(thermal, &temp));
+		ut_asserteq(-12345, temp);
+	}
+
+	/* Restore the original configuration for further tests */
+	ut_assertok(scmi_sensor_config_set(sensor, info.id, config));
+	ut_asserteq(config, agent->sensor[2].config);
+
+	return release_sandbox_scmi_test_devices(uts, dev);
+}
+
+DM_TEST(dm_test_scmi_sensor, UTF_SCAN_FDT);
 
 static int dm_test_scmi_resets(struct unit_test_state *uts)
 {
