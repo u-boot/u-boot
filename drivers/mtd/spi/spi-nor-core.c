@@ -30,6 +30,7 @@
 #include <mtd/cfi_flash.h>
 #include <spi-mem.h>
 #include <spi.h>
+#include <u-boot/schedule.h>
 
 #include "sf_internal.h"
 
@@ -654,6 +655,7 @@ static int spi_nor_wait_till_ready_with_timeout(struct spi_nor *nor,
 	timebase = get_timer(0);
 
 	while (get_timer(timebase) < timeout) {
+		schedule();
 		ret = spi_nor_ready(nor);
 		if (ret < 0)
 			return ret;
