@@ -8,6 +8,7 @@
 #include <scmi_agent-uclass.h>
 #include <scmi_sensor.h>
 #include <asm/unaligned.h>
+#include <dm/lists.h>
 #include <linux/errno.h>
 
 /*
@@ -296,6 +297,15 @@ int scmi_sensor_enable(struct udevice *dev, u32 id)
 	return scmi_sensor_config_set(dev, id, config);
 }
 
+static int scmi_sensor_bind(struct udevice *dev)
+{
+	if (IS_ENABLED(CONFIG_SCMI_THERMAL))
+		device_bind_driver(dev, "scmi_thermal_zones",
+				   "scmi_thermal_zones", NULL);
+
+	return 0;
+}
+
 static int scmi_sensor_probe(struct udevice *dev)
 {
 	struct scmi_sensor_priv *priv = dev_get_priv(dev);
@@ -322,6 +332,7 @@ static int scmi_sensor_probe(struct udevice *dev)
 U_BOOT_DRIVER(scmi_sensor) = {
 	.name = "scmi_sensor",
 	.id = UCLASS_NOP,
+	.bind = scmi_sensor_bind,
 	.probe = scmi_sensor_probe,
 	.flags = DM_FLAG_PRE_RELOC,
 	.priv_auto = sizeof(struct scmi_sensor_priv),

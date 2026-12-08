@@ -8,6 +8,18 @@ config DM_THERMAL
 
 if DM_THERMAL
 
+config SCMI_THERMAL
+	bool "Thermal adapter for SCMI sensors"
+	depends on SCMI_FIRMWARE
+	select SCMI_SENSOR
+	help
+	  Bind enabled /thermal-zones nodes directly under their SCMI sensor
+	  protocol device. The provider needs #thermal-sensor-cells = <1>, and
+	  each zone must reference one SCMI sensor ID in thermal-sensors.
+	  At probe time, discover that ID, require a scalar Celsius sensor and
+	  enable it. Readings are in millidegrees Celsius. Missing zones create
+	  no thermal devices; other sensor types remain usable through SCMI.
+
 config IMX_THERMAL
 	bool "Temperature sensor driver for Freescale i.MX SoCs"
 	depends on MX6 || MX7
