@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2015-2019, Arm Limited and Contributors. All rights reserved.
  * Copyright (C) 2019-2020, Linaro Limited
+ * Copyright 2026 NXP
  */
 #ifndef _SCMI_PROTOCOLS_H
 #define _SCMI_PROTOCOLS_H
@@ -1630,5 +1631,73 @@ int scmi_voltd_protocol_attrs(struct udevice *dev, int *num_voltdoms);
  * Return: 0 on success, error code on failure
  */
 int scmi_voltd_attrs(struct udevice *dev, u32 domain_id, u32 *attributes, u8 **name);
+
+/* SCMI Sensor Management Protocol (versions 1.0, 2.x and 3.x). */
+enum scmi_sensor_message_id {
+	SCMI_SENSOR_DESCRIPTION_GET = 0x3,
+	SCMI_SENSOR_READING_GET = 0x6,
+	SCMI_SENSOR_AXIS_DESCRIPTION_GET = 0x7,
+	SCMI_SENSOR_CONFIG_GET = 0x9,
+	SCMI_SENSOR_CONFIG_SET = 0xa,
+};
+
+#define SCMI_SENSOR_NAME_LEN		16
+#define SCMI_SENSOR_TYPE_CELSIUS		2
+#define SCMI_SENSOR_EXT_ATTRS		BIT(8)
+#define SCMI_SENSOR_HAS_AXES		BIT(8)
+#define SCMI_SENSOR_CFG_ENABLE		BIT(0)
+#define SCMI_SENSOR_CFG_TIMESTAMP	BIT(1)
+
+struct scmi_sensor_protocol_attrs_out {
+	s32 status;
+	u16 num_sensors;
+	u8 max_requests;
+	u8 reserved;
+	u32 reg_addr_low;
+	u32 reg_addr_high;
+	u32 reg_size;
+};
+
+/* Only the fixed prefix: optional fields must be decoded by version/flags. */
+struct scmi_sensor_desc {
+	u32 id;
+	u32 attr_low;
+	u32 attr_high;
+	char name[SCMI_SENSOR_NAME_LEN];
+};
+
+struct scmi_sensor_description_in {
+	u32 index;
+};
+
+struct scmi_sensor_description_out {
+	s32 status;
+	u32 flags; /* returned count [11:0], remaining count [31:16] */
+	u8 descriptors[];
+};
+
+struct scmi_sensor_reading_in {
+	u32 id;
+	u32 flags;
+};
+
+/* v1.0 ends after value_high; modern scalar replies also have a timestamp. */
+struct scmi_sensor_reading_out {
+	s32 status;
+	u32 value_low;
+	u32 value_high;
+	u32 timestamp_low;
+	u32 timestamp_high;
+};
+
+struct scmi_sensor_config_in {
+	u32 id;
+	u32 config;
+};
+
+struct scmi_sensor_config_out {
+	s32 status;
+	u32 config;
+};
 
 #endif /* _SCMI_PROTOCOLS_H */

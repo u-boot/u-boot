@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
 /*
  * Copyright (C) 2019-2020 Linaro Limited.
+ * Copyright 2026 NXP
  */
 #ifndef _SCMI_AGENT_UCLASS_H
 #define _SCMI_AGENT_UCLASS_H
@@ -28,6 +29,7 @@ struct scmi_channel;
  * @resetdom_dev:	SCMI reset domain protocol device
  * @voltagedom_dev:	SCMI voltage domain protocol device
  * @pinctrl_dev:	SCMI pin control protocol device
+ * @sensor_dev:		SCMI sensor protocol device
  */
 struct scmi_agent_priv {
 	u32 version;
@@ -54,6 +56,9 @@ struct scmi_agent_priv {
 #endif
 #if IS_ENABLED(CONFIG_PINCTRL_SCMI) || IS_ENABLED(CONFIG_PINCTRL_IMX_SCMI)
 	struct udevice *pinctrl_dev;
+#endif
+#if IS_ENABLED(CONFIG_SCMI_SENSOR)
+	struct udevice *sensor_dev;
 #endif
 #if IS_ENABLED(CONFIG_SCMI_ID_VENDOR_80)
 	struct udevice *vendor_dev_80;
