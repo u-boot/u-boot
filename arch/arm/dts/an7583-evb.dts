@@ -70,11 +70,19 @@
 	status = "okay";
 };
 
+&pon_pcs {
+	status = "okay";
+};
+
 &gdm2 {
 	status = "okay";
 
 	managed = "in-band-status";
 	phy-mode = "usxgmii";
+};
+
+&eth_pcs {
+	status = "okay";
 };
 
 &gdm3 {

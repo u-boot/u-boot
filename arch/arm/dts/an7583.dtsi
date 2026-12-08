@@ -166,6 +166,7 @@
 			reset-names = "mac", "phy", "xfi";
 
 			airoha,scu = <&scuclk>;
+			status = "disabled";
 		};
 
 		eth_pcs: pcs@1fa09000 {
@@ -187,6 +188,7 @@
 			reset-names = "mac", "phy";
 
 			airoha,scu = <&scuclk>;
+			status = "disabled";
 		};
 
 		eth: ethernet@1fb50000 {
