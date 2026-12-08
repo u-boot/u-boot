@@ -255,7 +255,7 @@
 		};
 
 		scuclk: system-controller@1fb00000 {
-			compatible = "airoha,an7583-scu", "simple-mfd";
+			compatible = "airoha,an7583-scu", "syscon";
 			reg = <0x0 0x1fb00000 0x0 0x970>;
 
 			#address-cells = <1>;
