@@ -118,6 +118,7 @@ ifeq ($(CONFIG_ARM64),y)
 # aarch64-linux-none toolchain selects 64K granules) and we end up wasting
 # a lot of space in ELFs with MMU_PGPROT enabled.
 LDFLAGS_u-boot += -z common-page-size=0x1000 -z max-page-size=0x1000
+LDFLAGS_u-boot += $(call ld-option, --hash-style=gnu)
 endif
 
 #

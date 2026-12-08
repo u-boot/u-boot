@@ -142,27 +142,27 @@ SECTIONS
 	. = ALIGN(8);
 	__image_copy_end = .;
 
-	.rela.dyn ALIGN(8) : {
-		__rel_dyn_start = .;
-		*(.rela*)
-		__rel_dyn_end = .;
-		. = ALIGN(8);
-	}
-
-	_end = .;
-
 	/*
 	 * arch/arm/lib/crt0_64.S assumes __bss_start - __bss_end % 8 == 0
 	 */
-	.bss ADDR(.rela.dyn) (OVERLAY) : {
-		__bss_start = .;
-		*(.bss*)
-		. = ALIGN(8);
-		__bss_end = .;
+	OVERLAY : {
+		.rela.dyn {
+			__rel_dyn_start = .;
+			*(.rela*)
+			__rel_dyn_end = .;
+			. = ALIGN(8);
+			_end = .;
+		}
+		.bss {
+			__bss_start = .;
+			*(.bss*)
+			. = ALIGN(8);
+			__bss_end = .;
 #ifdef CONFIG_MMU_PGPROT
-		. = ALIGN(CONSTANT(COMMONPAGESIZE));
+			. = ALIGN(CONSTANT(COMMONPAGESIZE));
 #endif
-		__end_data = .;
+			__end_data = .;
+		}
 	}
 
 	/DISCARD/ : { *(.dynsym) }
