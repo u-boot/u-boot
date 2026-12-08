@@ -141,9 +141,13 @@ stages:
           export UBOOT_TRAVIS_BUILD_DIR=/tmp/tools-only
           export PYTHONPATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc/pylibfdt
           export PATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc:${PATH}
-          ./tools/buildman/buildman -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
+          set -x
+          ./tools/buildman/buildman -V -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
+          ls -l ${UBOOT_TRAVIS_BUILD_DIR}/boards.cfg
+          grep -n "tools-only" ${UBOOT_TRAVIS_BUILD_DIR}/boards.cfg
           set -ex
           export TOOLPATH="--toolpath ${UBOOT_TRAVIS_BUILD_DIR}/tools --toolpath /opt/coreboot"
+          ls -l ${PYTHONPATH}
           ./tools/binman/binman ${TOOLPATH} tool -f missing
           ./tools/binman/binman ${TOOLPATH} test
           # Avoid "Permission denied: 'cov'" error by using a temporary file
@@ -179,10 +183,14 @@ stages:
           echo "[MASTER]" >> .pylintrc
           echo "load-plugins=pylint.extensions.docparams" >> .pylintrc
           export UBOOT_TRAVIS_BUILD_DIR=/tmp/tools-only
-          ./tools/buildman/buildman -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
+          set -x
+          ./tools/buildman/buildman -V -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
+          ls -l ${UBOOT_TRAVIS_BUILD_DIR}/boards.cfg
+          grep -n "tools-only" ${UBOOT_TRAVIS_BUILD_DIR}/boards.cfg
           set -ex
           pylint --version
           export PYTHONPATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc/pylibfdt
+          ls -l ${PYTHONPATH}
           make pylint_err
 
   - job: check_packing_of_python_tools
