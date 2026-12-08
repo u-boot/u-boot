@@ -220,10 +220,15 @@ static int alloc_ctx(struct signer *ctx, const struct image_sign_info *info)
 		return -1;
 	}
 
-	ctx->hash = malloc(info->checksum->checksum_len);
+	/* No checksum when only adding the public key, e.g. fdt_add_pubkey */
+	if (info->checksum) {
+		ctx->hash = malloc(info->checksum->checksum_len);
+		if (!ctx->hash)
+			return -ENOMEM;
+	}
 	ctx->signature = malloc(info->crypto->key_len * 2);
 
-	if (!ctx->hash || !ctx->signature)
+	if (!ctx->signature)
 		return -ENOMEM;
 
 	return 0;
