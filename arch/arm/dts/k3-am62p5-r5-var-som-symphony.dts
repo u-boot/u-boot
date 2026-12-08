@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * VAR-SOM-AM62P SYMPHONY dts file for R5 SPL
+ * Copyright (C) 2023 Texas Instruments Incorporated - https://www.ti.com/
+ * Copyright (C) 2025 Variscite Ltd. - https://www.variscite.com/
+ * Copyright (C) 2026 Bootlin
+ */
+
+#include "k3-am62p5-var-som-symphony.dts"
+#include "k3-am62p5-var-som-symphony-u-boot.dtsi"
+
+#include "k3-am62p-var-som-ddr-lp4-50-1866.dtsi"
+#include "k3-am62a-ddr.dtsi"
+#include "k3-am62p5-r5.dtsi"
+
+/ {
+	aliases {
+		serial0 = &main_uart0;
+		serial1 = &main_uart1;
+	};
+};
+
+/* WKUP UART0 is used for DM firmware logs */
+&wkup_uart0 {
+	status = "okay";
+};
+
+/* Main UART1 is used for TIFS firmware logs */
+&main_uart1 {
+	status = "okay";
+};
+
+&main_pktdma {
+	ti,sci = <&dm_tifs>;
+};
+
+&main_bcdma {
+	ti,sci = <&dm_tifs>;
+};

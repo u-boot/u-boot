@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Common VAR-SOM-AM62P SYMPHONY dts file for SPLs
+ * Copyright (C) 2022 Texas Instruments Incorporated - https://www.ti.com/
+ * Copyright (C) 2025-2026 Variscite Ltd. - https://www.variscite.com/
+ * Copyright (C) 2026 Bootlin
+ */
+
+#include "k3-am62p-var-som-symphony-binman.dtsi"
+
+/ {
+	aliases {
+		serial0 = &wkup_uart0;
+		serial1 = &mcu_uart0;
+		serial2 = &main_uart0;
+		serial3 = &main_uart1;
+	};
+
+	chosen {
+		stdout-path = "serial2:115200n8";
+		tick-timer = &main_timer0;
+	};
+};
+
+/* Console */
+&main_uart0 {
+	bootph-all;
+};
+
+/* DM/TIFS firmware logs */
+&wkup_uart0 {
+	bootph-all;
+};
+
+&main_uart1 {
+	bootph-all;
+};
+
+/* EEPROM on I2C3, needed by dram_init() in SPL */
+&main_i2c3 {
+	bootph-all;
+	/delete-property/ power-domains;
+};
+
+&pinctrl_i2c3 {
+	bootph-all;
+};
+
+&main_gpio0 {
+	bootph-all;
+};

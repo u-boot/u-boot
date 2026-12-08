@@ -1,0 +1,13 @@
+ARM AM62P VARISCITE VAR-SOM-AM62P MODULE
+M:	Antonin Godard <antonin.godard@bootlin.com>
+M:	Matthias Proske <matthias.p@variscite.com>
+M:	Stefano Radaelli <stefano.r@variscite.com>
+S:	Maintained
+F:	arch/arm/dts/k3-am62p-var-som-ddr-lp4-50-1866.dtsi
+F:	arch/arm/dts/k3-am62p-var-som-symphony-binman.dtsi
+F:	arch/arm/dts/k3-am62p5-r5-var-som-symphony.dts
+F:	arch/arm/dts/k3-am62p5-var-som-symphony-u-boot.dtsi
+F:	board/variscite/am62px_var_som/
+F:	board/variscite/common/am62x*
+F:	configs/am62px_var_som_symphony*
+F:	include/configs/am62px_var_som.h

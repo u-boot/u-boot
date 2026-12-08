@@ -1037,6 +1037,7 @@ dtb-$(CONFIG_SOC_K3_AM62A7) += \
 dtb-$(CONFIG_SOC_K3_AM62D2) += k3-am62d2-r5-evm.dtb
 
 dtb-$(CONFIG_SOC_K3_AM62P5) += k3-am62p5-r5-sk.dtb \
+			       k3-am62p5-r5-var-som-symphony.dtb \
 			       k3-am62p5-verdin-r5.dtb
 
 mt8371-genio-520-evk-edp-dtbs := mt8371-genio-520-evk.dtb mt8371-genio-common-edp.dtbo

@@ -31,5 +31,6 @@ endchoice
 
 source "board/ti/am62px/Kconfig"
 source "board/toradex/verdin-am62p/Kconfig"
+source "board/variscite/am62px_var_som/Kconfig"
 
 endif
