@@ -19,8 +19,7 @@ Tree blob. OpenSBI may be first built as below:
 
    .. code-block:: console
 
-      # Clone OpenSBI fork sources with K3 specific patches
-      git clone https://github.com/spacemit-com/opensbi-upstream opensbi
+      git clone https://github.com/riscv-software-src/opensbi.git
       cd opensbi
       make PLATFORM=generic
 
