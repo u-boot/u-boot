@@ -41,6 +41,40 @@ config SOCFPGA_RSU_MULTIFLASH
 	  spans the RSU sub-partition layout across all of them. Leave
 	  disabled for the common single-flash layout.
 
+config SOCFPGA_RSU_MULTIBOOT
+	bool "Enable RSU SPL multiboot SSBL selection"
+	depends on ARCH_SOCFPGA_SOC64 && SPL && SPI_FLASH
+	help
+	  Select the second-stage boot loader (SSBL, i.e. U-Boot proper)
+	  image based on the RSU sub-partition the SPL was loaded from.
+	  SPL reads the RSU sub-partition table (SPT) to locate the SSBL
+	  partition that pairs with the currently running SPL image and
+	  loads U-Boot proper, its environment and FIT from there. This
+	  keeps a multi-image RSU layout self-consistent across updates.
+
+	  SPI environment placement: the primary (and, when
+	  CONFIG_ENV_OFFSET_REDUND is set, the redundant) copy live in a
+	  reserved tail inside the selected SSBL slot — never past the
+	  slot end into the next SPT partition. Board images must leave
+	  room for CONFIG_ENV_SIZE (or 2 * CONFIG_ENV_SIZE with
+	  redundant env) at the end of each SSBL payload so the running
+	  U-Boot image does not overlap that reserved tail. If the slot
+	  is too small, U-Boot falls back to CONFIG_ENV_OFFSET /
+	  CONFIG_ENV_OFFSET_REDUND.
+
+config SPL_SOCFPGA_RSU_SSBL_FALLBACK
+	int "RSU SPL fallback SSBL slot size (MiB)"
+	depends on SOCFPGA_RSU_MULTIBOOT
+	default 8
+	range 1 64
+	help
+	  Conservative upper bound (in MiB) for the SSBL slot used when the
+	  SPT lookup fails, so the environment-offset math in env/sf.c cannot
+	  underflow. Override only if the board's SSBL exceeds the default.
+	  MMC payload selection has a separate soft fallback: if the RSU
+	  SSBL filename lookup fails, SPL uses CONFIG_SPL_FS_LOAD_PAYLOAD_NAME
+	  instead of panicking.
+
 config SOCFPGA_SECURE_VAB_AUTH
 	bool "Enable boot image authentication with Secure Device Manager"
 	depends on ARCH_SOCFPGA_AGILEX || ARCH_SOCFPGA_N5X || \
