@@ -247,6 +247,15 @@
 	status = "okay";
 };
 
+&pcie {
+	pci-ep-rst = <&gpio3 24 GPIO_ACTIVE_LOW>;	/* gpio120, PERST# */
+	/* RC is Gen2 x1 but trains at 2.5 GT/s; retrain to 5 GT/s after link up */
+	max-link-speed = <2>;
+	/* one PCIe-to-AXI window covers all of DRAM, for NVMe / e1000 DMA */
+	dma-ranges = <0x02000000 0x0 0x00000000 0x0 0x00000000 0x0 0x80000000>;
+	status = "okay";
+};
+
 &i2c0 {
 	status = "okay";
 };
