@@ -18,10 +18,14 @@ static int dm_test_cmd_temperature(struct unit_test_state *uts)
 	ut_assertok(uclass_get_device(UCLASS_THERMAL, 0, &dev));
 	ut_assertnonnull(dev);
 
-	/* Test that "temperature list" shows the sandbox device */
+	/* Test that "temperature list" shows the thermal devices */
 	ut_assertok(run_command("temperature list", 0));
 	ut_assert_nextline("| Device                        | Driver                        | Parent");
 	ut_assert_nextline("| thermal                       | thermal-sandbox               | root_driver");
+	if (CONFIG_IS_ENABLED(SCMI_THERMAL)) {
+		ut_assert_nextline("| scmi-test-high-bit            | scmi_thermal                  | protocol@15");
+		ut_assert_nextline("| scmi-test-second              | scmi_thermal                  | protocol@15");
+	}
 	ut_assert_console_end();
 
 	/* Test that "temperature get thermal" returns expected value */

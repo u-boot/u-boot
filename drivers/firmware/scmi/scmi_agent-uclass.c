@@ -111,6 +111,11 @@ struct udevice *scmi_get_protocol(struct udevice *dev,
 		proto = priv->pinctrl_dev;
 		break;
 #endif
+#if IS_ENABLED(CONFIG_SCMI_SENSOR)
+	case SCMI_PROTOCOL_ID_SENSOR:
+		proto = priv->sensor_dev;
+		break;
+#endif
 #if IS_ENABLED(CONFIG_SCMI_ID_VENDOR_80)
 	case SCMI_PROTOCOL_ID_VENDOR_80:
 		proto = priv->vendor_dev_80;
@@ -187,6 +192,11 @@ static int scmi_add_protocol(struct udevice *dev,
 #if IS_ENABLED(CONFIG_PINCTRL_SCMI) || IS_ENABLED(CONFIG_PINCTRL_IMX_SCMI)
 	case SCMI_PROTOCOL_ID_PINCTRL:
 		priv->pinctrl_dev = proto;
+		break;
+#endif
+#if IS_ENABLED(CONFIG_SCMI_SENSOR)
+	case SCMI_PROTOCOL_ID_SENSOR:
+		priv->sensor_dev = proto;
 		break;
 #endif
 #if IS_ENABLED(CONFIG_SCMI_ID_VENDOR_80)

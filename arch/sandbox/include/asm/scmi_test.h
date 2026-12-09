@@ -57,6 +57,25 @@ struct sandbox_scmi_voltd {
 	int voltage_uv;
 };
 
+/* Sensor wire attributes are kept raw to test the protocol bit layout. */
+struct sandbox_scmi_sensor {
+	u32 id;
+	u32 attr_low;
+	u32 attr_high;
+	char name[16];
+	s64 value;
+	u32 config;
+};
+
+#define SANDBOX_SCMI_SENSOR_COUNT 4
+
+enum sandbox_scmi_sensor_page {
+	SANDBOX_SCMI_SENSOR_PAGE_OK,
+	SANDBOX_SCMI_SENSOR_PAGE_ZERO,
+	SANDBOX_SCMI_SENSOR_PAGE_TRUNCATED,
+	SANDBOX_SCMI_SENSOR_PAGE_REMAINING,
+};
+
 /**
  * struct sandbox_scmi_agent - Simulated SCMI service seen by SCMI agent
  * @pwdom_version: Implemented power domain protocol version
@@ -78,6 +97,18 @@ struct sandbox_scmi_agent {
 	size_t reset_count;
 	struct sandbox_scmi_voltd *voltd;
 	size_t voltd_count;
+	/* Per-agent sensor fixtures and targeted faults. */
+	u32 sensor_version;
+	struct sandbox_scmi_sensor sensor[SANDBOX_SCMI_SENSOR_COUNT];
+	enum sandbox_scmi_sensor_page sensor_page;
+	u32 sensor_fault_command;
+	s32 sensor_status;
+	int sensor_transport_error;
+	bool sensor_short_reply;
+	u32 sensor_page_max_desc;
+	u32 sensor_config_get_calls;
+	u32 sensor_config_set_calls;
+	u32 sensor_config_wire;
 };
 
 /**

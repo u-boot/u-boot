@@ -100,6 +100,16 @@ config FSL_DCP_RNG
 	  and a Pseudo-Random Number Generator (PRNG) to achieve a true
 	  randomness and cryptographic strength.
 
+config FSL_DCP_SHA
+	bool "Enable DCP SHA1/SHA256 hardware acceleration"
+	depends on MX6ULL || MX6SLL
+	select SHA_HW_ACCEL
+	imply SHA_PROG_HW_ACCEL
+	help
+	  Enable hardware acceleration of the SHA1 and SHA256 hashing
+	  algorithms using the Data Co-Processor (DCP), including support
+	  for progressive hashing.
+
 config FSL_CAAM_RNG_SELF_TEST
 	bool "Run the CAAM RNG self test on affected i.MX6 chips"
 	depends on FSL_CAAM

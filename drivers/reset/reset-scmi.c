@@ -43,26 +43,70 @@ static int scmi_reset_deassert(struct reset_ctl *rst)
 	return scmi_reset_set_level(rst, false);
 }
 
-static int scmi_reset_request(struct reset_ctl *rst)
+int scmi_reset_protocol_attrs(struct udevice *dev, int *num_rddoms)
 {
-	struct scmi_rd_attr_in in = {
-		.domain_id = rst->id,
+	struct scmi_rd_protocol_attr_out out;
+	struct scmi_msg msg = {
+		.protocol_id = SCMI_PROTOCOL_ID_RESET_DOMAIN,
+		.message_id = SCMI_PROTOCOL_ATTRIBUTES,
+		.out_msg = (u8 *)&out,
+		.out_msg_sz = sizeof(out),
 	};
+	int ret;
+
+	if (!dev || !num_rddoms)
+		return -EINVAL;
+
+	ret = devm_scmi_process_msg(dev, &msg);
+	if (ret)
+		return ret;
+
+	if (out.status)
+		return scmi_to_linux_errno(out.status);
+
+	*num_rddoms = SCMI_RD_PROTO_ATTRS_NUM_RD(out.attributes);
+
+	return 0;
+}
+
+int scmi_reset_attrs(struct udevice *dev, u32 domain_id, u32 *attributes,
+		     u32 *latency, u8 **name)
+{
+	struct scmi_rd_attr_in in = { .domain_id = domain_id, };
 	struct scmi_rd_attr_out out;
 	struct scmi_msg msg = SCMI_MSG_IN(SCMI_PROTOCOL_ID_RESET_DOMAIN,
 					  SCMI_RESET_DOMAIN_ATTRIBUTES,
 					  in, out);
 	int ret;
 
-	/*
-	 * We don't really care about the attribute, just check
-	 * the reset domain exists.
-	 */
-	ret = devm_scmi_process_msg(rst->dev, &msg);
+	if (!dev)
+		return -EINVAL;
+
+	ret = devm_scmi_process_msg(dev, &msg);
 	if (ret)
 		return ret;
 
-	return scmi_to_linux_errno(out.status);
+	if (out.status)
+		return scmi_to_linux_errno(out.status);
+
+	if (attributes)
+		*attributes = out.attributes;
+
+	if (latency)
+		*latency = out.latency;
+
+	if (name) {
+		*name = strdup(out.name);
+		if (!*name)
+			return -ENOMEM;
+	}
+
+	return 0;
+}
+
+static int scmi_reset_request(struct reset_ctl *rst)
+{
+	return scmi_reset_attrs(rst->dev, rst->id, NULL, NULL, NULL);
 }
 
 static const struct reset_ops scmi_reset_domain_ops = {

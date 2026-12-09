@@ -18,6 +18,8 @@
 #include <scmi_agent.h>
 #include <scmi_agent-uclass.h>
 #include <scmi_protocols.h>
+#include <scmi_sensor.h>
+#include <thermal.h>
 #include <stdio.h>
 #include <asm/scmi_test.h>
 #include <dm/device-internal.h>
@@ -223,9 +225,11 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 	 * This estimation is correct as far as a corresponding
 	 * protocol support is added to sandbox fake serer.
 	 */
-	if (CONFIG_IS_ENABLED(POWER_DOMAIN))
+	if (CONFIG_IS_ENABLED(SCMI_POWER_DOMAIN))
 		num_proto++;
 	if (CONFIG_IS_ENABLED(CLK_SCMI))
+		num_proto++;
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR))
 		num_proto++;
 	if (CONFIG_IS_ENABLED(RESET_SCMI))
 		num_proto++;
@@ -248,10 +252,103 @@ static int dm_test_scmi_cmd(struct unit_test_state *uts)
 		ut_assert_nextline("      Power domain management");
 	if (CONFIG_IS_ENABLED(CLK_SCMI))
 		ut_assert_nextline("      Clock management");
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR))
+		ut_assert_nextline("      Sensor management");
 	if (CONFIG_IS_ENABLED(RESET_SCMI))
 		ut_assert_nextline("      Reset domain management");
 	if (CONFIG_IS_ENABLED(DM_REGULATOR_SCMI))
 		ut_assert_nextline("      Voltage domain management");
+	ut_assert_nextline("  vendor: U-Boot");
+	ut_assert_nextline("  sub vendor: Sandbox");
+	ut_assert_nextline("  impl version: 0x1");
+
+	ut_assert_console_end();
+
+	/* scmi info */
+	ut_assertok(run_command("scmi info -v", 0));
+
+	ut_assert_nextline("SCMI device: scmi");
+	snprintf(cmd_out, 30, "  protocol version: 0x%x",
+		 SCMI_BASE_PROTOCOL_VERSION);
+	ut_assert_nextline(cmd_out);
+	ut_assert_nextline("  # of agents: 2");
+	ut_assert_nextline("      0: platform");
+	ut_assert_nextline("    > 1: OSPM");
+	snprintf(cmd_out, 30, "  # of protocols: %d", num_proto);
+	ut_assert_nextline(cmd_out);
+	if (CONFIG_IS_ENABLED(SCMI_POWER_DOMAIN)) {
+		ut_assert_nextline("      Power domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Statistics address: 0x0");
+		ut_assert_nextline("          Statistics length: 0x0");
+		ut_assert_nextline("          Number of power domains: 3");
+		ut_assert_nextline("                 0: Name: power-domain--0");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--0-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+		ut_assert_nextline("                 1: Name: power-domain--1");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--1-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+		ut_assert_nextline("                 2: Name: power-domain--2");
+		ut_assert_nextline("                    Attributes: 0x28000000");
+		ut_assert_nextline("                    - bit 27: Extended power domain name");
+		ut_assert_nextline("                      Name: power-domain--2-extended");
+		ut_assert_nextline("                    - bit 29: Power state synchronous support");
+	}
+	if (CONFIG_IS_ENABLED(CLK_SCMI)) {
+		ut_assert_nextline("      Clock management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of clocks: 3");
+		ut_assert_nextline("                 0: Name: clk0");
+		ut_assert_nextline("                    Rate: 333 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+		ut_assert_nextline("                 1: Name: clk1");
+		ut_assert_nextline("                    Rate: 200 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+		ut_assert_nextline("                 2: Name: clk2");
+		ut_assert_nextline("                    Rate: 1000 Hz");
+		ut_assert_nextline("                    Attributes: 0x00000002");
+		ut_assert_nextline("                    - bit 1: Restricted");
+		ut_assert_nextline("                      Permissions: 0xe0000000");
+		ut_assert_nextline("                      - bit 29: Clock rate control");
+		ut_assert_nextline("                      - bit 30: Clock parent control");
+		ut_assert_nextline("                      - bit 31: Clock state control");
+
+	}
+	if (CONFIG_IS_ENABLED(SCMI_SENSOR)) {
+		ut_assert_nextline("      Sensor management");
+		ut_assert_nextline("          Version: 0x00030000");
+	}
+	if (CONFIG_IS_ENABLED(RESET_SCMI)) {
+		ut_assert_nextline("      Reset domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of reset domains: 1");
+		ut_assert_nextline("                 0: Name: rd0");
+		ut_assert_nextline("                    Latency: 0 us");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+	}
+	if (CONFIG_IS_ENABLED(DM_REGULATOR_SCMI)) {
+		ut_assert_nextline("      Voltage domain management");
+		ut_assert_nextline("          Version: 0x00030000");
+		ut_assert_nextline("          Number of voltd domains: 2");
+		ut_assert_nextline("                 0: Name: regu0");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+		ut_assert_nextline("                 1: Name: regu1");
+		ut_assert_nextline("                    Attributes: 0x00000000");
+	}
 	ut_assert_nextline("  vendor: U-Boot");
 	ut_assert_nextline("  sub vendor: Sandbox");
 	ut_assert_nextline("  impl version: 0x1");
@@ -456,6 +553,65 @@ static int dm_test_scmi_clocks(struct unit_test_state *uts)
 	return release_sandbox_scmi_test_devices(uts, dev);
 }
 DM_TEST(dm_test_scmi_clocks, UTF_SCAN_FDT);
+
+static int dm_test_scmi_sensor(struct unit_test_state *uts)
+{
+	struct sandbox_scmi_agent *agent;
+	struct scmi_sensor_info info;
+	struct udevice *agent_dev, *sensor, *dev;
+	s64 value;
+	u32 config;
+	u16 count;
+	int ret;
+
+	if (!CONFIG_IS_ENABLED(SCMI_SENSOR))
+		return -EAGAIN;
+
+	ret = load_sandbox_scmi_test_devices(uts, &agent, &dev);
+	if (ret)
+		return ret;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_SCMI_AGENT, "scmi",
+					      &agent_dev));
+	sensor = scmi_get_protocol(agent_dev, SCMI_PROTOCOL_ID_SENSOR);
+	ut_assertnonnull(sensor);
+	ut_assertok(device_probe(sensor));
+
+	/* Test sensor discovery and a scalar reading */
+	ut_assertok(scmi_sensor_get_count(sensor, &count));
+	ut_asserteq(SANDBOX_SCMI_SENSOR_COUNT, count);
+	ut_assertok(scmi_sensor_get_info(sensor, 2, &info));
+	ut_asserteq(agent->sensor[2].id, info.id);
+	ut_asserteq_str("temperature", info.name);
+	ut_asserteq(SCMI_SENSOR_TYPE_CELSIUS, info.type);
+	ut_assertok(scmi_sensor_read(sensor, &info, &value));
+	ut_assert(value == agent->sensor[2].value);
+
+	/* Test sensor enablement */
+	ut_assertok(scmi_sensor_config_get(sensor, info.id, &config));
+	ut_assert(!(agent->sensor[2].config & BIT(0)));
+	ut_assertok(scmi_sensor_enable(sensor, info.id));
+	ut_assert(agent->sensor[2].config & BIT(0));
+
+	if (CONFIG_IS_ENABLED(SCMI_THERMAL)) {
+		struct udevice *thermal;
+		int temp;
+
+		/* Test the DT-selected thermal zone and millidegree conversion */
+		ut_assertok(uclass_get_device_by_name(UCLASS_THERMAL,
+						      "scmi-test-high-bit", &thermal));
+		ut_assertok(thermal_get_temp(thermal, &temp));
+		ut_asserteq(-12345, temp);
+	}
+
+	/* Restore the original configuration for further tests */
+	ut_assertok(scmi_sensor_config_set(sensor, info.id, config));
+	ut_asserteq(config, agent->sensor[2].config);
+
+	return release_sandbox_scmi_test_devices(uts, dev);
+}
+
+DM_TEST(dm_test_scmi_sensor, UTF_SCAN_FDT);
 
 static int dm_test_scmi_resets(struct unit_test_state *uts)
 {

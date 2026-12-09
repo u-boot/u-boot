@@ -125,10 +125,35 @@ static int scmi_regulator_of_to_plat(struct udevice *dev)
 	return 0;
 }
 
-static int scmi_regulator_probe(struct udevice *dev)
+int scmi_voltd_protocol_attrs(struct udevice *dev, int *num_voltdoms)
 {
-	struct scmi_regulator_platdata *pdata = dev_get_plat(dev);
-	struct scmi_voltd_attr_in in = { 0 };
+	struct scmi_voltd_protocol_attr_out out;
+	struct scmi_msg msg = {
+		.protocol_id = SCMI_PROTOCOL_ID_VOLTAGE_DOMAIN,
+		.message_id = SCMI_PROTOCOL_ATTRIBUTES,
+		.out_msg = (u8 *)&out,
+		.out_msg_sz = sizeof(out),
+	};
+	int ret;
+
+	if (!dev || !num_voltdoms)
+		return -EINVAL;
+
+	ret = devm_scmi_process_msg(dev, &msg);
+	if (ret)
+		return ret;
+
+	if (out.status)
+		return scmi_to_linux_errno(out.status);
+
+	*num_voltdoms = SCMI_RD_PROTO_ATTRS_NUM_RD(out.attributes);
+
+	return 0;
+}
+
+int scmi_voltd_attrs(struct udevice *dev, u32 domain_id, u32 *attributes, u8 **name)
+{
+	struct scmi_voltd_attr_in in = { .domain_id = domain_id };
 	struct scmi_voltd_attr_out out = { 0 };
 	struct scmi_msg scmi_msg = {
 		.protocol_id = SCMI_PROTOCOL_ID_VOLTAGE_DOMAIN,
@@ -140,14 +165,35 @@ static int scmi_regulator_probe(struct udevice *dev)
 	};
 	int ret;
 
+	ret = devm_scmi_process_msg(dev, &scmi_msg);
+	if (ret)
+		return ret;
+
+	if (out.status)
+		return scmi_to_linux_errno(out.status);
+
+	if (attributes)
+		*attributes = out.attributes;
+
+	if (name) {
+		*name = strdup(out.name);
+		if (!*name)
+			return -ENOMEM;
+	}
+
+	return 0;
+}
+
+static int scmi_regulator_probe(struct udevice *dev)
+{
+	struct scmi_regulator_platdata *pdata = dev_get_plat(dev);
+	int ret;
+
 	ret = devm_scmi_of_get_channel(dev);
 	if (ret)
 		return ret;
 
-	/* Check voltage domain is known from SCMI server */
-	in.domain_id = pdata->domain_id;
-
-	ret = devm_scmi_process_msg(dev, &scmi_msg);
+	ret = scmi_voltd_attrs(dev, pdata->domain_id, NULL, NULL);
 	if (ret) {
 		dev_err(dev, "Failed to query voltage domain %u: %d\n",
 			pdata->domain_id, ret);

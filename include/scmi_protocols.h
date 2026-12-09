@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2015-2019, Arm Limited and Contributors. All rights reserved.
  * Copyright (C) 2019-2020, Linaro Limited
+ * Copyright 2026 NXP
  */
 #ifndef _SCMI_PROTOCOLS_H
 #define _SCMI_PROTOCOLS_H
@@ -24,7 +25,9 @@ enum scmi_std_protocol {
 	SCMI_PROTOCOL_ID_SENSOR = 0x15,
 	SCMI_PROTOCOL_ID_RESET_DOMAIN = 0x16,
 	SCMI_PROTOCOL_ID_VOLTAGE_DOMAIN = 0x17,
+	SCMI_PROTOCOL_ID_POWERCAP = 0x18,
 	SCMI_PROTOCOL_ID_PINCTRL = 0x19,
+	SCMI_PROTOCOL_ID_TELEMETRY = 0x1b,
 	SCMI_PROTOCOL_ID_VENDOR_80 = 0x80,
 	SCMI_PROTOCOL_ID_VENDOR_81 = 0x81,
 	SCMI_PROTOCOL_ID_VENDOR_82 = 0x82,
@@ -921,6 +924,7 @@ struct scmi_clk_get_permissions_out {
  */
 
 enum scmi_reset_domain_message_id {
+	SCMI_RESET_DOMAIN_VERSION = 0x0,
 	SCMI_RESET_DOMAIN_ATTRIBUTES = 0x3,
 	SCMI_RESET_DOMAIN_RESET = 0x4,
 };
@@ -933,6 +937,18 @@ enum scmi_reset_domain_message_id {
 #define SCMI_RD_RESET_FLAG_ASYNC	BIT(2)
 #define SCMI_RD_RESET_FLAG_ASSERT	BIT(1)
 #define SCMI_RD_RESET_FLAG_CYCLE	BIT(0)
+
+#define SCMI_RD_PROTO_ATTRS_NUM_RD(attributes) ((attributes) & GENMASK(15, 0))
+
+/**
+ * struct scmi_rd_protocol_attr_out
+ * @status:		SCMI command status
+ * @attributes:		Protocol attributes
+ */
+struct scmi_rd_protocol_attr_out {
+	s32 status;
+	u32 attributes;
+};
 
 /**
  * struct scmi_rd_attr_in - Payload for RESET_DOMAIN_ATTRIBUTES message
@@ -981,6 +997,7 @@ struct scmi_rd_reset_out {
  */
 
 enum scmi_voltage_domain_message_id {
+	SCMI_VOLTAGE_DOMAIN_VERSION = 0x0,
 	SCMI_VOLTAGE_DOMAIN_ATTRIBUTES = 0x3,
 	SCMI_VOLTAGE_DOMAIN_CONFIG_SET = 0x5,
 	SCMI_VOLTAGE_DOMAIN_CONFIG_GET = 0x6,
@@ -993,6 +1010,18 @@ enum scmi_voltage_domain_message_id {
 #define SCMI_VOLTD_CONFIG_MASK		GENMASK(3, 0)
 #define SCMI_VOLTD_CONFIG_OFF		0
 #define SCMI_VOLTD_CONFIG_ON		0x7
+
+#define SCMI_VOLTD_PROTO_ATTRS_NUM_VOLTD(attributes) ((attributes) & GENMASK(15, 0))
+
+/**
+ * struct scmi_voltd_protocol_attr_out
+ * @status:		SCMI command status
+ * @attributes:		Protocol attributes
+ */
+struct scmi_voltd_protocol_attr_out {
+	s32 status;
+	u32 attributes;
+};
 
 /**
  * struct scmi_voltd_attr_in - Payload for VOLTAGE_DOMAIN_ATTRIBUTES message
@@ -1365,6 +1394,80 @@ enum scmi_config_type {
 };
 
 /**
+ * scmi_clk_get_num_clock - get clock count
+ * @dev: SCMI protocol device
+ * @num_clocks: Number of clocks
+ *
+ * Obtain the number of clocks.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_num_clock(struct udevice *dev, size_t *num_clocks);
+
+/**
+ * scmi_clk_get_attribute - get clock attributes
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ * @name: SCMI clock name
+ * @attr: SCMI clock attributes
+ *
+ * Obtain the clock name and attributes from SCMI clock ID.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_attribute(struct udevice *dev, int id, char *name, u32 *attr);
+
+/**
+ * scmi_clk_get_permissions - get clock permissions
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ * @perm: SCMI clock permissions
+ *
+ * Obtain the clock permissions from SCMI clock ID.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_clk_get_permissions(struct udevice *dev, int id, u32 *perm);
+
+/**
+ * scmi_clk_get_rate_id - get clock rate
+ * @dev: SCMI protocol device
+ * @id: SCMI clock ID
+ *
+ * Obtain the clock rate in Hz from SCMI clock ID.
+ *
+ * Return: clock rate in Hz
+ */
+ulong scmi_clk_get_rate_id(struct udevice *dev, int id);
+
+/**
+ * scmi_reset_protocol_attrs - get protocol attributes
+ * @dev:	SCMI protocol device
+ * @num_rddoms:	Number of reset domains
+ *
+ * Obtain the protocol attributes, the number of reset domains.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_reset_protocol_attrs(struct udevice *dev, int *num_rddoms);
+
+/**
+ * scmi_reset_attrs - get reset domain attributes
+ * @dev:	SCMI protocol device
+ * @domain_id:	Identifier of reset domain
+ * @attributes:	Power domain attributes
+ * @latency:	Power domain latency
+ * @name:	Name of reset domain
+ *
+ * Obtain the attributes of the given reset domain, @domain_id, in @attributes
+ * as well as its name in @name.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_reset_attrs(struct udevice *dev, u32 domain_id, u32 *attributes,
+		     u32 *latency, u8 **name);
+
+/**
  * scmi_pinctrl_protocol_attrs - get pinctrl information
  * @dev: SCMI protocol device
  * @num_pins: Number of pins
@@ -1503,5 +1606,98 @@ int scmi_pinctrl_settings_configure_one(struct udevice *dev, enum select_type se
  */
 int scmi_pinctrl_set_function(struct udevice *dev, enum select_type select_type,
 			      unsigned int selector, u32 function_id);
+
+/**
+ * scmi_voltd_protocol_attrs - get protocol attributes
+ * @dev:		SCMI protocol device
+ * @num_voltdoms:	Number of voltd domains
+ *
+ * Obtain the protocol attributes, the number of voltd domains.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_voltd_protocol_attrs(struct udevice *dev, int *num_voltdoms);
+
+/**
+ * scmi_voltd_attrs - get voltd domain attributes
+ * @dev:	SCMI protocol device
+ * @domain_id:	Identifier of voltd domain
+ * @attributes:	Power domain attributes
+ * @name:	Name of voltd domain
+ *
+ * Obtain the attributes of the given voltd domain, @domain_id, in @attributes
+ * as well as its name in @name.
+ *
+ * Return: 0 on success, error code on failure
+ */
+int scmi_voltd_attrs(struct udevice *dev, u32 domain_id, u32 *attributes, u8 **name);
+
+/* SCMI Sensor Management Protocol (versions 1.0, 2.x and 3.x). */
+enum scmi_sensor_message_id {
+	SCMI_SENSOR_DESCRIPTION_GET = 0x3,
+	SCMI_SENSOR_READING_GET = 0x6,
+	SCMI_SENSOR_AXIS_DESCRIPTION_GET = 0x7,
+	SCMI_SENSOR_CONFIG_GET = 0x9,
+	SCMI_SENSOR_CONFIG_SET = 0xa,
+};
+
+#define SCMI_SENSOR_NAME_LEN		16
+#define SCMI_SENSOR_TYPE_CELSIUS		2
+#define SCMI_SENSOR_EXT_ATTRS		BIT(8)
+#define SCMI_SENSOR_HAS_AXES		BIT(8)
+#define SCMI_SENSOR_CFG_ENABLE		BIT(0)
+#define SCMI_SENSOR_CFG_TIMESTAMP	BIT(1)
+
+struct scmi_sensor_protocol_attrs_out {
+	s32 status;
+	u16 num_sensors;
+	u8 max_requests;
+	u8 reserved;
+	u32 reg_addr_low;
+	u32 reg_addr_high;
+	u32 reg_size;
+};
+
+/* Only the fixed prefix: optional fields must be decoded by version/flags. */
+struct scmi_sensor_desc {
+	u32 id;
+	u32 attr_low;
+	u32 attr_high;
+	char name[SCMI_SENSOR_NAME_LEN];
+};
+
+struct scmi_sensor_description_in {
+	u32 index;
+};
+
+struct scmi_sensor_description_out {
+	s32 status;
+	u32 flags; /* returned count [11:0], remaining count [31:16] */
+	u8 descriptors[];
+};
+
+struct scmi_sensor_reading_in {
+	u32 id;
+	u32 flags;
+};
+
+/* v1.0 ends after value_high; modern scalar replies also have a timestamp. */
+struct scmi_sensor_reading_out {
+	s32 status;
+	u32 value_low;
+	u32 value_high;
+	u32 timestamp_low;
+	u32 timestamp_high;
+};
+
+struct scmi_sensor_config_in {
+	u32 id;
+	u32 config;
+};
+
+struct scmi_sensor_config_out {
+	s32 status;
+	u32 config;
+};
 
 #endif /* _SCMI_PROTOCOLS_H */

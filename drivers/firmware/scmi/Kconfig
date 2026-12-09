@@ -43,6 +43,17 @@ config SCMI_AGENT_OPTEE
 	  Enable the SCMI communication channel based on OP-TEE transport
 	  for compatible "linaro,scmi-optee".
 
+config SCMI_SENSOR
+	bool "Enable SCMI sensor protocol"
+	depends on SCMI_FIRMWARE
+	help
+	  Provide generic discovery, signed scalar readings and configuration
+	  for SCMI sensors, independently of the thermal adapter. Axis metadata
+	  is retained, but axis descriptions and readings are not implemented.
+	  Firmware must paginate descriptor responses within a 100-byte
+	  payload, compatible with a 128-byte SMT channel. This is a platform
+	  payload limit, not a limit on the total number of sensors.
+
 config SCMI_ID_VENDOR_80
 	bool
 

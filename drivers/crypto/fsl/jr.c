@@ -243,6 +243,7 @@ static int jr_dequeue(int sec_idx, struct caam_regs *caam)
 #else
 	uint32_t *addr;
 #endif
+	unsigned long start, end;
 
 	while (sec_in32(&regs->orsf) && CIRC_CNT(jr->head, jr->tail,
 						 jr->size)) {
@@ -250,6 +251,11 @@ static int jr_dequeue(int sec_idx, struct caam_regs *caam)
 		found = 0;
 
 		caam_dma_addr_t op_desc;
+
+		/* Invalidate output ring */
+		start = (unsigned long)jr->output_ring & ~(ARCH_DMA_MINALIGN - 1);
+		end = ALIGN((unsigned long)jr->output_ring + jr->op_size, ARCH_DMA_MINALIGN);
+		invalidate_dcache_range(start, end);
 	#ifdef CONFIG_CAAM_64BIT
 		/* Read the 64 bit Descriptor address from Output Ring.
 		 * The 32 bit hign and low part of the address will
@@ -314,9 +320,24 @@ static int jr_dequeue(int sec_idx, struct caam_regs *caam)
 static void desc_done(uint32_t status, void *arg)
 {
 	struct result *x = arg;
+
+	if (!x)
+		return;
+
 	x->status = status;
 	caam_jr_strstatus(status);
 	x->done = 1;
+}
+
+static void jr_forget_result(uint8_t sec_idx, struct caam_regs *caam,
+			     struct result *op)
+{
+	struct jobring *jr = &caam->jr[sec_idx];
+	int i;
+
+	for (i = 0; i < JR_SIZE; i++)
+		if (jr->info[i].arg == op)
+			jr->info[i].arg = NULL;
 }
 
 static inline int run_descriptor_jr_idx(uint32_t *desc, uint8_t sec_idx)
@@ -348,12 +369,14 @@ static inline int run_descriptor_jr_idx(uint32_t *desc, uint8_t sec_idx)
 		ret = jr_dequeue(sec_idx, caam);
 		if (ret) {
 			debug("Error in SEC deq\n");
+			jr_forget_result(sec_idx, caam, &op);
 			ret = JQ_DEQ_ERR;
 			goto out;
 		}
 
 		if (timeval > timeout) {
 			debug("SEC Dequeue timed out\n");
+			jr_forget_result(sec_idx, caam, &op);
 			ret = JQ_DEQ_TO_ERR;
 			goto out;
 		}
