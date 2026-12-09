@@ -17,6 +17,7 @@
 #endif
 
 &ssusb0 {
+	status = "okay";
 	dr_mode = "peripheral";
 };
 

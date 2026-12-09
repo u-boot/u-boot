@@ -39,6 +39,8 @@
 #include <dm/device-internal.h>
 #include <dm/uclass-internal.h>
 #include <linux/compiler.h>
+#include <linux/kernel.h>
+#include <linux/libfdt.h>
 #include <fdt_support.h>
 #include <bootcount.h>
 #include <wdt.h>
@@ -478,6 +480,82 @@ static inline int write_spl_handoff(void) { return 0; }
 
 #endif /* HANDOFF */
 
+#if CONFIG_IS_ENABLED(BLOBLIST_FDT)
+/**
+ * spl_bloblist_grow() - Make sure the bloblist has room for a new blob
+ *
+ * The previous phase may have passed a bloblist with only little free space.
+ * If a blob of the given size does not fit, move the bloblist to a bigger
+ * buffer.
+ *
+ * @size: Size of the blob, without its record header
+ * Return: 0 if OK, -ENOMEM if there is no memory for a bigger bloblist
+ */
+static int spl_bloblist_grow(ulong size)
+{
+	struct bloblist_hdr *hdr = gd->bloblist;
+	ulong align, need;
+	void *buf;
+
+	need = ALIGN(bloblist_get_size(), BLOBLIST_BLOB_ALIGN) +
+	       sizeof(struct bloblist_rec) + ALIGN(size, BLOBLIST_BLOB_ALIGN);
+	if (need <= bloblist_get_total_size())
+		return 0;
+
+	align = max_t(ulong, BLOBLIST_ALIGN, 1UL << hdr->align_log2);
+	buf = memalign(align, need);
+	if (!buf)
+		return -ENOMEM;
+
+	log_debug("Moving bloblist to %p, size %lx\n", buf, need);
+
+	return bloblist_reloc(buf, need);
+}
+
+/**
+ * spl_bloblist_add_fdt() - Add the devicetree of the next phase to the bloblist
+ *
+ * Copy the devicetree that SPL loaded for the next phase into the bloblist,
+ * unless the bloblist already has one. If the bloblist is too small, it is
+ * moved to a bigger buffer first.
+ *
+ * @spl_image: Image that SPL is about to start
+ * Return: 0 if OK, -ENOENT if no devicetree was loaded, -ENOMEM if there is
+ * no memory for a bigger bloblist, -ENOSPC if the bloblist has no room for it
+ */
+static int spl_bloblist_add_fdt(struct spl_image_info *spl_image)
+{
+	void *fdt = spl_image_fdt_addr(spl_image);
+	void *blob;
+	int size, ret;
+
+	if (bloblist_find(BLOBLISTT_CONTROL_FDT, 0))
+		return 0;
+
+	if (!fdt)
+		return -ENOENT;
+
+	size = fdt_totalsize(fdt);
+	/* Leave room for the next phase to apply overlays to it */
+	ret = spl_bloblist_grow(size + CONFIG_SYS_FDT_PAD);
+	if (ret)
+		return ret;
+
+	blob = bloblist_add(BLOBLISTT_CONTROL_FDT, size, 0);
+	if (!blob)
+		return -ENOSPC;
+
+	memcpy(blob, fdt, size);
+
+	return 0;
+}
+#else
+static int spl_bloblist_add_fdt(struct spl_image_info *spl_image)
+{
+	return 0;
+}
+#endif /* BLOBLIST_FDT */
+
 /**
  * get_bootstage_id() - Get the bootstage ID to emit
  *
@@ -863,6 +941,12 @@ void board_init_r(gd_t *dummy1, ulong dummy2)
 			       "UPL hand-off write failed (err=%d)\n", ret);
 			hang();
 		}
+	}
+	if (CONFIG_IS_ENABLED(BLOBLIST_FDT)) {
+		ret = spl_bloblist_add_fdt(&spl_image);
+		if (ret)
+			printf(PHASE_PROMPT
+			       "Failed to add FDT to bloblist (ret=%d)\n", ret);
 	}
 	if (CONFIG_IS_ENABLED(BLOBLIST)) {
 		ret = bloblist_finish();

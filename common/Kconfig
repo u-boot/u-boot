@@ -1259,6 +1259,24 @@ config SPL_BLOBLIST_PASS_REGS
 	  default jump_to_image() uses them, other implementations need to do
 	  the same.
 
+config SPL_BLOBLIST_FDT
+	bool "Add the devicetree of the next phase to the bloblist"
+	depends on SPL_LOAD_FIT || SPL_LOAD_FIT_FULL
+	depends on SPL_BLOBLIST_PASS_REGS
+	help
+	  Copy the devicetree that SPL loads for the next phase, normally
+	  U-Boot proper, into the bloblist, unless the bloblist already has
+	  one. The next phase then takes its devicetree from the bloblist and
+	  applies any devicetree overlays in the bloblist to it, so an earlier
+	  boot stage only has to pass an overlay with what it knows, e.g. the
+	  DRAM layout.
+
+	  If the bloblist does not have room for the devicetree, plus
+	  SYS_FDT_PAD for applying the overlays, SPL moves it to a bigger
+	  buffer from its malloc() heap and passes the new address to the
+	  next phase in registers. That memory must stay intact until the
+	  next phase has relocated the bloblist.
+
 endif # SPL_BLOBLIST
 
 if TPL_BLOBLIST

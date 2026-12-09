@@ -8,6 +8,7 @@
 #include <init.h>
 #include <wdt.h>
 #include <dm/uclass-internal.h>
+#include <asm/arch/misc.h>
 #include <linux/arm-smccc.h>
 #include <linux/types.h>
 
@@ -17,12 +18,17 @@
 int arch_cpu_init(void)
 {
 	icache_enable();
+	if (CONFIG_IS_ENABLED(MTK_EARLY_DCACHE))
+		mtk_early_enable_dcache();
 
 	return 0;
 }
 
 void enable_caches(void)
 {
+	if (CONFIG_IS_ENABLED(MTK_EARLY_DCACHE))
+		mtk_early_disable_dcache();
+
 	/* Enable D-cache. I-cache is already enabled in start.S */
 	dcache_enable();
 }

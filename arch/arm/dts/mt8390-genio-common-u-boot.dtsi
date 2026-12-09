@@ -85,3 +85,33 @@
 		bootph-pre-ram;
 	};
 };
+
+/*
+ * REVISIT: Add the missing Type-C/role-switch support for this board.
+ * For now, only use USB-C PD as a host: USB_MTU3_HOST would also force the
+ * other OTG controllers into host mode. Download-agent builds re-enable
+ * USB0 as a peripheral.
+ */
+&ssusb0 {
+	status = "disabled";
+};
+
+&ssusb1 {
+	dr_mode = "host";
+};
+
+&ssusb2 {
+	status = "disabled";
+};
+
+/*
+ * Use USB1 DRVVBUS to control the external VBUS supply enable.
+ * This fixed-host setup enables VBUS when USB starts, without
+ * checking the Type-C attachment state.
+ */
+&usb1_default_pins {
+	pins-vbus {
+		pinmux = <PINMUX_GPIO87__FUNC_O_USB_DRVVBUS_1P>;
+		output-high;
+	};
+};

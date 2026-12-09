@@ -221,6 +221,31 @@ config MTK_BROM_HEADER_INFO
 	default "media=emmc" if TARGET_MT8516 || TARGET_MT8365 || TARGET_MT8366 || TARGET_MT8183 || TARGET_MT8195
 	default "lk=1" if TARGET_MT7623
 
+config MTK_EARLY_DCACHE
+	bool "Enable caches before relocation"
+	depends on ARM64 && !SYS_DCACHE_OFF
+	default y if TARGET_MT8188
+	help
+	  Enable the MMU and caches before relocation, using temporary
+	  page tables.
+
+config SPL_MTK_EARLY_DCACHE
+	bool "Enable caches in SPL"
+	depends on SPL && ARM64 && !SPL_SYS_DCACHE_OFF
+	default y if TARGET_MT8188
+	help
+	  Enable the MMU and caches in SPL and disable them before
+	  jumping to the next stage.
+
+config MTK_EARLY_TLB_ADDR
+	hex "Address of the early page tables"
+	depends on MTK_EARLY_DCACHE || SPL_MTK_EARLY_DCACHE
+	default 0x401f8000 if TARGET_MT8188
+	help
+	  Address of the 32 KiB of page tables used while the early
+	  caches are on. Nothing else may use this memory during that
+	  time.
+
 config SPL_MTK_FIRMWARE_AB
 	bool "MediaTek firmware A/B boot in SPL"
 	depends on TARGET_MT8188 && SPL_MMC && SPL_LOAD_FIT && SPL_BLK
@@ -336,6 +361,23 @@ config MTK_GENIO_DA_FIT_MAX_SIZE
 	  loader's DA_FIT_SIZE value while the loader copies the complete region.
 
 endif
+
+config MTK_DRAM_DESC_HANDOFF
+	bool "Require the DRAM description in a transfer list"
+	depends on BLOBLIST
+	depends on SPL_BLOBLIST || !SPL
+	depends on !MTK_TZ_MOVABLE
+	select OF_SYSTEM_SETUP
+	help
+	  The DRAM size and the memory reserved for the DRAM controller depend
+	  on the DRAM fitted to the board, so the devicetree built into U-Boot
+	  cannot describe them. The boot stage that initializes the DRAM
+	  describes them instead, with a devicetree overlay in a Firmware
+	  Handoff transfer list.
+
+	  Make SPL stop if it does not receive such an overlay, and pass the
+	  no-map reserved memory regions of the control devicetree on to the
+	  OS.
 
 config MTK_TZ_MOVABLE
 	select ARCH_MISC_INIT

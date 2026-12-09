@@ -1529,23 +1529,32 @@ static const struct mtk_gate perao_clks[] = {
 };
 
 static const struct mtk_gate_regs imp_cg_regs = {
-	.set_ofs = 0xE08,
-	.clr_ofs = 0xE04,
-	.sta_ofs = 0xE00,
+	.set_ofs = 0x8,
+	.clr_ofs = 0x4,
+	.sta_ofs = 0x0,
 };
 
 #define GATE_IMP(_id, _parent, _shift) \
 	GATE_FLAGS(_id, _parent, &imp_cg_regs, _shift, \
 		   CLK_GATE_SETCLR | CLK_PARENT_TOPCKGEN)
 
-static const struct mtk_gate imp_clks[] = {
+static const struct mtk_gate impe_clks[] = {
 	GATE_IMP(CLK_IMPE_I2C0, CLK_TOP_I2C_SEL, 0),
 	GATE_IMP(CLK_IMPE_I2C1, CLK_TOP_I2C_SEL, 1),
+};
+
+static const struct mtk_gate impws_clks[] = {
 	GATE_IMP(CLK_IMPWS_I2C2, CLK_TOP_I2C_SEL, 0),
+};
+
+static const struct mtk_gate imps_clks[] = {
 	GATE_IMP(CLK_IMPS_I2C3, CLK_TOP_I2C_SEL, 0),
 	GATE_IMP(CLK_IMPS_I2C4, CLK_TOP_I2C_SEL, 1),
 	GATE_IMP(CLK_IMPS_I2C5, CLK_TOP_I2C_SEL, 2),
 	GATE_IMP(CLK_IMPS_I2C6, CLK_TOP_I2C_SEL, 3),
+};
+
+static const struct mtk_gate impen_clks[] = {
 	GATE_IMP(CLK_IMPEN_I2C7, CLK_TOP_I2C_SEL, 0),
 	GATE_IMP(CLK_IMPEN_I2C8, CLK_TOP_I2C_SEL, 1),
 };
@@ -1971,7 +1980,10 @@ static const struct mtk_clk_tree mt8189_vlpckgen_clk_tree = {
 };
 
 MTK_GATE_CLK_TREE(ext_clock_rates, perao_clks_tree, perao_clks);
-MTK_GATE_CLK_TREE(ext_clock_rates, imp_clks_tree, imp_clks);
+MTK_GATE_CLK_TREE(ext_clock_rates, impe_clks_tree, impe_clks);
+MTK_GATE_CLK_TREE(ext_clock_rates, impws_clks_tree, impws_clks);
+MTK_GATE_CLK_TREE(ext_clock_rates, imps_clks_tree, imps_clks);
+MTK_GATE_CLK_TREE(ext_clock_rates, impen_clks_tree, impen_clks);
 MTK_GATE_CLK_TREE(ext_clock_rates, mm_clks_tree, mm_clks);
 MTK_GATE_CLK_TREE(ext_clock_rates, mminfra_config_clks_tree, mminfra_config_clks);
 MTK_GATE_CLK_TREE(ext_clock_rates, ufs_config_ao_clks_tree, ufs_config_ao_clks);
@@ -1996,8 +2008,20 @@ static const struct udevice_id mt8189_clk_compat[] = {
 		.data = (ulong)&perao_clks_tree,
 	},
 	{
-		.compatible = "mediatek,mt8189-iic-wrap",
-		.data = (ulong)&imp_clks_tree,
+		.compatible = "mediatek,mt8189-iic-wrap-e",
+		.data = (ulong)&impe_clks_tree,
+	},
+	{
+		.compatible = "mediatek,mt8189-iic-wrap-ws",
+		.data = (ulong)&impws_clks_tree,
+	},
+	{
+		.compatible = "mediatek,mt8189-iic-wrap-s",
+		.data = (ulong)&imps_clks_tree,
+	},
+	{
+		.compatible = "mediatek,mt8189-iic-wrap-en",
+		.data = (ulong)&impen_clks_tree,
 	},
 	{
 		.compatible = "mediatek,mt8189-mmsys",
