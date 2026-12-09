@@ -1,0 +1,44 @@
+* Intel N5X SDRAM controller
+
+Required properties:
+--------------------
+- compatible: must be "intel,sdr-ctl-n5x"
+
+Optional properties (DDR retention):
+------------------------------------
+- intel,ddrcal-qspi-offset: string, hex byte offset of the calibration
+  backup in QSPI (e.g. "0x7000000"). Used by SPL to load the backup
+  via the firmware loader.
+- intel,ddrcal-ddr-offset: string, hex address in DRAM where a valid
+  backup is copied after a successful restore (e.g. "0x100000").
+- firmware-loader: phandle to a "u-boot,fs-loader" node used to read
+  the QSPI backup. If omitted, the loader under /chosen is used.
+
+Trust model (QSPI calibration restore):
+---------------------------------------
+Skipping PHY recalibration after a configuration reset is gated by the
+System Manager DDR retention bit together with the reset type.
+The QSPI-sourced calibration backup is treated as untrusted until
+integrity checks pass. Restore is fail-closed: on any missing DT
+property, flash read failure, header magic mismatch, oversized
+data_len that would overflow the HPS handoff region, CRC32 mismatch
+over the calibration payload, or SHA384 mismatch over the DDR
+configuration image, U-Boot discards the backup and runs a full PHY
+calibration instead.
+
+Example:
+--------
+
+	fs_loader0: fs-loader {
+		bootph-all;
+		compatible = "u-boot,fs-loader";
+		sfconfig = <0 0>;
+	};
+
+	sdr {
+		compatible = "intel,sdr-ctl-n5x";
+		intel,ddrcal-qspi-offset = "0x7000000";
+		intel,ddrcal-ddr-offset = "0x100000";
+		firmware-loader = <&fs_loader0>;
+		bootph-all;
+	};
