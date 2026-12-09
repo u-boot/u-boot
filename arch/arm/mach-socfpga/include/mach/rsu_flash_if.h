@@ -49,6 +49,14 @@ static inline void rsu_mtd_unclaim(struct udevice *dev)
 	(void)dev;
 }
 
+/*
+ * Opaque session wrapper so callers can avoid #ifdef CONFIG_DM_SPI_FLASH
+ * when declaring locals (checkpatch prefers no #ifdef in .c for this).
+ */
+struct rsu_flash {
+	struct udevice *dev;
+};
+
 #else
 
 static inline u32 rsu_mtd_size(struct spi_flash *flash)
@@ -91,6 +99,44 @@ static inline void rsu_mtd_unclaim(struct spi_flash *flash)
 	spi_flash_free(flash);
 }
 
+struct rsu_flash {
+	struct spi_flash *dev;
+};
+
 #endif
+
+static inline int rsu_flash_probe(struct rsu_flash *rf, unsigned int bus,
+				  unsigned int cs)
+{
+	return rsu_mtd_probe(bus, cs, &rf->dev);
+}
+
+static inline u32 rsu_flash_size(struct rsu_flash *rf)
+{
+	return rsu_mtd_size(rf->dev);
+}
+
+static inline int rsu_flash_read(struct rsu_flash *rf, u32 off, size_t len,
+				 void *buf)
+{
+	return rsu_mtd_read(rf->dev, off, len, buf);
+}
+
+static inline int rsu_flash_write(struct rsu_flash *rf, u32 off, size_t len,
+				  const void *buf)
+{
+	return rsu_mtd_write(rf->dev, off, len, buf);
+}
+
+static inline int rsu_flash_erase(struct rsu_flash *rf, u32 off, size_t len)
+{
+	return rsu_mtd_erase(rf->dev, off, len);
+}
+
+static inline void rsu_flash_unclaim(struct rsu_flash *rf)
+{
+	rsu_mtd_unclaim(rf->dev);
+	rf->dev = NULL;
+}
 
 #endif /* __RSU_FLASH_IF_H__ */
