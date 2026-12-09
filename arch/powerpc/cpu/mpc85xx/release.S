@@ -203,32 +203,11 @@ __secondary_start_page:
 #endif
 #endif	/* CONFIG_SYS_FSL_ERRATUM_A007907 */
 
-#if defined(CONFIG_SYS_P4080_ERRATUM_CPU22) || \
-	defined(CONFIG_SYS_FSL_ERRATUM_NMG_CPU_A011)
-	/*
-	 * CPU22 applies to P4080 rev 1.0, 2.0, fixed in 3.0
-	 * NMG_CPU_A011 applies to P4080 rev 1.0, 2.0, fixed in 3.0
-	 * also appleis to P3041 rev 1.0, 1.1, P2041 rev 1.0, 1.1
-	 */
-	mfspr   r3,SPRN_SVR
-	rlwinm	r6,r3,24,~0x800		/* clear E bit */
-
-	lis	r5,SVR_P4080@h
-	ori	r5,r5,SVR_P4080@l
-	cmpw	r6,r5
-	bne	1f
-
-	rlwinm  r3,r3,0,0xf0
-	li      r5,0x30
-	cmpw    r3,r5
-	bge     2f
-1:
-#ifdef	CONFIG_SYS_FSL_ERRATUM_NMG_CPU_A011
+#ifdef CONFIG_SYS_FSL_ERRATUM_NMG_CPU_A011
 	lis	r3,toreset(enable_cpu_a011_workaround)@ha
 	lwz	r3,toreset(enable_cpu_a011_workaround)@l(r3)
 	cmpwi	r3,0
 	beq	2f
-#endif
 	mfspr	r3,L1CSR2
 	oris	r3,r3,(L1CSR2_DCWS)@h
 	mtspr	L1CSR2,r3
