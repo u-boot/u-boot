@@ -8,6 +8,16 @@ config UFS
 	  This selects support for Universal Flash Subsystem (UFS).
 	  Say Y here if you want UFS Support.
 
+config UFS_MCQ
+	bool "UFSHCI 4.0 Multi-Circular Queue (MCQ) support"
+	depends on UFS
+	help
+	  This enables the UFSHCI 4.0 Multi-Circular Queue (MCQ) transfer
+	  request path, as Linux does by default. It is only used on a
+	  controller that advertises MCQ support and whose vendor glue
+	  can locate the MCQ register banks; all other controllers keep
+	  using the legacy Single Doorbell (SDB) path.
+
 config UFS_AMD_VERSAL2
 	bool "AMD Versal Gen 2 UFS controller platform driver"
 	depends on UFS && ARCH_VERSAL2
