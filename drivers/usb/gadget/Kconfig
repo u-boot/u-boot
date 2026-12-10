@@ -159,6 +159,16 @@ config CI_UDC
 	  Say Y here to enable device controller functionality of the
 	  ChipIdea driver.
 
+config USB_GADGET_RENESAS_USBF
+	bool "Renesas USB Function controller"
+	depends on RZN1
+	depends on DM_USB_GADGET
+	depends on USB_GADGET_DOWNLOAD
+	select USB_GADGET_DUALSPEED
+	help
+	  Renesas USB Function controller is a USB peripheral controller
+	  available on RZ/N1 Renesas SoCs.
+
 config USB_GADGET_VBUS_DRAW
 	int "Maximum VBUS Power usage (2-500 mA)"
 	range 2 500
