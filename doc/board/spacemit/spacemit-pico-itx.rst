@@ -28,14 +28,18 @@ Tree blob. OpenSBI may be first built as below:
    .. code-block:: console
 
       cd <U-Boot-dir>
+
+      # Download DDR firmware
+      wget https://github.com/spacemit-com/spacemit-firmware/raw/refs/heads/master/k3/k3-br-v1.0.10/lpddr5_imem.bin
+
       make spacemit_k3_defconfig
       make OPENSBI=<OpenSBI-dir>/build/platform/generic/firmware/fw_dynamic.bin
 
-This will generate u-boot.itb
+This will generate spl/u-boot-spl-mkimage.bin and u-boot.itb
 
 Testing
 ~~~~~~~
-Currently there is no U-Boot SPL build target. It is required to use 'FSBL.bin' vendor
+Currently there is no full U-Boot SPL support. It is required to use 'FSBL.bin' vendor
 board support package SPL for DDR initialization and testing u-boot.itb. Please test with
 fastboot command via USB download.
 
