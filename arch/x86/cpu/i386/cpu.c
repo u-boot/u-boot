@@ -520,7 +520,7 @@ int cpu_has_64bit(void)
 
 /* Base address for page tables used for 64-bit mode */
 #define PAGETABLE_BASE		0x80000
-#define PAGETABLE_SIZE		(6 * 4096)
+#define PAGETABLE_SIZE		(10 * 4096)
 
 #define _PRES BIT(0)	/* present */
 #define _RW   BIT(1)	/* write allowed */
@@ -530,9 +530,9 @@ int cpu_has_64bit(void)
 #define _PS   BIT(7)	/* indicates 2MB page size here */
 
 /**
- * build_pagetable() - build a flat 4GiB page table structure for 64-bti mode
+ * build_pagetable() - build a flat 8GiB page table structure for 64-bit mode
  *
- * @pgtable: Pointer to a 24iKB block of memory
+ * @pgtable: Pointer to a 40KB block of memory
  */
 static void build_pagetable(uint32_t *pgtable)
 {
@@ -544,14 +544,16 @@ static void build_pagetable(uint32_t *pgtable)
 	pgtable[0] = (ulong)&pgtable[1024] + _PRES + _RW + _US + _A;
 
 	/* Level 3 has one 64-bit entry for each GiB of memory */
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < 8; i++)
 		pgtable[1024 + i * 2] = (ulong)&pgtable[2048] + 0x1000 * i +
 			_PRES + _RW + _US + _A;
 
-	/* Level 2 has 2048 64-bit entries, each repesenting 2MiB */
-	for (i = 0; i < 2048; i++)
-		pgtable[2048 + i * 2] = _PRES + _RW + _US + _PS + _A +  _DT +
+	/* Level 2 has 4096 64-bit entries, each representing 2MiB */
+	for (i = 0; i < 4096; i++) {
+		pgtable[2048 + i * 2] = _PRES + _RW + _US + _PS + _A + _DT +
 					 (i << 21UL);
+		pgtable[2048 + i * 2 + 1] = i >> 11;
+	}
 }
 
 int cpu_jump_to_64bit(ulong setup_base, ulong target)
