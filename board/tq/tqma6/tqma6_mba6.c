@@ -111,12 +111,15 @@ enum env_location env_get_location(enum env_operation op, int prio)
 	u32 bmode = imx6_src_get_boot_mode();
 	u8 imx6_bmode = (bmode & IMX6_BMODE_MASK) >> IMX6_BMODE_SHIFT;
 
+	if (prio)
+		return ENVL_UNKNOWN;
+
 	switch (imx6_bmode) {
 	case IMX6_BMODE_SD:
 	case IMX6_BMODE_ESD:
 	case IMX6_BMODE_MMC:
 	case IMX6_BMODE_EMMC:
-		if (prio == 0)
+		if (IS_ENABLED(CONFIG_ENV_IS_IN_MMC))
 			return ENVL_MMC;
 		break;
 	case IMX6_BMODE_SERIAL_ROM:
@@ -127,19 +130,18 @@ enum env_location env_get_location(enum env_operation op, int prio)
 		case IMX6_BMODE_ECSPI3:
 		case IMX6_BMODE_ECSPI4:
 		case IMX6_BMODE_ECSPI5:
-			if (prio == 0)
+			if (IS_ENABLED(CONFIG_ENV_IS_IN_SPI_FLASH))
 				return ENVL_SPI_FLASH;
 			break;
 		default:
-			if (prio == 0)
-				return ENVL_NOWHERE;
 			break;
 		}
 	default:
-		if (prio == 0)
-			return ENVL_NOWHERE;
 		break;
 	}
+
+	if (IS_ENABLED(CONFIG_ENV_IS_NOWHERE))
+		return ENVL_NOWHERE;
 
 	return ENVL_UNKNOWN;
 }
