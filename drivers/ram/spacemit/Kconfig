@@ -1,0 +1,6 @@
+config SPL_SPACEMIT_K3_DDR
+	bool "SpacemiT K3 DDR controller support"
+	depends on SPL_RAM && SPACEMIT_K3
+	select SPL_BINMAN_SYMBOLS
+	help
+	  This enables DDR support for SpacemiT K3 platforms.
