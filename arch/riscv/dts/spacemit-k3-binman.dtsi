@@ -4,3 +4,27 @@
  */
 
 #include "binman.dtsi"
+
+&binman {
+#ifdef CONFIG_SPL
+	spl-img {
+		filename = "spl/u-boot-spl-mkimage.bin";
+
+		mkimage {
+			args = "-T", "smtimage", "-n", "k3";
+
+			u-boot-spl-ddr {
+				type = "section";
+
+				u-boot-spl {
+				};
+
+				lpddr5-imem {
+					filename = "lpddr5_imem.bin";
+					type = "blob-ext";
+				};
+			};
+		};
+	};
+#endif
+};
