@@ -8520,6 +8520,48 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
         tools.run('fit_check_sign', '-k', some_dtb,
                   '-f', tools.get_output_filename('fit.fit'))
 
+    def testFitSignEngineNotSupp(self):
+        """Test that attempting to sign an image with FIT with an OpenSSL Engine
+        fails when engines aren't supported
+
+        This is one way to exercise mkimage -N engine when mkimage is built
+        without engine support.
+        """
+        if not elf.ELF_TOOLS:
+            self.skipTest('Python elftools not available')
+
+        ossl_engines_path = TestFunctional._elf_testdir
+        try:
+            tools.run(ossl_engines_path + '/openssl-engine-supported')
+        except ValueError:
+            # We are expecting this to fail
+            pass
+        else:
+            self.skipTest('OpenSSL supports engines')
+
+        entry_args = {
+            'of-list': 'test-fdt1',
+            'default-dt': 'test-fdt1',
+            'atf-bl31-path': 'bl31.elf',
+        }
+
+        data = tools.read_file(self.TestFile('fit/dummy-rsa4096.crt'))
+        self._MakeInputFile('dev.crt', data)
+
+        test_subdir = os.path.join(self._indir, TEST_FDT_SUBDIR)
+        # Make OpenSSL find our dummy-rsa-engine engine
+        with unittest.mock.patch.dict('os.environ',
+                                      {'OPENSSL_ENGINES': ossl_engines_path}), \
+                self.assertRaises(ValueError,
+                                  msg="_DoReadFileDtb didn't raise ValueError") as cm:
+            self._DoReadFileDtb('fit/signature_engine.dts',
+                                entry_args=entry_args,
+                                extra_indirs=[test_subdir])
+
+        self.assertRegex(str(cm.exception),
+                         r".*rsa-sign compiled without engine support.*",
+                         "_DoReadFileDtb raised an exception with unexpected text")
+
     def testFitSignEncryptEngine(self):
         """Test that FIT image binman is requested to sign with engine does not
            request to encrypt as well"""
