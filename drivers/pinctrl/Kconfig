@@ -332,7 +332,7 @@ config PINCTRL_STI
 
 config PINCTRL_STM32
 	bool "ST STM32 pin control driver"
-	depends on DM
+	depends on DM && STM32_GPIO
 	help
 	  Supports pin multiplexing control on stm32 SoCs.
 
