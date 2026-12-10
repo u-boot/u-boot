@@ -29,6 +29,7 @@
 #define OTYPE_MSK			1
 #define AFR_MASK			0xF
 #define SECCFG_MSK			1
+
 #define ADVCFGR_MASK			0xF
 #define DELAYR_MASK			0xF
 #define ADVCFGR_DLYPATH_POS		0
@@ -333,13 +334,16 @@ static int stm32_gpio_config(ofnode node,
 	    ctl->pupd > 2 || ctl->speed > 3)
 		return -EINVAL;
 
-	io_sync = dev_get_driver_data(desc->dev) & STM32_GPIO_FLAG_IO_SYNC_CTRL;
-	if (io_sync && (ctl->delay_path > STM32_GPIO_DELAY_PATH_IN ||
-			ctl->clk_edge > STM32_GPIO_CLK_EDGE_DOUBLE ||
-			ctl->clk_type > STM32_GPIO_CLK_TYPE_INVERT ||
-			ctl->retime > STM32_GPIO_RETIME_ENABLED ||
-			ctl->delay > STM32_GPIO_DELAY_3_25))
-		return -EINVAL;
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		io_sync = dev_get_driver_data(desc->dev) & STM32_GPIO_FLAG_IO_SYNC_CTRL;
+		if (io_sync && (ctl->delay_path > STM32_GPIO_DELAY_PATH_IN ||
+				ctl->clk_edge > STM32_GPIO_CLK_EDGE_DOUBLE ||
+				ctl->clk_type > STM32_GPIO_CLK_TYPE_INVERT ||
+				ctl->retime > STM32_GPIO_RETIME_ENABLED ||
+				ctl->delay > STM32_GPIO_DELAY_3_25))
+			return -EINVAL;
+	}
 
 	ctrl_priv = dev_get_priv(dev_get_parent(desc->dev));
 	ret = hwspinlock_lock_timeout(&ctrl_priv->hws, 10);
@@ -362,20 +366,22 @@ static int stm32_gpio_config(ofnode node,
 	index = desc->offset;
 	clrsetbits_le32(&regs->otyper, OTYPE_MSK << index, ctl->otype << index);
 
-	if (io_sync) {
-		index = (desc->offset & 0x07) * 4;
-		advcfg = (ctl->delay_path << ADVCFGR_DLYPATH_POS) |
-			 (ctl->clk_edge << ADVCFGR_DE_POS) |
-			 (ctl->clk_type << ADVCFGR_INVCLK_POS) |
-			 (ctl->retime << ADVCFGR_RET_POS);
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		if (io_sync) {
+			index = (desc->offset & 0x07) * 4;
+			advcfg = (ctl->delay_path << ADVCFGR_DLYPATH_POS) |
+				 (ctl->clk_edge << ADVCFGR_DE_POS) |
+				 (ctl->clk_type << ADVCFGR_INVCLK_POS) |
+				 (ctl->retime << ADVCFGR_RET_POS);
 
-		clrsetbits_le32(&regs->advcfgr[desc->offset >> 3],
-				ADVCFGR_MASK << index, advcfg << index);
+			clrsetbits_le32(&regs->advcfgr[desc->offset >> 3],
+					ADVCFGR_MASK << index, advcfg << index);
 
-		clrsetbits_le32(&regs->delayr[desc->offset >> 3],
-				DELAYR_MASK << index, ctl->delay << index);
+			clrsetbits_le32(&regs->delayr[desc->offset >> 3],
+					DELAYR_MASK << index, ctl->delay << index);
+		}
 	}
-
 	uc_priv->name[desc->offset] = strdup(ofnode_get_name(node));
 
 	hwspinlock_unlock(&ctrl_priv->hws);
@@ -431,54 +437,60 @@ static int prep_gpio_ctl(struct stm32_gpio_ctl *gpio_ctl, u32 gpio_fn,
 	else
 		gpio_ctl->pupd = STM32_GPIO_PUPD_NO;
 
-	s = ofnode_read_string(node, "st,io-sync");
-	if (!s || !strcmp(s, "pass-through")) {
-		gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
-		gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
-		gpio_ctl->retime = STM32_GPIO_RETIME_DISABLED;
-	} else if (!strcmp(s, "clock inverted")) {
-		gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
-		gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_INVERT;
-		gpio_ctl->retime = STM32_GPIO_RETIME_DISABLED;
-	} else if (!strcmp(s, "data on rising edge")) {
-		gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
-		gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
-		gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
-	} else if (!strcmp(s, "data on falling edge")) {
-		gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
-		gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_INVERT;
-		gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
-	} else if (!strcmp(s, "data on both edges")) {
-		gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_DOUBLE;
-		gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
-		gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
-	} else {
-		return -EINVAL;
-	}
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		s = ofnode_read_string(node, "st,io-sync");
+		if (!s || !strcmp(s, "pass-through")) {
+			gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
+			gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
+			gpio_ctl->retime = STM32_GPIO_RETIME_DISABLED;
+		} else if (!strcmp(s, "clock inverted")) {
+			gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
+			gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_INVERT;
+			gpio_ctl->retime = STM32_GPIO_RETIME_DISABLED;
+		} else if (!strcmp(s, "data on rising edge")) {
+			gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
+			gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
+			gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
+		} else if (!strcmp(s, "data on falling edge")) {
+			gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_SINGLE;
+			gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_INVERT;
+			gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
+		} else if (!strcmp(s, "data on both edges")) {
+			gpio_ctl->clk_edge = STM32_GPIO_CLK_EDGE_DOUBLE;
+			gpio_ctl->clk_type = STM32_GPIO_CLK_TYPE_NOT_INVERT;
+			gpio_ctl->retime = STM32_GPIO_RETIME_ENABLED;
+		} else {
+			return -EINVAL;
+		}
 
-	if (!ofnode_read_u32(node, "skew-delay-input-ps", &delay)) {
-		gpio_ctl->delay = delay / DELAYRL_UNITS_PS;
-		gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_IN;
-	} else if (!ofnode_read_u32(node, "skew-delay-output-ps", &delay)) {
-		gpio_ctl->delay = delay / DELAYRL_UNITS_PS;
-		gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_OUT;
-	} else {
-		gpio_ctl->delay = STM32_GPIO_DELAY_NONE;
-		gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_OUT;
+		if (!ofnode_read_u32(node, "skew-delay-input-ps", &delay)) {
+			gpio_ctl->delay = delay / DELAYRL_UNITS_PS;
+			gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_IN;
+		} else if (!ofnode_read_u32(node, "skew-delay-output-ps", &delay)) {
+			gpio_ctl->delay = delay / DELAYRL_UNITS_PS;
+			gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_OUT;
+		} else {
+			gpio_ctl->delay = STM32_GPIO_DELAY_NONE;
+			gpio_ctl->delay_path = STM32_GPIO_DELAY_PATH_OUT;
+		}
 	}
 
 	log_debug("gpio fn= %d, slew-rate= %x, op type= %x, pull-upd is = %x\n",
 		  gpio_fn, gpio_ctl->speed, gpio_ctl->otype,
 		  gpio_ctl->pupd);
 
-	if (gpio_ctl->retime || gpio_ctl->clk_type || gpio_ctl->clk_edge || gpio_ctl->delay_path ||
-	    gpio_ctl->delay)
-		log_debug("	Retime:%d InvClk:%d DblEdge:%d DelayIn:%d\n",
-			  gpio_ctl->retime, gpio_ctl->clk_type, gpio_ctl->clk_edge,
-			  gpio_ctl->delay_path);
-	if (gpio_ctl->delay)
-		log_debug("	Delay: %d (%d ps)\n", gpio_ctl->delay,
-			  gpio_ctl->delay * DELAYRL_UNITS_PS);
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		if (gpio_ctl->retime || gpio_ctl->clk_type || gpio_ctl->clk_edge ||
+		    gpio_ctl->delay_path || gpio_ctl->delay)
+			log_debug("	Retime:%d InvClk:%d DblEdge:%d DelayIn:%d\n",
+				  gpio_ctl->retime, gpio_ctl->clk_type, gpio_ctl->clk_edge,
+				  gpio_ctl->delay_path);
+		if (gpio_ctl->delay)
+			log_debug("	Delay: %d (%d ps)\n", gpio_ctl->delay,
+				  gpio_ctl->delay * DELAYRL_UNITS_PS);
+	}
 
 	return 0;
 }
