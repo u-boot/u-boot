@@ -1,4 +1,4 @@
-filelock==4.2.10
+filelock==4.4.1
 pycryptodomex==3.21.0
 pytest==8.4.2
 pytest-xdist==2.5.0
