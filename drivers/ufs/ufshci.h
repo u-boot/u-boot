@@ -75,6 +75,10 @@ enum {
 	MASK_EXT_IID_SUPPORT = 0x00000400,
 };
 
+/* MCQCAP - Queue Configuration Pointer, in units of 0x200 bytes */
+#define MCQ_QCFGPTR_MASK	GENMASK(23, 16)
+#define MCQ_QCFG_OFFSET(c)	(FIELD_GET(MCQ_QCFGPTR_MASK, (c)) * 0x200)
+
 enum {
 	REG_SQATTR		= 0x0,
 	REG_SQLBA		= 0x4,

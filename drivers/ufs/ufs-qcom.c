@@ -18,6 +18,7 @@
 #include <interconnect.h>
 #include <power/regulator.h>
 
+#include <linux/bitfield.h>
 #include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/err.h>
@@ -649,12 +650,42 @@ static int ufs_qcom_device_reset(struct ufs_hba *hba)
 	return 0;
 }
 
+/**
+ * ufs_qcom_mcq_config_resource() - locate the MCQ register banks
+ *
+ * The queue config bank is found through MCQCAP.QCFGPTR, as the UFSHCI
+ * spec defines. The Operation/Runtime banks are vendor-placed inside
+ * the "mcq" reg region; without that region, MCQ is not available and
+ * the core falls back to SDB.
+ */
+static int ufs_qcom_mcq_config_resource(struct ufs_hba *hba)
+{
+	void __iomem *mcq_base;
+	u32 mcqcap;
+
+	mcq_base = dev_read_addr_name_ptr(hba->dev, "mcq");
+	if (!mcq_base) {
+		dev_dbg(hba->dev, "no \"mcq\" reg region\n");
+		return -EOPNOTSUPP;
+	}
+
+	mcqcap = ufshcd_readl(hba, REG_MCQCAP);
+	hba->mcq_cfg_base = hba->mmio_base + MCQ_QCFG_OFFSET(mcqcap);
+	hba->mcq_sqd_base = mcq_base + UFS_QCOM_MCQ_SQD_OFFSET;
+	hba->mcq_sqis_base = mcq_base + UFS_QCOM_MCQ_SQIS_OFFSET;
+	hba->mcq_cqd_base = mcq_base + UFS_QCOM_MCQ_CQD_OFFSET;
+	hba->mcq_cqis_base = mcq_base + UFS_QCOM_MCQ_CQIS_OFFSET;
+
+	return 0;
+}
+
 static struct ufs_hba_ops ufs_qcom_hba_ops = {
 	.init			= ufs_qcom_init,
 	.get_max_pwr_mode	= ufs_get_max_pwr_mode,
 	.hce_enable_notify	= ufs_qcom_hce_enable_notify,
 	.link_startup_notify	= ufs_qcom_link_startup_notify,
 	.device_reset		= ufs_qcom_device_reset,
+	.mcq_config_resource	= ufs_qcom_mcq_config_resource,
 };
 
 static int ufs_qcom_probe(struct udevice *dev)
