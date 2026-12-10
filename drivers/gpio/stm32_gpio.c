@@ -107,50 +107,58 @@ bool stm32_gpio_rif_valid(struct stm32_gpio_regs *regs, unsigned int offset)
 {
 	u32 cid, sem;
 
-	cid = readl(&regs->rif[offset].cidcfgr);
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		cid = readl(&regs->rif[offset].cidcfgr);
 
-	if (!(cid & STM32_GPIO_CIDCFGR_CFEN))
-		return true;
+		if (!(cid & STM32_GPIO_CIDCFGR_CFEN))
+			return true;
 
-	if (!(cid & STM32_GPIO_CIDCFGR_SEMEN)) {
-		if (FIELD_GET(STM32_GPIO_CIDCFGR_SCID_MASK, cid) == STM32_GPIO_CID1)
+		if (!(cid & STM32_GPIO_CIDCFGR_SEMEN)) {
+			if (FIELD_GET(STM32_GPIO_CIDCFGR_SCID_MASK, cid) == STM32_GPIO_CID1)
+				return true;
+
+			return false;
+		}
+
+		if (!(cid & STM32_GPIO_CIDCFGR_SEMWL_CID1))
+			return false;
+
+		sem = readl(&regs->rif[offset].semcr);
+
+		if (sem & STM32_GPIO_SEMCR_SEM_MUTEX) {
+			if (FIELD_GET(STM32_GPIO_SEMCR_SEMCID_MASK, sem) == STM32_GPIO_CID1)
+				return true;
+
+			return false;
+		}
+
+		writel(STM32_GPIO_SEMCR_SEM_MUTEX, &regs->rif[offset].semcr);
+		sem = readl(&regs->rif[offset].semcr);
+		if (sem & STM32_GPIO_SEMCR_SEM_MUTEX &&
+		    FIELD_GET(STM32_GPIO_SEMCR_SEMCID_MASK, sem) == STM32_GPIO_CID1)
 			return true;
 
 		return false;
-	}
-
-	if (!(cid & STM32_GPIO_CIDCFGR_SEMWL_CID1))
-		return false;
-
-	sem = readl(&regs->rif[offset].semcr);
-
-	if (sem & STM32_GPIO_SEMCR_SEM_MUTEX) {
-		if (FIELD_GET(STM32_GPIO_SEMCR_SEMCID_MASK, sem) == STM32_GPIO_CID1)
-			return true;
-
-		return false;
-	}
-
-	writel(STM32_GPIO_SEMCR_SEM_MUTEX, &regs->rif[offset].semcr);
-	sem = readl(&regs->rif[offset].semcr);
-	if (sem & STM32_GPIO_SEMCR_SEM_MUTEX &&
-	    FIELD_GET(STM32_GPIO_SEMCR_SEMCID_MASK, sem) == STM32_GPIO_CID1)
+	} else {
 		return true;
-
-	return false;
+	}
 }
 
 static void stm32_gpio_rif_release(struct stm32_gpio_regs *regs, unsigned int offset)
 {
 	u32 cid;
 
-	cid = readl(&regs->rif[offset].cidcfgr);
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		cid = readl(&regs->rif[offset].cidcfgr);
 
-	if (!(cid & STM32_GPIO_CIDCFGR_CFEN))
-		return;
+		if (!(cid & STM32_GPIO_CIDCFGR_CFEN))
+			return;
 
-	if (cid & STM32_GPIO_CIDCFGR_SEMEN && cid & STM32_GPIO_CIDCFGR_SEMWL_CID1)
-		writel(0, &regs->rif[offset].semcr);
+		if (cid & STM32_GPIO_CIDCFGR_SEMEN && cid & STM32_GPIO_CIDCFGR_SEMWL_CID1)
+			writel(0, &regs->rif[offset].semcr);
+	}
 }
 
 static int stm32_gpio_request(struct udevice *dev, unsigned int offset, const char *label)
@@ -188,8 +196,11 @@ static int stm32_gpio_rfree(struct udevice *dev, unsigned int offset)
 	struct stm32_gpio_regs *regs = priv->regs;
 	ulong drv_data = dev_get_driver_data(dev);
 
-	if (drv_data & STM32_GPIO_FLAG_RIF_CTRL)
-		stm32_gpio_rif_release(regs, offset);
+	if (IS_ENABLED(CONFIG_STM32MP21X) || IS_ENABLED(CONFIG_STM32MP23X) ||
+	    IS_ENABLED(CONFIG_STM32MP25X)) {
+		if (drv_data & STM32_GPIO_FLAG_RIF_CTRL)
+			stm32_gpio_rif_release(regs, offset);
+	}
 
 	return 0;
 }
