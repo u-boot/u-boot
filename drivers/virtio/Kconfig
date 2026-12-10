@@ -111,4 +111,12 @@ config VIRTIO_INPUT
 	help
 	  This is the virtual input/keyboard driver for virtio. It can be
 	  used with QEMU based targets.
+
+config VIRTIO_PMEM
+	bool "virtio pmem driver"
+	depends on VIRTIO
+	select BLK
+	help
+	  This is the virtual persistent memory driver for virtio. It can be
+	  used with QEMU based targets.
 endmenu

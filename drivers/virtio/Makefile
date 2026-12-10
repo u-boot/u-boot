@@ -15,3 +15,4 @@ obj-$(CONFIG_VIRTIO_9P) += virtio_9p.o
 obj-$(CONFIG_VIRTIO_RTC) += virtio_rtc.o
 obj-$(CONFIG_VIRTIO_CONSOLE) += virtio_console.o
 obj-$(CONFIG_VIRTIO_INPUT) += virtio_input.o
+obj-$(CONFIG_VIRTIO_PMEM) += virtio_pmem.o
