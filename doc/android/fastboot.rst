@@ -387,6 +387,34 @@ In this case, ``cmd_parameter`` argument of the function ``fastboot_oem_board()`
 will contain string "write_bootloader" and ``data`` argument is a pointer to
 fastboot input buffer, which contains the contents of bootloader.img file.
 
+Adding Custom Flashing/Erasing Hooks
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+U-Boot allows adding a custom hook that intercepts fastboot flash and erase
+commands for partitions requiring special handling. The hook requires
+FASTBOOT_FLASH to be enabled and is implemented via the ``board_fastboot_flash()``,
+``board_fastboot_erase()``, and ``board_fastboot_get_part_info()`` helpers.
+
+``board_fastboot_flash()`` and ``board_fastboot_erase()`` intercept flash and erase
+operations. The ``char *cmd_parameter`` argument contains the partition name and
+should be used to determine which partition to operate on, even if it is not a
+physical partition. For example, Tegra devices require the bootloader to be
+encrypted with the internal AES engine (for production devices pre-Tegra 4) and
+the BCT to be decrypted, updated, and re-encrypted. This hook lets you perform
+this operation seamlessly for the end user via just::
+
+    $ fastboot flash bootloader u-boot-dtb-tegra.bin
+
+``board_fastboot_get_part_info()`` reports the size of special partitions. For
+example, Tegra devices use boot0/boot1 to store the bootloader and BCT. This
+allows exposing the entire mmcblk0 to the user without risking the boot chain,
+while none of those special partitions can be exposed through standard means.
+This helper resolves that limitation.
+
+Helpers that handle the request must return 0, after which no further handlers
+for this parameter are called. Returning -EOPNOTSUPP continues normal execution,
+while returning a negative error code (-error) aborts.
+
 References
 ----------
 

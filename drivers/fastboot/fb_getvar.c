@@ -32,6 +32,31 @@ static void getvar_is_userspace(char *var_parameter, char *response);
 static void getvar_unlocked(char *var_parameter, char *response);
 #endif
 
+/**
+ * board_fastboot_get_part_info() - board-specific hook to get partition size
+ *
+ * @part_name: Info for which partition name to look for
+ * @response: Pointer to fastboot response buffer
+ * @size: If not NULL, will contain partition size
+ *
+ * Implement a board-specific size check hook for partitions that require
+ * specific treatment, such as composed or hidden partitions etc.
+ *
+ * This call is triggered first, before any other fastboot get_part_info
+ * helpers.
+ *
+ * Return: the partition number on match (starting on 0), -1 on no match, or
+ * a negative errno on failure, which will trigger an abort of any fastboot
+ * get_part_info events. Returning -EOPNOTSUPP will not trigger a stop of
+ * fastboot get_part_info events.
+ */
+__weak __maybe_unused int board_fastboot_get_part_info(const char *part_name,
+						       char *response,
+						       size_t *size)
+{
+	return -EOPNOTSUPP;
+}
+
 static const struct {
 	const char *variable;
 	bool list;
@@ -124,6 +149,10 @@ static int getvar_get_part_info(const char *part_name, char *response,
 	struct blk_desc *dev_desc;
 	struct disk_partition disk_part;
 	struct part_info *part_info;
+
+	r = board_fastboot_get_part_info(part_name, response, size);
+	if (r != -EOPNOTSUPP)
+		return r;
 
 	if (CONFIG_IS_ENABLED(FASTBOOT_FLASH_BLOCK)) {
 		r = fastboot_block_get_part_info(part_name, &dev_desc, &disk_part,
