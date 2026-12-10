@@ -483,6 +483,33 @@ rockchip_pcie_probe_err_init_port:
 	return ret;
 }
 
+/**
+ * rockchip_pcie_remove() - Stop the port before the OS takes over
+ *
+ * @dev: A pointer to the device being operated on
+ *
+ * Hold the slot in reset (#PERST) and switch its power off, so that the
+ * OS starts the device from power-on, as when U-Boot hasn't used it:
+ * an NVMe left by U-Boot may not come out of a #PERST reset alone.
+ *
+ * Return: 0
+ */
+static int rockchip_pcie_remove(struct udevice *dev)
+{
+	struct rk_pcie *priv = dev_get_priv(dev);
+
+	if (dm_gpio_is_valid(&priv->rst_gpio))
+		dm_gpio_set_value(&priv->rst_gpio, 0);
+
+	clk_disable_bulk(&priv->clks);
+	reset_assert_bulk(&priv->rsts);
+	generic_phy_power_off(&priv->phy);
+	generic_phy_exit(&priv->phy);
+	regulator_set_enable_if_allowed(priv->vpcie3v3, false);
+
+	return 0;
+}
+
 static const struct dm_pci_ops rockchip_pcie_ops = {
 	.read_config	= pcie_dw_read_config,
 	.write_config	= pcie_dw_write_config,
@@ -500,5 +527,7 @@ U_BOOT_DRIVER(rockchip_dw_pcie) = {
 	.of_match		= rockchip_pcie_ids,
 	.ops			= &rockchip_pcie_ops,
 	.probe			= rockchip_pcie_probe,
+	.remove			= rockchip_pcie_remove,
 	.priv_auto		= sizeof(struct rk_pcie),
+	.flags			= DM_FLAG_OS_PREPARE,
 };
