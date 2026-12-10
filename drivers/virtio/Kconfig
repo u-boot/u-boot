@@ -103,4 +103,12 @@ config VIRTIO_CONSOLE
 	help
 	  This is the virtual console/serial driver for virtio. It can be
 	  used with QEMU based targets.
+
+config VIRTIO_INPUT
+	bool "virtio input driver"
+	depends on DM_KEYBOARD
+	depends on VIRTIO
+	help
+	  This is the virtual input/keyboard driver for virtio. It can be
+	  used with QEMU based targets.
 endmenu
