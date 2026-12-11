@@ -86,6 +86,17 @@ config UFS_ROCKCHIP
 	  Select this if you have UFS controller on Rockchip chipset.
 	  If unsure, say N.
 
+config UFS_SPACEMIT
+	bool "SpacemiT K3 UFS Host Controller Driver"
+	depends on UFS && TARGET_SPACEMIT_K3
+	depends on CLK && DM_RESET
+	help
+	  This selects the SpacemiT specific additions to the UFSHCD platform
+	  driver. The UFS host on the SpacemiT K3 SoC needs vendor specific
+	  M-PHY and UniPro configuration before the link can be brought up.
+
+	  Select this if you have a UFS controller on a SpacemiT K3 SoC.
+
 config UFS_TI_J721E
 	bool "Glue Layer driver for UFS on TI J721E devices"
 	help
