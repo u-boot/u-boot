@@ -98,6 +98,15 @@ switch_to_hypervisor_ret:
 	orr	r0, r0, #0xc0		@ disable FIQ and IRQ
 	msr	cpsr,r0
 
+	/*
+	 * Set SCTLR.SPAN so that PSTATE.PAN is left unchanged on exception
+	 * entry. This is outside cpu_init_cp15() as that is skipped with
+	 * SKIP_LOWLEVEL_INIT.
+	 */
+	mrc	p15, 0, r0, c1, c0, 0	@ Read CP15 SCTLR Register
+	orr	r0, r0, #CR_SPAN	@ SPAN = 1
+	mcr	p15, 0, r0, c1, c0, 0	@ Write CP15 SCTLR Register
+
 #if !CONFIG_IS_ENABLED(SYS_NO_VECTOR_TABLE)
 /*
  * Setup vector:

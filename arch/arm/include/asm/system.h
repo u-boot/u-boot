@@ -2,6 +2,7 @@
 #define __ASM_ARM_SYSTEM_H
 
 #include <linux/compiler.h>
+#include <linux/const.h>
 #include <asm/barriers.h>
 
 #ifdef CONFIG_ARM64
@@ -399,6 +400,7 @@ void psci_arch_init(void);
 #define CR_FI	(1 << 21)	/* Fast interrupt (lower latency mode)	*/
 #define CR_U	(1 << 22)	/* Unaligned access operation		*/
 #define CR_XP	(1 << 23)	/* Extended page tables			*/
+#define CR_SPAN	_BITUL(23)	/* PAN unchanged on exception */
 #define CR_VE	(1 << 24)	/* Vectored interrupts			*/
 #define CR_EE	(1 << 25)	/* Exception (Big) Endian		*/
 #define CR_TRE	(1 << 28)	/* TEX remap enable			*/
