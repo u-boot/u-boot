@@ -76,3 +76,14 @@ U_BOOT_PHY_DRIVER(dm9161) = {
 	.startup = &dm9161_startup,
 	.shutdown = &genphy_shutdown,
 };
+
+/* Davicom DM9161B/C */
+U_BOOT_PHY_DRIVER(dm9161bc) = {
+	.name = "Davicom DM9161B/C",
+	.uid = 0x0181b8b0,
+	.mask = 0xffffff0,
+	.features = PHY_BASIC_FEATURES,
+	.config = &dm9161_config,
+	.startup = &dm9161_startup,
+	.shutdown = &genphy_shutdown,
+};
