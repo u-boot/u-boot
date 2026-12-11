@@ -11,6 +11,7 @@
 #include <spl.h>
 #include <spl_load.h>
 #include <linux/compiler.h>
+#include <linux/sizes.h>
 #include <errno.h>
 #include <mmc.h>
 #include <image.h>
@@ -488,17 +489,48 @@ int spl_mmc_load(struct spl_image_info *spl_image,
 	return ret;
 }
 
+#if IS_ENABLED(CONFIG_SOCFPGA_RSU_MULTIBOOT)
+__weak int rsu_spl_mmc_filename(char *filename, int max_size)
+{
+	return -ENOENT;
+}
+#endif
+
 int spl_mmc_load_image(struct spl_image_info *spl_image,
 		       struct spl_boot_device *bootdev)
 {
 	int raw_part = 0;
+#if IS_ENABLED(CONFIG_SOCFPGA_RSU_MULTIBOOT)
+	char filename[SZ_256] = {0};
+	const char *payload_name;
+	int ret;
 
+	ret = rsu_spl_mmc_filename(filename, SZ_256);
+	if (!ret) {
+		printf("%s: boot from filename: %s\n", __func__, filename);
+		payload_name = filename;
+	} else {
+		/*
+		 * SPT/mailbox lookup failed. Prefer the configured default
+		 * payload name over aborting MMC boot entirely.
+		 */
+		printf("RSU: multiboot filename not found (%d)\n", ret);
+#if defined(CONFIG_SPL_FS_LOAD_PAYLOAD_NAME)
+		payload_name = CONFIG_SPL_FS_LOAD_PAYLOAD_NAME;
+		printf("RSU: falling back to %s\n", payload_name);
+#else
+		return ret;
+#endif
+	}
+#endif
 	if (IS_ENABLED(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION) ||
 	    IS_ENABLED(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION_DYNAMIC))
 		raw_part = -1;
 
 	return spl_mmc_load(spl_image, bootdev,
-#ifdef CONFIG_SPL_FS_LOAD_PAYLOAD_NAME
+#if IS_ENABLED(CONFIG_SOCFPGA_RSU_MULTIBOOT)
+			    payload_name,
+#elif defined(CONFIG_SPL_FS_LOAD_PAYLOAD_NAME)
 			    CONFIG_SPL_FS_LOAD_PAYLOAD_NAME,
 #else
 			    NULL,
