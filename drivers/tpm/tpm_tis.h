@@ -110,7 +110,7 @@ struct tpm_chip {
 	u8 rid;
 	unsigned long timeout_a, timeout_b, timeout_c, timeout_d;  /* msec */
 	ulong chip_type;
-	struct tpm_tis_phy_ops *phy_ops;
+	const struct tpm_tis_phy_ops *phy_ops;
 };
 
 struct tpm_input_header {
@@ -265,5 +265,5 @@ int tpm_tis_init(struct udevice *udev);
  * @dev: TPM device
  * @ops: tpm_tis_phy_ops ops for the device
  */
-void tpm_tis_ops_register(struct udevice *udev, struct tpm_tis_phy_ops *ops);
+void tpm_tis_ops_register(struct udevice *udev, const struct tpm_tis_phy_ops *ops);
 #endif

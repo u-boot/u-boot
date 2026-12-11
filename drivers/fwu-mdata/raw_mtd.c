@@ -270,7 +270,7 @@ static int fwu_mdata_mtd_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct fwu_mdata_ops fwu_mtd_ops = {
+static const struct fwu_mdata_ops fwu_mtd_ops = {
 	.read_mdata = fwu_mtd_read_mdata,
 	.write_mdata = fwu_mtd_write_mdata,
 };
