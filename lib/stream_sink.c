@@ -22,12 +22,18 @@
 #include <linux/ctype.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>
+#include <linux/log2.h>
 #include <linux/math64.h>
 #include <linux/sizes.h>
 #include <linux/string.h>
+#include <linux/zstd.h>
 
 /* largest piece of memory output reserved and mapped at a time */
 #define MEM_STEP	SZ_1M
+/* zstd window for a stream that starts with a skippable frame */
+#define ZSTD_WINDOW_DEFAULT	SZ_128M
+/* largest zstd window that a stream may ask for */
+#define ZSTD_WINDOW_MAX		SZ_1G
 
 struct stream_sink {
 	u64 outlen;
@@ -61,6 +67,17 @@ struct stream_sink {
 	z_stream zs;
 	bool zs_ready;
 	bool member_done;
+
+	/* zstd */
+	zstd_dstream *zd;
+	void *ws;
+	size_t ws_size;
+	/* where LMB holds the window, when it is not from malloc() */
+	phys_addr_t ws_lmb;
+	u8 hdr[ZSTD_FRAMEHEADERSIZE_MAX];
+	size_t hdr_len;
+	/* last return of zstd_decompress_stream(): 0 at the end of a frame */
+	size_t zret;
 };
 
 static int sink_blk_flush(struct stream_sink *s)
@@ -259,10 +276,128 @@ static int sink_gzip_write(struct stream_sink *s, const u8 *buf, size_t len)
 	return 0;
 }
 
+static int sink_zstd_feed(struct stream_sink *s, const u8 *buf, size_t len)
+{
+	zstd_in_buffer in = { .src = buf, .size = len };
+	zstd_out_buffer out;
+	size_t avail, r;
+	void *p;
+	int ret;
+
+	/* a call without input would overwrite @zret, which may mark a frame end */
+	if (!len)
+		return 0;
+	do {
+		ret = sink_reserve(s, SIZE_MAX, &p, &avail);
+		if (ret)
+			return ret;
+		out.dst = p;
+		out.size = avail;
+		out.pos = 0;
+		r = zstd_decompress_stream(s->zd, &out, &in);
+		ret = sink_commit(s, p, out.pos);
+		if (zstd_is_error(r)) {
+			log_err("sink: zstd: %s\n", zstd_get_error_name(r));
+			return -EINVAL;
+		}
+		if (ret)
+			return ret;
+		s->zret = r;
+		schedule();
+		/* a full output buffer may hide more output, unless the frame ended */
+	} while (in.pos < in.size || (out.pos == out.size && r));
+
+	return 0;
+}
+
+/* Size the decoder for the window that the first frame asks for. */
+static int sink_zstd_start(struct stream_sink *s, const zstd_frame_header *fh)
+{
+	u64 window = ZSTD_WINDOW_DEFAULT;
+
+	if (fh->frameType == ZSTD_frame)
+		window = fh->windowSize;
+	if (window > ZSTD_WINDOW_MAX) {
+		log_err("sink: zstd window of %llu bytes is too large\n",
+			window);
+		return -EINVAL;
+	}
+
+	s->ws_size = zstd_dstream_workspace_bound(window);
+	s->ws = malloc(s->ws_size);
+	if (!s->ws && CONFIG_IS_ENABLED(LMB) &&
+	    !lmb_alloc_mem(LMB_MEM_ALLOC_ANY, SZ_4K, &s->ws_lmb, s->ws_size,
+			   LMB_NOOVERWRITE))
+		s->ws = map_sysmem(s->ws_lmb, s->ws_size);
+	if (!s->ws) {
+		log_err("sink: no memory for a zstd window of %llu bytes\n",
+			window);
+		s->ws_lmb = 0;
+		return -ENOMEM;
+	}
+
+	s->zd = zstd_init_dstream(window, s->ws, s->ws_size);
+	if (!s->zd) {
+		log_err("sink: zstd_init_dstream() failed\n");
+		return -EINVAL;
+	}
+	/* zstd_init_dstream() leaves the decoder at its default window limit */
+	if (window > 1ULL << ZSTD_WINDOWLOG_LIMIT_DEFAULT &&
+	    zstd_is_error(ZSTD_DCtx_setParameter(s->zd, ZSTD_d_windowLogMax,
+						 order_base_2(window)))) {
+		log_err("sink: zstd window of %llu bytes not accepted\n",
+			window);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
+static int sink_zstd_write(struct stream_sink *s, const u8 *buf, size_t len)
+{
+	zstd_frame_header fh;
+	size_t take, r;
+	int ret;
+
+	if (s->zd)
+		return sink_zstd_feed(s, buf, len);
+
+	/* hold the input back until the frame header is complete */
+	take = min(len, sizeof(s->hdr) - s->hdr_len);
+	memcpy(s->hdr + s->hdr_len, buf, take);
+	s->hdr_len += take;
+	r = zstd_get_frame_header(&fh, s->hdr, s->hdr_len);
+	if (zstd_is_error(r)) {
+		log_err("sink: not a zstd stream: %s\n", zstd_get_error_name(r));
+		return -EINVAL;
+	}
+	/* r is the size that the header needs: more input is to come */
+	if (r) {
+		if (s->hdr_len < sizeof(s->hdr))
+			return 0;
+		log_err("sink: zstd frame header is too long\n");
+		return -EINVAL;
+	}
+
+	ret = sink_zstd_start(s, &fh);
+	if (!ret)
+		ret = sink_zstd_feed(s, s->hdr, s->hdr_len);
+	if (!ret)
+		ret = sink_zstd_feed(s, buf + take, len - take);
+
+	return ret;
+}
+
 static void sink_free(struct stream_sink *s)
 {
 	if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP) && s->zs_ready)
 		inflateEnd(&s->zs);
+	if (CONFIG_IS_ENABLED(LMB) && s->ws_lmb) {
+		unmap_sysmem(s->ws);
+		lmb_free(s->ws_lmb, s->ws_size, LMB_NOOVERWRITE);
+	} else {
+		free(s->ws);
+	}
 	free(s->wbuf);
 	free(s);
 }
@@ -451,6 +586,8 @@ int sink_format_parse(const char *name)
 		return SINK_RAW;
 	if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP) && !strcmp(name, "gz"))
 		return SINK_GZIP;
+	if (CONFIG_IS_ENABLED(STREAM_SINK_ZSTD) && !strcmp(name, "zstd"))
+		return SINK_ZSTD;
 
 	return -EINVAL;
 }
@@ -470,6 +607,13 @@ int sink_set_format(struct stream_sink *s, enum sink_format format)
 			break;
 		s->format = format;
 		return sink_gzip_start(s);
+	case SINK_ZSTD:
+		if (!CONFIG_IS_ENABLED(STREAM_SINK_ZSTD))
+			break;
+		/* the decoder starts once the first frame header is in */
+		s->format = format;
+		s->zret = 1;
+		return 0;
 	}
 	log_err("sink: format %d is not supported\n", format);
 
@@ -484,6 +628,10 @@ static int sink_decode(struct stream_sink *s, const u8 *buf, size_t len)
 	case SINK_GZIP:
 		if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP))
 			return sink_gzip_write(s, buf, len);
+		break;
+	case SINK_ZSTD:
+		if (CONFIG_IS_ENABLED(STREAM_SINK_ZSTD))
+			return sink_zstd_write(s, buf, len);
 		break;
 	}
 
@@ -512,6 +660,10 @@ static int sink_check_end(struct stream_sink *s)
 {
 	if (s->format == SINK_GZIP && !s->member_done) {
 		log_err("sink: gzip stream is truncated\n");
+		return -EINVAL;
+	}
+	if (s->format == SINK_ZSTD && s->zret) {
+		log_err("sink: zstd stream is truncated\n");
 		return -EINVAL;
 	}
 

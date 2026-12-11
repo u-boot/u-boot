@@ -15,16 +15,19 @@ struct stream_sink;
  * enum sink_format - format of the input of a sink
  * @SINK_RAW:	the output is the input as is
  * @SINK_GZIP:	gzip, one or more members
+ * @SINK_ZSTD:	zstd, one or more frames; the decoder window is sized for the
+ *		first frame, from malloc() or else from LMB
  */
 enum sink_format {
 	SINK_RAW,
 	SINK_GZIP,
+	SINK_ZSTD,
 };
 
 /**
  * sink_format_parse() - get an input format from its name
  *
- * @name:	"none" or "gz"
+ * @name:	"none", "gz" or "zstd"
  * Return:	the format, or -EINVAL for an unknown name or one that this
  *		build cannot decode
  */

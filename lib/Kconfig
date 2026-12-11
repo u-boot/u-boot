@@ -1113,6 +1113,16 @@ config STREAM_SINK_GZIP
 	  Let a stream sink take gzip input and write it out
 	  decompressed, as "wget -d gz" does.
 
+config STREAM_SINK_ZSTD
+	bool "Decompress zstd in a stream sink"
+	depends on STREAM_SINK
+	select ZSTD
+	help
+	  Let a stream sink take zstd input and write it out
+	  decompressed, as "wget -d zstd" does. The decoder window comes
+	  from malloc() or else from LMB: up to 1 GiB, as large as the
+	  stream asks for.
+
 config ERRNO_STR
 	bool "Enable function for getting errno-related string message"
 	help
