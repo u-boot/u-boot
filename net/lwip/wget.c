@@ -75,7 +75,7 @@ static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u64_t hdr_cont_
 
 static void wget_lwip_set_file_size(u64_t rx_content_len)
 {
-	wget_info->file_size = (ulong)rx_content_len;
+	wget_info->file_size = rx_content_len;
 }
 
 bool wget_validate_uri(char *uri);

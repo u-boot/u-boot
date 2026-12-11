@@ -672,7 +672,7 @@ enum wget_http_method {
 struct wget_http_info {
 	enum wget_http_method method;
 	u32 status_code;
-	ulong file_size;
+	u64 file_size;
 	u64 buffer_size;
 	bool set_bootdev;
 	bool check_buffer_size;
