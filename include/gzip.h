@@ -28,9 +28,9 @@ int gzip_parse_header(const unsigned char *src, unsigned long len);
  * @dst: Destination for uncompressed data
  * @dstlen: Size of destination buffer
  * @src: Source data to decompress
- * @lenp: On entry, length of data at @src. On exit, number of bytes used from
- * @src
- * Return: 0 if OK, -1 on error
+ * @lenp: On entry, length of data at @src. On exit, number of bytes written to
+ * @dst
+ * Return: 0 if OK, else -1 or the error code of inflate()
  */
 int gunzip(void *dst, int dstlen, unsigned char *src, unsigned long *lenp);
 
@@ -40,11 +40,12 @@ int gunzip(void *dst, int dstlen, unsigned char *src, unsigned long *lenp);
  * @dst: Destination for uncompressed data
  * @dstlen: Size of destination buffer
  * @src: Source data to decompress
- * @lenp: On entry, length of data at @src. On exit, number of bytes used from
- * @src
+ * @lenp: On entry, length of data at @src. On exit, number of bytes written to
+ * @dst
  * @stoponerr: 0 to continue when a decode error is found, 1 to stop
  * @offset: start offset within the src buffer
- * Return: 0 if OK, -1 on error
+ * Return: 0 if OK, else -1 or the error code of inflate(). With @stoponerr 0,
+ * an error of inflate() also returns 0.
  */
 int zunzip(void *dst, int dstlen, unsigned char *src, unsigned long *lenp,
 	   int stoponerr, int offset);
