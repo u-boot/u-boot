@@ -1105,6 +1105,14 @@ config STREAM_SINK
 	  grow with the data: the sink needs its write buffer, and a
 	  decoder its own state and window.
 
+config STREAM_SINK_GZIP
+	bool "Decompress gzip in a stream sink"
+	depends on STREAM_SINK
+	select GZIP
+	help
+	  Let a stream sink take gzip input and write it out
+	  decompressed, as "wget -d gz" does.
+
 config ERRNO_STR
 	bool "Enable function for getting errno-related string message"
 	help

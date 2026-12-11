@@ -17,6 +17,7 @@
 #include <part.h>
 #include <stream_sink.h>
 #include <u-boot/schedule.h>
+#include <u-boot/zlib.h>
 #include <vsprintf.h>
 #include <linux/ctype.h>
 #include <linux/errno.h>
@@ -51,6 +52,15 @@ struct stream_sink {
 	u8 spill[64];
 	/* while the spill buffer is handed out: the error that output gets */
 	int spill_err;
+
+	enum sink_format format;
+	/* sink_write() has been called */
+	bool fed;
+
+	/* gzip */
+	z_stream zs;
+	bool zs_ready;
+	bool member_done;
 };
 
 static int sink_blk_flush(struct stream_sink *s)
@@ -194,8 +204,65 @@ static int sink_raw_write(struct stream_sink *s, const u8 *buf, size_t len)
 	return 0;
 }
 
+static int sink_gzip_start(struct stream_sink *s)
+{
+	int r;
+
+	s->zs.zalloc = gzalloc;
+	s->zs.zfree = gzfree;
+	/* 16 + window bits: zlib parses the gzip header and checks the trailer */
+	r = inflateInit2(&s->zs, 16 + MAX_WBITS);
+	if (r != Z_OK) {
+		log_err("sink: inflateInit2() returned %d\n", r);
+		return -EINVAL;
+	}
+	s->zs_ready = true;
+
+	return 0;
+}
+
+static int sink_gzip_write(struct stream_sink *s, const u8 *buf, size_t len)
+{
+	size_t avail, made;
+	void *p;
+	int r, ret;
+
+	s->zs.next_in = (u8 *)buf;
+	s->zs.avail_in = len;
+	do {
+		/* more input after the end of a member starts the next one */
+		if (s->member_done) {
+			inflateReset(&s->zs);
+			s->member_done = false;
+		}
+		ret = sink_reserve(s, UINT_MAX, &p, &avail);
+		if (ret)
+			return ret;
+		s->zs.next_out = p;
+		s->zs.avail_out = avail;
+		r = inflate(&s->zs, Z_NO_FLUSH);
+		made = avail - s->zs.avail_out;
+		ret = sink_commit(s, p, made);
+		if (ret)
+			return ret;
+		if (r == Z_STREAM_END) {
+			s->member_done = true;
+		} else if (r != Z_OK && r != Z_BUF_ERROR) {
+			log_err("sink: gzip: %s\n",
+				s->zs.msg ? s->zs.msg : "inflate() failed");
+			return -EINVAL;
+		}
+		schedule();
+		/* a full output buffer may hide more output */
+	} while (s->zs.avail_in || (!s->zs.avail_out && !s->member_done));
+
+	return 0;
+}
+
 static void sink_free(struct stream_sink *s)
 {
+	if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP) && s->zs_ready)
+		inflateEnd(&s->zs);
 	free(s->wbuf);
 	free(s);
 }
@@ -378,18 +445,85 @@ struct stream_sink *sink_to_mem(ulong addr, ulong size)
 	return s;
 }
 
+int sink_format_parse(const char *name)
+{
+	if (!strcmp(name, "none"))
+		return SINK_RAW;
+	if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP) && !strcmp(name, "gz"))
+		return SINK_GZIP;
+
+	return -EINVAL;
+}
+
+int sink_set_format(struct stream_sink *s, enum sink_format format)
+{
+	if (s->fed || s->format != SINK_RAW) {
+		log_err("sink: the format can only be set before the first write\n");
+		return -EBUSY;
+	}
+
+	switch (format) {
+	case SINK_RAW:
+		return 0;
+	case SINK_GZIP:
+		if (!CONFIG_IS_ENABLED(STREAM_SINK_GZIP))
+			break;
+		s->format = format;
+		return sink_gzip_start(s);
+	}
+	log_err("sink: format %d is not supported\n", format);
+
+	return -EINVAL;
+}
+
+static int sink_decode(struct stream_sink *s, const u8 *buf, size_t len)
+{
+	switch (s->format) {
+	case SINK_RAW:
+		return sink_raw_write(s, buf, len);
+	case SINK_GZIP:
+		if (CONFIG_IS_ENABLED(STREAM_SINK_GZIP))
+			return sink_gzip_write(s, buf, len);
+		break;
+	}
+
+	return -EINVAL;
+}
+
 int sink_write(struct stream_sink *s, const void *buf, size_t len)
 {
-	if (!s->err)
-		s->err = sink_raw_write(s, buf, len);
+	const u8 *p = buf;
+	size_t n;
+
+	s->fed = true;
+	/* zlib counts its input in 32 bits */
+	while (!s->err && len) {
+		n = min_t(size_t, len, SZ_1G);
+		s->err = sink_decode(s, p, n);
+		p += n;
+		len -= n;
+	}
 
 	return s->err;
+}
+
+/* A compressed stream must not stop inside a member or frame. */
+static int sink_check_end(struct stream_sink *s)
+{
+	if (s->format == SINK_GZIP && !s->member_done) {
+		log_err("sink: gzip stream is truncated\n");
+		return -EINVAL;
+	}
+
+	return 0;
 }
 
 int sink_finish(struct stream_sink *s, u64 *outlen)
 {
 	int ret = s->err;
 
+	if (!ret)
+		ret = sink_check_end(s);
 	if (!ret && s->dev)
 		ret = sink_blk_flush(s);
 	if (outlen)

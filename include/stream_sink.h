@@ -12,6 +12,25 @@
 struct stream_sink;
 
 /**
+ * enum sink_format - format of the input of a sink
+ * @SINK_RAW:	the output is the input as is
+ * @SINK_GZIP:	gzip, one or more members
+ */
+enum sink_format {
+	SINK_RAW,
+	SINK_GZIP,
+};
+
+/**
+ * sink_format_parse() - get an input format from its name
+ *
+ * @name:	"none" or "gz"
+ * Return:	the format, or -EINVAL for an unknown name or one that this
+ *		build cannot decode
+ */
+int sink_format_parse(const char *name);
+
+/**
  * sink_to_blk() - start writing a stream to a block device
  *
  * @dev:	the device
@@ -38,6 +57,19 @@ struct stream_sink *sink_to_blk(struct blk_desc *dev, lbaint_t start,
 struct stream_sink *sink_to_mem(ulong addr, ulong size);
 
 /**
+ * sink_set_format() - decode the input before writing it
+ *
+ * A new sink writes its input as is. Call this before the first
+ * sink_write() to decompress it instead; sink_finish() then also fails
+ * when the compressed stream stops short of its end.
+ *
+ * @s:		the sink
+ * @format:	format of the input
+ * Return:	0, or a negative error with the reason printed
+ */
+int sink_set_format(struct stream_sink *s, enum sink_format format);
+
+/**
  * sink_blk_area() - find the blocks that a command line names
  *
  * Without ":<part>" or "#<name>" the area is the whole device (or hardware
@@ -62,6 +94,8 @@ int sink_blk_area(const char *ifname, const char *dev_part, u64 offs,
 /**
  * sink_write() - feed the next piece of the stream
  *
+ * After an error every later call returns that error.
+ *
  * @s:		the sink
  * @buf:	input data
  * @len:	length of @buf
@@ -79,8 +113,8 @@ int sink_write(struct stream_sink *s, const void *buf, size_t len);
  * stream may have replaced it.
  *
  * @s:		the sink
- * @outlen:	if not NULL, receives the number of bytes that sink_write()
- *		took, also when the stream failed
+ * @outlen:	if not NULL, receives the number of output bytes, before any
+ *		padding, also when the stream failed
  * Return:	0, or a negative error with the reason printed
  */
 int sink_finish(struct stream_sink *s, u64 *outlen);
