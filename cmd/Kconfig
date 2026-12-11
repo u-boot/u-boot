@@ -1118,6 +1118,16 @@ config CMD_UNZIP
 	help
 	  Uncompress a zip-compressed memory region.
 
+config CMD_ZSTDWRITE
+	bool "zstdwrite"
+	depends on BLK && PARTITIONS && LMB
+	select STREAM_SINK
+	select STREAM_SINK_ZSTD
+	help
+	  Decompress a zstd image from memory and write it to a block
+	  device or a partition of it, as gzwrite does for gzip. The image
+	  may be larger than RAM once decompressed.
+
 config CMD_ZIP
 	bool "zip"
 	select GZIP_COMPRESSED
