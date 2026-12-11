@@ -17,6 +17,14 @@ config TARGET_ANDES_VOYAGER
 config TARGET_BEAGLEBOARD_BEAGLEVFIRE
 	bool "Support BeagleBoard BeagleV-Fire Board (based on Microchip MPFS)"
 
+config TARGET_BEAGLEV_AHEAD
+	bool "Support BeagleBoard BeagleV-Ahead Board (based on T-Head TH1520)"
+	select SYS_CACHE_SHIFT_6
+	help
+	  The BeagleBoard.org BeagleV-Ahead is a single board computer based on
+	  the T-Head TH1520 SoC (4x Xuantie C910), with 4 GB of LPDDR4X and
+	  16 GB of eMMC.
+
 config TARGET_K230_CANMV
 	bool "Support K230 CanMV Board"
 
@@ -115,6 +123,7 @@ config SPL_ZERO_MEM_BEFORE_USE
 source "board/andestech/ae350/Kconfig"
 source "board/andestech/voyager/Kconfig"
 source "board/aspeed/ibex_ast2700/Kconfig"
+source "board/beagle/beaglev_ahead/Kconfig"
 source "board/beagle/beaglev_fire/Kconfig"
 source "board/canaan/k230_canmv/Kconfig"
 source "board/emulation/qemu-riscv/Kconfig"
@@ -404,6 +413,34 @@ config SPL_RISCV_ACLINT
 	  The RISC-V ACLINT block holds memory-mapped control and status registers
 	  associated with software and timer interrupts.
 
+config RISCV_ACLINT_IPI
+	bool
+	depends on RISCV_ACLINT
+	help
+	  Use the MSWI block in ACLINT for IPI in M-Mode U-boot.
+
+config SPL_RISCV_ACLINT_IPI
+	bool
+	depends on SPL_RISCV_ACLINT
+	help
+	  Use the MSWI block in ACLINT for IPI in M-Mode U-boot SPL.
+
+config RISCV_MIMSIC_IPI
+	bool
+	depends on RISCV_MMODE
+	select REGMAP
+	select SYSCON
+	help
+	  Use M-Mode IMSIC for IPI in M-Mode U-boot.
+
+config SPL_RISCV_MIMSIC_IPI
+	bool
+	depends on SPL_RISCV_MMODE
+	select SPL_REGMAP
+	select SPL_SYSCON
+	help
+	  Use M-Mode IMSIC for IPI in M-Mode U-boot SPL.
+
 config SIFIVE_CACHE
 	bool
 	help
@@ -476,8 +513,8 @@ config SBI_V02
 	  single hart needs to boot and enter the operating system. The booting
 	  hart can bring up secondary harts one by one afterwards.
 
-	  Choose this option if OpenSBI release v0.7 or above is used together
-	  with U-Boot.
+	  Choose this option if the SBI implementation used with U-Boot conforms
+	  to RISC-V SBI specification v0.2 or later.
 
 endchoice
 

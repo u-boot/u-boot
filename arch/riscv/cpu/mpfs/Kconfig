@@ -33,3 +33,5 @@ config MICROCHIP_MPFS
 	imply MPFS_MBOX
 	imply MISC
 	imply MPFS_SYSCONTROLLER
+	imply DM_RNG
+	imply RNG_MPFS
