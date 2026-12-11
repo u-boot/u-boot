@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
 /*
- * Write a stream to a block device
+ * Write a stream to a block device or to memory
  */
 
 #ifndef __STREAM_SINK_H
@@ -22,6 +22,20 @@ struct stream_sink;
  */
 struct stream_sink *sink_to_blk(struct blk_desc *dev, lbaint_t start,
 				lbaint_t count, size_t wbuf);
+
+/**
+ * sink_to_mem() - start writing a stream to memory
+ *
+ * The output goes where LMB lets a download go: it may take memory that a
+ * previous download left reserved, but output that reaches any other
+ * reservation, such as U-Boot itself, or the end of RAM fails the stream.
+ * LMB keeps the output reserved, in steps of up to 1 MiB. Needs LMB.
+ *
+ * @addr:	where the output goes
+ * @size:	room at @addr; more output fails the stream
+ * Return:	the sink, or NULL with the reason printed
+ */
+struct stream_sink *sink_to_mem(ulong addr, ulong size);
 
 /**
  * sink_blk_area() - find the blocks that a command line names
@@ -61,8 +75,8 @@ int sink_write(struct stream_sink *s, const void *buf, size_t len);
  * This writes out what is still buffered, the last partial block padded with
  * zeroes, and frees @s. After a failed sink_write() it only frees @s and
  * returns that error.
- * Either way it reads the partition table again: the stream may have
- * replaced it.
+ * Either way, for a block device it reads the partition table again: the
+ * stream may have replaced it.
  *
  * @s:		the sink
  * @outlen:	if not NULL, receives the number of bytes that sink_write()
@@ -75,7 +89,7 @@ int sink_finish(struct stream_sink *s, u64 *outlen);
  * sink_abort() - release the sink of a stream that did not complete
  *
  * Output already written stays where it is; this drops the buffered tail
- * and reads the partition table again.
+ * and, for a block device, reads the partition table again.
  *
  * @s:		the sink
  */

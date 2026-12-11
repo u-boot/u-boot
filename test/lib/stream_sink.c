@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Tests for writing a stream to a block device
+ * Tests for writing a stream to a block device or to memory
  */
 
 #include <blk.h>
+#include <lmb.h>
+#include <mapmem.h>
 #include <part.h>
 #include <stream_sink.h>
+#include <asm/global_data.h>
 #include <u-boot/uuid.h>
 #include <test/lib.h>
 #include <test/test.h>
 #include <test/ut.h>
+#include <linux/sizes.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 
 #define DATA_LEN	3000
 
@@ -202,3 +208,70 @@ static int lib_test_sink_blk(struct unit_test_state *uts)
 	return 0;
 }
 LIB_TEST(lib_test_sink_blk, UTF_DM | UTF_SCAN_FDT | UTF_CONSOLE);
+
+static int sink_mem_run(struct unit_test_state *uts, ulong addr)
+{
+	phys_addr_t noov = addr + SZ_2M;
+	u8 src[DATA_LEN], *out;
+	struct stream_sink *s;
+	u64 outlen;
+
+	fill(src, sizeof(src), 3);
+	out = map_sysmem(addr, SZ_2M);
+
+	/* exactly the room there is, in pieces of 7 bytes */
+	memset(out, 0xff, DATA_LEN + 1);
+	s = sink_to_mem(addr, DATA_LEN);
+	ut_assertnonnull(s);
+	ut_assertok(feed(s, src, sizeof(src), 7));
+	ut_assertok(sink_finish(s, &outlen));
+	ut_asserteq(DATA_LEN, outlen);
+	ut_asserteq_mem(src, out, DATA_LEN);
+	ut_asserteq(0xff, out[DATA_LEN]);
+
+	/* the same place again: the first stream's memory is free to take */
+	s = sink_to_mem(addr, DATA_LEN);
+	ut_assertnonnull(s);
+	ut_assertok(feed(s, src, sizeof(src), sizeof(src)));
+	ut_assertok(sink_finish(s, NULL));
+
+	/* one byte too many */
+	s = sink_to_mem(addr, DATA_LEN - 1);
+	ut_assertnonnull(s);
+	ut_asserteq(-ENOSPC, feed(s, src, sizeof(src), sizeof(src)));
+	ut_asserteq(-ENOSPC, sink_finish(s, &outlen));
+	ut_asserteq(DATA_LEN - 1, outlen);
+
+	/* memory reserved with LMB_NOOVERWRITE stops the output */
+	ut_assertok(lmb_alloc_mem(LMB_MEM_ALLOC_ADDR, 0, &noov, SZ_4K,
+				  LMB_NOOVERWRITE));
+	s = sink_to_mem(noov - 1000, SZ_1M);
+	ut_assertnonnull(s);
+	ut_assertok(feed(s, src, 1000, 1000));
+	ut_asserteq(-EFAULT, feed(s, src, 1, 1));
+	ut_asserteq(-EFAULT, sink_finish(s, &outlen));
+	ut_asserteq(1000, outlen);
+
+	/* an area that wraps around the address space */
+	ut_assertnull(sink_to_mem(~0UL - 10, 100));
+
+	unmap_sysmem(out);
+
+	return 0;
+}
+
+static int lib_test_sink_mem(struct unit_test_state *uts)
+{
+	ulong addr = gd->ram_base + SZ_4M;
+	struct lmb store;
+	int ret;
+
+	ut_assertok(lmb_push(&store));
+	ret = lmb_add(gd->ram_base, gd->ram_size);
+	if (!ret)
+		ret = sink_mem_run(uts, addr);
+	lmb_pop(&store);
+
+	return ret;
+}
+LIB_TEST(lib_test_sink_mem, UTF_CONSOLE);

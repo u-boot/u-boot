@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * Write a stream to a block device
+ * Write a stream to a block device or to memory
  *
  * The input arrives in pieces of any size, and memory use does not depend
  * on the size of the data.
@@ -8,8 +8,10 @@
 
 #include <blk.h>
 #include <limits.h>
+#include <lmb.h>
 #include <log.h>
 #include <malloc.h>
+#include <mapmem.h>
 #include <memalign.h>
 #include <mmc.h>
 #include <part.h>
@@ -20,13 +22,18 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/math64.h>
+#include <linux/sizes.h>
 #include <linux/string.h>
+
+/* largest piece of memory output reserved and mapped at a time */
+#define MEM_STEP	SZ_1M
 
 struct stream_sink {
 	u64 outlen;
 	/* first error of sink_write(), returned by every later call */
 	int err;
 
+	/* block device output; NULL for memory output */
 	struct blk_desc *dev;
 	lbaint_t blk;
 	/* first block past the target area */
@@ -34,6 +41,16 @@ struct stream_sink {
 	u8 *wbuf;
 	size_t wbuf_size;
 	size_t fill;
+
+	/* memory output */
+	ulong addr;
+	ulong size;
+	/* output from @addr up to this offset is reserved in LMB */
+	u64 reserved;
+	/* output that has no room lands here and fails the stream */
+	u8 spill[64];
+	/* while the spill buffer is handed out: the error that output gets */
+	int spill_err;
 };
 
 static int sink_blk_flush(struct stream_sink *s)
@@ -60,21 +77,116 @@ static int sink_blk_flush(struct stream_sink *s)
 	return 0;
 }
 
-static int sink_blk_write(struct stream_sink *s, const u8 *buf, size_t len)
+/*
+ * Find up to @want bytes at the output that LMB lets a download take,
+ * fewer where another reservation or the end of RAM begins.
+ */
+static int sink_mem_reserve(struct stream_sink *s, size_t want, void **p,
+			    size_t *avail)
 {
-	size_t n;
+	ulong at = s->addr + s->outlen;
+
+	if (s->outlen < s->reserved) {
+		/* room that an earlier step reserved */
+		want = min_t(u64, want, s->reserved - s->outlen);
+	} else {
+		if (!CONFIG_IS_ENABLED(LMB))
+			return -ENOSYS;
+		while (lmb_read_check(at, want)) {
+			if (want == 1)
+				return -EFAULT;
+			want /= 2;
+		}
+		s->reserved = s->outlen + want;
+	}
+	*p = map_sysmem(at, want);
+	*avail = want;
+
+	return 0;
+}
+
+/* Hand out the spill buffer; any output put there fails with @err. */
+static int sink_spill(struct stream_sink *s, int err, size_t want, void **p,
+		      size_t *avail)
+{
+	s->spill_err = err;
+	*p = s->spill;
+	*avail = min(want, sizeof(s->spill));
+
+	return 0;
+}
+
+/*
+ * Find room for at most @want bytes of the next output; sink_commit() takes
+ * what was put there. Where there is no room the room is a spill buffer, so
+ * a decoder can tell whether it has more output.
+ */
+static int sink_reserve(struct stream_sink *s, size_t want, void **p,
+			size_t *avail)
+{
 	int ret;
 
-	while (len) {
+	if (s->dev) {
 		if (s->fill == s->wbuf_size) {
 			ret = sink_blk_flush(s);
 			if (ret)
 				return ret;
 		}
-		n = min(len, s->wbuf_size - s->fill);
-		memcpy(s->wbuf + s->fill, buf, n);
+		*p = s->wbuf + s->fill;
+		*avail = min(want, s->wbuf_size - s->fill);
+		return 0;
+	}
+
+	if (s->outlen >= s->size)
+		return sink_spill(s, -ENOSPC, want, p, avail);
+	if (sink_mem_reserve(s, min_t(u64, want,
+				      min_t(u64, s->size - s->outlen, MEM_STEP)),
+			     p, avail))
+		return sink_spill(s, -EFAULT, want, p, avail);
+
+	return 0;
+}
+
+static int sink_commit(struct stream_sink *s, void *p, size_t n)
+{
+	int err = s->spill_err;
+
+	if (err) {
+		s->spill_err = 0;
+		if (!n)
+			return 0;
+		if (err == -ENOSPC)
+			log_err("sink: output exceeds %#lx bytes\n", s->size);
+		else
+			log_err("sink: no free memory for output at %#llx\n",
+				s->addr + s->outlen);
+		return err;
+	}
+
+	if (s->dev)
 		s->fill += n;
-		s->outlen += n;
+	else
+		unmap_sysmem(p);
+	s->outlen += n;
+
+	return 0;
+}
+
+static int sink_raw_write(struct stream_sink *s, const u8 *buf, size_t len)
+{
+	size_t avail, n;
+	void *p;
+	int ret;
+
+	while (len) {
+		ret = sink_reserve(s, len, &p, &avail);
+		if (ret)
+			return ret;
+		n = min(len, avail);
+		memcpy(p, buf, n);
+		ret = sink_commit(s, p, n);
+		if (ret)
+			return ret;
 		buf += n;
 		len -= n;
 	}
@@ -91,7 +203,8 @@ static void sink_free(struct stream_sink *s)
 /* The stream may have replaced the partition table: read it again. */
 static void sink_close(struct stream_sink *s)
 {
-	part_init(s->dev);
+	if (s->dev)
+		part_init(s->dev);
 	sink_free(s);
 }
 
@@ -241,10 +354,34 @@ struct stream_sink *sink_to_blk(struct blk_desc *dev, lbaint_t start,
 	return s;
 }
 
+struct stream_sink *sink_to_mem(ulong addr, ulong size)
+{
+	struct stream_sink *s;
+
+	if (!CONFIG_IS_ENABLED(LMB)) {
+		log_err("sink: memory output needs LMB\n");
+		return NULL;
+	}
+	if (addr + size < addr) {
+		log_err("sink: %#lx bytes at %#lx wrap around\n", size, addr);
+		return NULL;
+	}
+
+	s = calloc(1, sizeof(*s));
+	if (!s) {
+		log_err("sink: out of memory\n");
+		return NULL;
+	}
+	s->addr = addr;
+	s->size = size;
+
+	return s;
+}
+
 int sink_write(struct stream_sink *s, const void *buf, size_t len)
 {
 	if (!s->err)
-		s->err = sink_blk_write(s, buf, len);
+		s->err = sink_raw_write(s, buf, len);
 
 	return s->err;
 }
@@ -253,7 +390,7 @@ int sink_finish(struct stream_sink *s, u64 *outlen)
 {
 	int ret = s->err;
 
-	if (!ret)
+	if (!ret && s->dev)
 		ret = sink_blk_flush(s);
 	if (outlen)
 		*outlen = s->outlen;
