@@ -2358,14 +2358,16 @@ config WGET_HTTPS
 	  Enable TLS over http for wget.
 
 config WGET_STREAM
-	bool "wget -o: write the download to a block device"
+	bool "wget -o and -d: write or decompress the download as it arrives"
 	depends on CMD_WGET && NET_LWIP && BLK && PARTITIONS
 	default y
 	select STREAM_SINK
 	help
 	  Add wget options that write the download to a block device, or
 	  a partition of it, while it arrives, so a disk image never has
-	  to fit in RAM.
+	  to fit in RAM, and that decompress it on the way, to a block
+	  device or into memory. STREAM_SINK_GZIP and STREAM_SINK_ZSTD
+	  choose the formats.
 
 config WGET_CACERT
 	bool "wget cacert"
