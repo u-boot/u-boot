@@ -2031,6 +2031,13 @@ static int ufshcd_change_power_mode(struct ufs_hba *hba,
 		return 0;
 	}
 
+	ret = ufshcd_ops_pwr_change_notify(hba, PRE_CHANGE, pwr_mode);
+	if (ret) {
+		dev_err(hba->dev, "%s: pre power mode change notify failed %d\n",
+			__func__, ret);
+		return ret;
+	}
+
 	/*
 	 * Configure attributes for power mode change with below.
 	 * - PA_RXGEAR, PA_ACTIVERXDATALANES, PA_RXTERMINATION,
@@ -2067,6 +2074,13 @@ static int ufshcd_change_power_mode(struct ufs_hba *hba,
 		dev_err(hba->dev,
 			"%s: power mode change failed %d\n", __func__, ret);
 
+		return ret;
+	}
+
+	ret = ufshcd_ops_pwr_change_notify(hba, POST_CHANGE, pwr_mode);
+	if (ret) {
+		dev_err(hba->dev, "%s: post power mode change notify failed %d\n",
+			__func__, ret);
 		return ret;
 	}
 
