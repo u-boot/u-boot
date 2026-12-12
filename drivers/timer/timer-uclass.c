@@ -27,7 +27,8 @@ DECLARE_GLOBAL_DATA_PTR;
  * the input clock frequency of the timer. The get_count() method is used
  * to get the current 64 bits count value. If the hardware is counting down,
  * the value should be inversed inside the method. There may be no real
- * tick, and no timer interrupt.
+ * tick, and no timer interrupt. The end_value member of struct
+ * timer_dev_priv holds the last count value before the counter wraps.
  */
 
 int notrace timer_get_count(struct udevice *dev, u64 *count)
@@ -48,10 +49,20 @@ unsigned long notrace timer_get_rate(struct udevice *dev)
 	return uc_priv->clock_rate;
 }
 
+u64 notrace timer_get_end_value(struct udevice *dev)
+{
+	struct timer_dev_priv *uc_priv = dev_get_uclass_priv(dev);
+
+	return uc_priv->end_value;
+}
+
 static int timer_pre_probe(struct udevice *dev)
 {
+	struct timer_dev_priv *uc_priv = dev_get_uclass_priv(dev);
+
+	uc_priv->end_value = U64_MAX;
+
 	if (CONFIG_IS_ENABLED(OF_REAL)) {
-		struct timer_dev_priv *uc_priv = dev_get_uclass_priv(dev);
 		struct clk timer_clk;
 		int err;
 		ulong ret;

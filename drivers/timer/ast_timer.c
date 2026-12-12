@@ -46,6 +46,7 @@ static int ast_timer_probe(struct udevice *dev)
 		     AST_TMC_CTRL1_SHIFT(AST_TICK_TIMER));
 
 	uc_priv->clock_rate = AST_TMC_RATE;
+	uc_priv->end_value = AST_TMC_RELOAD_VAL;
 
 	return 0;
 }

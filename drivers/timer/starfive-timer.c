@@ -74,6 +74,7 @@ static int starfive_probe(struct udevice *dev)
 	/* Set Reload value */
 	priv->timer_size = dev_read_u32_default(dev, "timer-size", -1U);
 	writel(priv->timer_size, priv->base + STF_TIMER_LOAD);
+	uc_priv->end_value = priv->timer_size;
 	/* Enable to start timer */
 	writel(1, priv->base + STF_TIMER_ENABLE);
 

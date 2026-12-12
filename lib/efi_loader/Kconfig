@@ -470,6 +470,15 @@ config EFI_RNG_PROTOCOL
 	  Provide a EFI_RNG_PROTOCOL implementation using the hardware random
 	  number generator of the platform.
 
+config EFI_TIMESTAMP_PROTOCOL
+	bool "EFI_TIMESTAMP_PROTOCOL support"
+	depends on TIMER
+	default y if !HAS_BOARD_SIZE_LIMIT
+	help
+	  Provide an EFI_TIMESTAMP_PROTOCOL implementation giving EFI
+	  applications access to a monotonic 64-bit timestamp counter and
+	  its frequency.
+
 config EFI_TCG2_PROTOCOL
 	bool "EFI_TCG2_PROTOCOL support"
 	default y

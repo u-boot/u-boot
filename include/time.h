@@ -158,4 +158,11 @@ unsigned long timer_get_us(void);
  */
 uint64_t get_ticks(void);
 
+/**
+ * get_ticks_end_value() - Get the last tick value before the counter wraps
+ *
+ * Return: last value returned by get_ticks() before it wraps to zero
+ */
+u64 get_ticks_end_value(void);
+
 #endif /* _TIME_H */

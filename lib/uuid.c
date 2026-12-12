@@ -190,6 +190,10 @@ static const struct {
 		EFI_RNG_PROTOCOL_GUID,
 	},
 	{
+		NULL, "Timestamp",
+		EFI_TIMESTAMP_PROTOCOL_GUID,
+	},
+	{
 		NULL, "Simple Network",
 		EFI_SIMPLE_NETWORK_PROTOCOL_GUID,
 	},

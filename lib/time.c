@@ -111,7 +111,20 @@ uint64_t notrace get_ticks(void)
 	return count;
 }
 
+u64 notrace get_ticks_end_value(void)
+{
+	if (!gd->timer)
+		return U64_MAX;
+
+	return timer_get_end_value(gd->timer);
+}
+
 #else /* !CONFIG_TIMER */
+
+u64 __weak notrace get_ticks_end_value(void)
+{
+	return U64_MAX;
+}
 
 uint64_t __weak notrace get_ticks(void)
 {

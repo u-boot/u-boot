@@ -63,6 +63,14 @@ int timer_get_count(struct udevice *dev, u64 *count);
 unsigned long timer_get_rate(struct udevice *dev);
 
 /**
+ * timer_get_end_value() - Get the last count value before the timer wraps
+ * @dev: The timer device
+ *
+ * Return: the last value returned by get_count() before it wraps to zero
+ */
+u64 timer_get_end_value(struct udevice *dev);
+
+/**
  * struct timer_ops - Driver model timer operations
  *
  * The uclass interface is implemented by all timer devices which use
@@ -88,9 +96,11 @@ struct timer_ops {
  * struct timer_dev_priv - information about a device used by the uclass
  *
  * @clock_rate: the timer input clock frequency in Hz
+ * @end_value: the last count value before the counter wraps to zero
  */
 struct timer_dev_priv {
 	unsigned long clock_rate;
+	u64 end_value;
 };
 
 /**
