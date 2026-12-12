@@ -4,10 +4,12 @@
  */
 
 #include <dm.h>
+#include <dm/device-internal.h>
 #include <dm/test.h>
 #include <dm/uclass-internal.h>
 #include <iommu.h>
 #include <malloc.h>
+#include <pci.h>
 #include <test/test.h>
 #include <test/ut.h>
 #include <asm/io.h>
@@ -97,3 +99,24 @@ static int dm_test_iommu_pci_noiommu(struct unit_test_state *uts)
 	return 0;
 }
 DM_TEST(dm_test_iommu_pci_noiommu, UTF_SCAN_FDT);
+
+static int dm_test_iommu_pci_nonode(struct unit_test_state *uts)
+{
+	struct udevice *bus, *dev, *iommu;
+
+	ut_assertok(uclass_find_device(UCLASS_IOMMU, 0, &iommu));
+	ut_assert(!(dev_get_flags(iommu) & DM_FLAG_ACTIVATED));
+
+	/* This device is found by bus enumeration and has no node */
+	ut_assertok(uclass_get_device_by_seq(UCLASS_PCI, 1, &bus));
+	ut_assertok(dm_pci_bus_find_bdf(PCI_BDF(1, 0x0c, 0), &dev));
+	ut_assert(!dev_has_ofnode(dev));
+
+	/* Probing it probes the IOMMU through the bus "iommu-map" property */
+	ut_assertok(device_probe(dev));
+	ut_assert(dev_get_flags(iommu) & DM_FLAG_ACTIVATED);
+	ut_asserteq_ptr(iommu, dev->iommu);
+
+	return 0;
+}
+DM_TEST(dm_test_iommu_pci_nonode, UTF_SCAN_FDT);

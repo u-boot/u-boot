@@ -79,8 +79,14 @@ int dev_iommu_enable(struct udevice *dev)
 	const struct iommu_ops *ops;
 	int i, count, ret = 0;
 
-	if (!dev_has_ofnode(dev))
+	if (!dev_has_ofnode(dev)) {
+#if CONFIG_IS_ENABLED(PCI)
+		/* Enumerated PCI devices have no node; use iommu-map */
+		if (device_is_on_pci_bus(dev))
+			return dev_pci_iommu_enable(dev);
+#endif
 		return 0;
+	}
 
 	count = dev_count_phandle_with_args(dev, "iommus",
 					    "#iommu-cells", 0);
