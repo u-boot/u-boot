@@ -380,7 +380,7 @@ static int ldpaa_eth_open(struct udevice *dev)
 	struct dpni_queue d_queue_cfg = { 0 };
 	struct dpni_queue_id d_queue;
 
-	if (eth_is_active(dev))
+	if (priv->started)
 		return 0;
 
 	if (get_mc_boot_status() != 0) {
@@ -476,6 +476,8 @@ static int ldpaa_eth_open(struct udevice *dev)
 		goto err_qdid;
 	}
 
+	priv->started = true;
+
 	return dpmac_link_state.up;
 
 err_qdid:
@@ -502,8 +504,10 @@ static void ldpaa_eth_stop(struct udevice *dev)
 	int err = 0;
 	u64 *data;
 
-	if (!eth_is_active(dev))
+	if (!priv->started)
 		return;
+
+	priv->started = false;
 
 	data = kzalloc(sizeof(u64) * LDPAA_ETH_DPNI_NUM_STATS, GFP_KERNEL);
 	if (data) {

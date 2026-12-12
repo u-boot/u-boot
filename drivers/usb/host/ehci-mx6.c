@@ -609,8 +609,7 @@ static int mx6_parse_dt_addrs(struct udevice *dev)
 #if defined(CONFIG_MX6)
 	int anatop_off, ret, devnump;
 
-	ret = fdtdec_get_alias_seq(blob, dev->uclass->uc_drv->name,
-				   phy_off, &devnump);
+	ret = fdtdec_get_alias_seq(blob, "usbphy", phy_off, &devnump);
 	if (ret < 0)
 		return ret;
 	priv->portnr = devnump;

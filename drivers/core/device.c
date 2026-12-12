@@ -459,12 +459,20 @@ static int device_get_dma_constraints(struct udevice *dev)
 	u64 size = 0;
 	int ret;
 
-	if (!CONFIG_IS_ENABLED(DM_DMA) || !parent || !dev_has_ofnode(parent))
+	if (!CONFIG_IS_ENABLED(DM_DMA) || !parent)
+		return 0;
+
+	/* Walk up until we find a parent that has a DT node */
+	while (parent && !dev_has_ofnode(parent))
+		parent = dev_get_parent(parent);
+
+	/* No parents have a node, bail out */
+	if (!parent)
 		return 0;
 
 	/*
-	 * We start parsing for dma-ranges from the device's bus node. This is
-	 * specially important on nested buses.
+	 * We now have the nearest ancestor with a DT node.
+	 * Try to parse the 'dma-ranges' property from that node.
 	 */
 	ret = dev_get_dma_range(parent, &cpu, &bus, &size);
 	/* Don't return an error if no 'dma-ranges' were found */

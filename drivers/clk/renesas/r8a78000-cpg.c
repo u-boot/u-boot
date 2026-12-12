@@ -108,6 +108,7 @@ struct clk_map_in {
 #define GEN5_SCMI_SDK_4_36		0x01100000
 #define GEN5_SCMI_SDK_4_37		0x01120000
 #define GEN5_SCMI_SDK_4_39		0x01140000
+#define GEN5_SCMI_SDK_4_40		0x01150000
 
 static const struct clk_map_in gen5_clk_map_dt_sdk_4_28[] = {
 	{ SCP_CLOCK_ID_MDLC_UFS0, 202 },
@@ -192,7 +193,8 @@ static int gen5_clk_of_xlate(struct clk *clk, struct ofnode_phandle_args *args)
 		   priv->basever == GEN5_SCMI_SDK_4_32 ||
 		   priv->basever == GEN5_SCMI_SDK_4_36 ||
 		   priv->basever == GEN5_SCMI_SDK_4_37 ||
-		   priv->basever == GEN5_SCMI_SDK_4_39) {
+		   priv->basever == GEN5_SCMI_SDK_4_39 ||
+		   priv->basever == GEN5_SCMI_SDK_4_40) {
 		map = gen5_clk_map_dt_sdk_4_31;
 		map_size = ARRAY_SIZE(gen5_clk_map_dt_sdk_4_31);
 	} else {

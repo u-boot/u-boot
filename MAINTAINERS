@@ -1047,13 +1047,28 @@ F:	test/image/spl_fastboot.c
 F:	doc/android/fastboot*.rst
 F:	include/fastboot.h
 F:	include/fastboot-internal.h
+F:	include/image-sparse.h
 F:	include/net/fastboot_tcp.h
 F:	include/net/fastboot_udp.h
 F:	drivers/fastboot/
 F:	drivers/usb/gadget/f_fastboot.c
+F:	lib/image-sparse.c
 F:	net/fastboot_tcp.c
 F:	net/fastboot_udp.c
 F:	test/dm/fastboot.c
+
+FIRMWARE HANDOFF AND BLOBLIST
+M:	Raymond Mao <raymondmaoca@gmail.com>
+S:	Maintained
+F:	arch/arm/lib/xferlist.c
+F:	arch/arm/lib/xferlist.h
+F:	cmd/bloblist.c
+F:	common/bloblist.c
+F:	doc/develop/bloblist.rst
+F:	doc/develop/pytest/test_fw_handoff.rst
+F:	include/bloblist.h
+F:	test/common/bloblist.c
+F:	test/py/tests/test_fw_handoff.py
 
 FPGA
 M:	Michal Simek <michal.simek@amd.com>
@@ -1146,8 +1161,7 @@ T:	git https://git.u-boot-project.org/u-boot/custodians/u-boot-i2c.git
 F:	drivers/i2c/
 
 I3C
-M:	Dinesh <dinesh.maniyam@altera.com>
-S:	Maintained
+S:	Orphan
 T:	git https://git.u-boot-project.org/u-boot/u-boot.git
 F:	cmd/i3c.c
 F:	drivers/i3c/

@@ -729,13 +729,31 @@ static int i2c_pre_probe(struct udevice *dev)
 static int i2c_post_probe(struct udevice *dev)
 {
 	struct dm_i2c_bus *i2c = dev_get_uclass_priv(dev);
+	struct udevice *parent = dev_get_parent(dev);
+	u32 speed;
+	int ret;
 
-	if (dev_has_ofnode(dev)) {
-		i2c->speed_hz = dev_read_u32_default(dev, "clock-frequency",
-						     I2C_SPEED_STANDARD_RATE);
-	} else {
-		i2c->speed_hz = I2C_SPEED_STANDARD_RATE;
+	/* An explicit clock-frequency always wins */
+	if (dev_has_ofnode(dev) &&
+	    !dev_read_u32(dev, "clock-frequency", &speed)) {
+		i2c->speed_hz = speed;
+		return dm_i2c_set_bus_speed(dev, i2c->speed_hz);
 	}
+
+	/*
+	 * A mux channel without clock-frequency inherits the upstream
+	 * bus speed instead of forcing the default rate onto the controller.
+	 */
+	if (parent && device_get_uclass_id(parent) == UCLASS_I2C_MUX) {
+		ret = dm_i2c_get_bus_speed(dev);
+		if (ret < 0)
+			return ret;
+		i2c->speed_hz = ret;
+
+		return 0;
+	}
+
+	i2c->speed_hz = I2C_SPEED_STANDARD_RATE;
 
 	return dm_i2c_set_bus_speed(dev, i2c->speed_hz);
 }

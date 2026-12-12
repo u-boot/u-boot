@@ -12,6 +12,7 @@
 #include <spi_flash.h>
 #include <dm.h>
 #include <dm/device-internal.h>
+#include <linux/errno.h>
 
 static struct spi_flash *flash;
 
@@ -52,6 +53,7 @@ static int raw_part_get_info_by_name(const char *name,
 
 	part_info->start = simple_strtoul(argv[0], NULL, 0);
 	part_info->size = simple_strtoul(argv[1], NULL, 0);
+	part_info->blksz = 1;
 	strlcpy((char *)part_info->name, name, PART_NAME_LEN);
 
 	return 0;
@@ -69,13 +71,16 @@ static int fastboot_spi_flash_probe(void)
 	if (!ret)
 		device_remove(new, DM_REMOVE_NORMAL);
 
-	spi_flash_probe_bus_cs(bus, cs, &new);
-	flash = dev_get_uclass_priv(new);
-	if (!flash) {
+	ret = spi_flash_probe_bus_cs(bus, cs, &new);
+	if (ret) {
 		printf("Failed to initialize SPI flash at %u:%u (error %d)\n",
 		       bus, cs, ret);
-		return 1;
+		return ret;
 	}
+
+	flash = dev_get_uclass_priv(new);
+	if (!flash)
+		return -ENODEV;
 
 	return 0;
 }
@@ -169,13 +174,13 @@ void fastboot_spi_flash_write(const char *cmd, void *download_buffer,
 		return;
 
 	if (fastboot_spi_flash_probe())
-		return;
+		goto fail;
 
 	if (board_fastboot_spi_flash_write_setup())
-		return;
+		goto fail;
 
 	if (fastboot_spi_flash_unlock(flash, &part_info))
-		return;
+		goto fail;
 
 	if (is_sparse_image(download_buffer)) {
 		struct sparse_storage sparse;
@@ -200,21 +205,25 @@ void fastboot_spi_flash_write(const char *cmd, void *download_buffer,
 				      ROUND(download_bytes, flash->erase_size));
 		if (ret < 0) {
 			printf("Failed to erase raw image (%d)\n", ret);
-			return;
+			goto fail;
 		}
 		ret = spi_flash_write(flash, part_info.start, download_bytes,
 				      download_buffer);
 		if (ret < 0) {
 			printf("Failed to write raw image (%d)\n", ret);
-			return;
+			goto fail;
 		}
 		printf("........ wrote %u bytes\n", download_bytes);
 	}
 
 	if (ret)
-		fastboot_fail("error writing the image", response);
-	else
-		fastboot_okay(NULL, response);
+		goto fail;
+
+	fastboot_okay(NULL, response);
+	return;
+
+fail:
+	fastboot_fail("error writing the image", response);
 }
 
 /**
@@ -232,20 +241,23 @@ void fastboot_spi_flash_erase(const char *cmd, char *response)
 		return;
 
 	if (fastboot_spi_flash_probe())
-		return;
+		goto fail;
 
 	if (board_fastboot_spi_flash_erase_setup())
-		return;
+		goto fail;
 
 	if (fastboot_spi_flash_unlock(flash, &part_info))
-		return;
+		goto fail;
 
 	ret = spi_flash_erase(flash, part_info.start, part_info.size);
 	if (ret < 0) {
-		pr_err("failed erasing from SPI flash");
-		fastboot_fail("failed erasing from SPI flash", response);
-		return;
+		pr_err("failed erasing from SPI flash\n");
+		goto fail;
 	}
 
 	fastboot_okay(NULL, response);
+	return;
+
+fail:
+	fastboot_fail("failed erasing from SPI flash", response);
 }

@@ -451,7 +451,14 @@ static int i2c_xfer_finish(struct i2c_regs *i2c_base)
 
 	i2c_flush_rxfifo(i2c_base);
 
-	return 0;
+	/* Check after the bus is idle so a late abort cannot be missed. */
+	if (!(readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT))
+		return 0;
+
+	/* Clear the abort and release the controller TX FIFO. */
+	readl(&i2c_base->ic_clr_tx_abrt);
+
+	return -EREMOTEIO;
 }
 
 /*
@@ -502,6 +509,9 @@ static int __dw_i2c_read(struct i2c_regs *i2c_base, u8 dev, uint addr,
 
 	start_time_rx = get_timer(0);
 	while (len) {
+		if (readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT)
+			break;
+
 		/*
 		 * Queue reads without waiting for each response. Reserve an RX
 		 * FIFO slot for every outstanding command, including those whose
@@ -572,6 +582,9 @@ static int __dw_i2c_write(struct i2c_regs *i2c_base, u8 dev, uint addr,
 
 	start_time_tx = get_timer(0);
 	while (len) {
+		if (readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT)
+			break;
+
 		if (readl(&i2c_base->ic_status) & IC_STATUS_TFNF) {
 			if (--len == 0) {
 				writel(*buffer | IC_STOP,

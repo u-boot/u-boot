@@ -148,7 +148,7 @@ static void tcp_stream_on_rcv_nxt_update(struct tcp_stream *tcp, u32 rx_bytes)
 			goto end;
 
 		if (!wget_info->silent)
-			printf("ERROR: misssed HTTP header\n");
+			printf("ERROR: missed HTTP header\n");
 		tcp_stream_close(tcp);
 		goto end;
 	}
