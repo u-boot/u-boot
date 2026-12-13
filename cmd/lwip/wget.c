@@ -158,7 +158,9 @@ static int parse_legacy_arg(const char *arg, char *nurl, size_t size)
 	unsigned int value;
 	int n;
 
-	if (!strncasecmp(arg, "http:", 5) || !strncasecmp(arg, "https:", 6))
+	if (!strncasecmp(arg, "http:", 5) ||
+	    !strncasecmp(arg, "https:", 6) ||
+	    strstr(arg, "://"))
 		return strlcpy(nurl, arg, size) >= size ? -ENOSPC : 0;
 
 	port = env_get("httpdstp");
