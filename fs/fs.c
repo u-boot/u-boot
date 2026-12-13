@@ -842,6 +842,7 @@ int fs_rename(const char *old_path, const char *new_path)
 int do_size(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[],
 	    int fstype)
 {
+	char value[17];
 	loff_t size;
 
 	if (argc != 4)
@@ -853,9 +854,8 @@ int do_size(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[],
 	if (fs_size(argv[3], &size) < 0)
 		return CMD_RET_FAILURE;
 
-	env_set_hex("filesize", size);
-
-	return 0;
+	snprintf(value, sizeof(value), "%llx", (unsigned long long)size);
+	return env_set("filesize", value) ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
 }
 
 int do_load(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[],
@@ -906,7 +906,7 @@ int do_load(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[],
 	else
 		bytes = 0;
 	if (argc >= 7)
-		pos = hextoul(argv[6], NULL);
+		pos = hextoull(argv[6], NULL);
 	else
 		pos = 0;
 
@@ -983,7 +983,7 @@ int do_save(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[],
 	filename = argv[4];
 	bytes = hextoul(argv[5], NULL);
 	if (argc >= 7)
-		pos = hextoul(argv[6], NULL);
+		pos = hextoull(argv[6], NULL);
 	else
 		pos = 0;
 
