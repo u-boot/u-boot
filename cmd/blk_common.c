@@ -65,7 +65,7 @@ int blk_common_cmd(int argc, char *const argv[], enum uclass_id uclass_id,
 	default: /* at least 4 args */
 		if (strcmp(argv[1], "read") == 0) {
 			phys_addr_t paddr = hextoul(argv[2], NULL);
-			lbaint_t blk = hextoul(argv[3], NULL);
+			lbaint_t blk = hextoull(argv[3], NULL);
 			ulong cnt = hextoul(argv[4], NULL);
 			struct blk_desc *desc;
 			void *vaddr;
@@ -87,7 +87,7 @@ int blk_common_cmd(int argc, char *const argv[], enum uclass_id uclass_id,
 			return n == cnt ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
 		} else if (strcmp(argv[1], "write") == 0) {
 			phys_addr_t paddr = hextoul(argv[2], NULL);
-			lbaint_t blk = hextoul(argv[3], NULL);
+			lbaint_t blk = hextoull(argv[3], NULL);
 			ulong cnt = hextoul(argv[4], NULL);
 			struct blk_desc *desc;
 			void *vaddr;
@@ -108,7 +108,7 @@ int blk_common_cmd(int argc, char *const argv[], enum uclass_id uclass_id,
 			       n == cnt ? "OK" : "ERROR");
 			return n == cnt ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
 		} else if (strcmp(argv[1], "erase") == 0) {
-			lbaint_t blk = hextoul(argv[2], NULL);
+			lbaint_t blk = hextoull(argv[2], NULL);
 			ulong cnt = hextoul(argv[3], NULL);
 			struct blk_desc *desc;
 			ulong n;
