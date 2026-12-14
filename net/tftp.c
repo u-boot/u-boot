@@ -513,6 +513,7 @@ static void tftp_handler(uchar *pkt, unsigned dest, struct in_addr sip,
 		tftp_remote_port = src;
 		tftp_our_port = 1024 + (get_timer(0) % 3072);
 		new_transfer();
+		time_start = get_timer(0);
 		tftp_send(); /* Send ACK(0) */
 		break;
 #endif
