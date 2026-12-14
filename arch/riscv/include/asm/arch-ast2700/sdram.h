@@ -84,6 +84,9 @@ struct sdrammc_regs {
 #define DRAMC_IRQSTA_MR_DONE			BIT(1)
 #define DRAMC_IRQSTA_PHY_INIT_DONE		BIT(0)
 
+/* offset 0x10 */
+#define DRAMC_MCFG_ECC_EN			BIT(6)
+
 /* offset 0x14 */
 #define DRAMC_MCTL_WB_SOFT_RESET		BIT(24)
 #define DRAMC_MCTL_PHY_CLK_DIS			BIT(18)

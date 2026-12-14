@@ -11,6 +11,7 @@
 #include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/err.h>
+#include <linux/kernel.h>
 #include <linux/sizes.h>
 #include <ram.h>
 
@@ -161,6 +162,13 @@ static int sdrammc_calc_size(struct sdrammc *sdrammc)
 		{ 0x40000000UL,	{208, 560} }, /* 1GB */
 		{ 0x80000000UL,	{472, 880} }, /* 2GB */
 	};
+
+	/* only the ECC protected range is usable */
+	if (readl(&regs->mcfg) & DRAMC_MCFG_ECC_EN) {
+		sdrammc->info.base = CFG_SYS_SDRAM_BASE;
+		sdrammc->info.size = ALIGN_DOWN((size_t)readl(&regs->ecc_addr_range) << 4, SZ_1M);
+		return 0;
+	}
 
 	/* Configure ram size to max to enable whole area */
 	val = readl(&regs->mcfg);
