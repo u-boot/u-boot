@@ -245,6 +245,15 @@ config FSL_DSPI
 	  this Freescale DSPI IP core. LS102xA and Colibri VF50/VF61 platforms
 	  use this driver.
 
+config FSL_LPSPI
+	bool "NXP LPSPI controller driver"
+	depends on CLK && DM_GPIO
+	help
+	  Enable the Low Power SPI controller found on NXP i.MX7ULP and
+	  i.MX8 SoCs. The driver supports polling transfers with 8-, 16-
+	  and 32-bit words. GPIO chip selects and the per and ipg clocks
+	  are required. Native chip selects and DMA are not supported.
+
 config FSL_QSPI
 	bool "Freescale QSPI driver"
 	select SPI_MEM
