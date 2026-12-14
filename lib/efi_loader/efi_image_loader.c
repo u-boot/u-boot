@@ -220,14 +220,14 @@ static efi_status_t efi_loader_relocate(const IMAGE_BASE_RELOCATION *rel,
 			case IMAGE_REL_BASED_RISCV_LOW12S:
 				/* We know that we're 4k aligned */
 				if (delta & 0xfff) {
-					log_err("Unsupported reloc offset\n");
+					EFI_PRINT("Unsupported reloc offset\n");
 					return EFI_LOAD_ERROR;
 				}
 				break;
 #endif
 			default:
-				log_err("Unknown Relocation off %lx type %x\n",
-					offset, type);
+				EFI_PRINT("Unknown Relocation off %lx type %x\n",
+					  offset, type);
 				return EFI_LOAD_ERROR;
 			}
 			relocs++;
@@ -264,7 +264,7 @@ static void efi_set_code_and_data_type(
 		loaded_image_info->image_data_type = EFI_RUNTIME_SERVICES_DATA;
 		break;
 	default:
-		log_err("invalid image type: %u\n", image_type);
+		EFI_PRINT("invalid image type: %u\n", image_type);
 		/* Let's assume it is an application */
 		loaded_image_info->image_code_type = EFI_LOADER_CODE;
 		loaded_image_info->image_data_type = EFI_LOADER_DATA;
@@ -297,7 +297,7 @@ efi_status_t efi_image_region_add(struct efi_image_regions *regs,
 	int i, j;
 
 	if (regs->num >= regs->max) {
-		log_err("%s: no more room for regions\n", __func__);
+		EFI_PRINT("no more room for regions\n");
 		return EFI_OUT_OF_RESOURCES;
 	}
 
@@ -322,7 +322,7 @@ efi_status_t efi_image_region_add(struct efi_image_regions *regs,
 		}
 
 		/* new data overlapping registered region */
-		log_err("%s: new region already part of another\n", __func__);
+		EFI_PRINT("new region already part of another\n");
 		return EFI_INVALID_PARAMETER;
 	}
 
@@ -493,8 +493,8 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 		bytes_hashed = opt->SizeOfHeaders;
 		align = opt->FileAlignment;
 	} else {
-		log_err("%s: Invalid optional header magic %x\n", __func__,
-			nt->OptionalHeader.Magic);
+		EFI_PRINT("Invalid optional header magic %x\n",
+			  nt->OptionalHeader.Magic);
 		goto err;
 	}
 
@@ -504,7 +504,7 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 			    nt->FileHeader.SizeOfOptionalHeader);
 	sorted = calloc(sizeof(IMAGE_SECTION_HEADER *), num_sections);
 	if (!sorted) {
-		log_err("%s: Out of memory\n", __func__);
+		EFI_PRINT("Out of memory\n");
 		goto err;
 	}
 
@@ -546,13 +546,13 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	/* Return Certificates Table */
 	if (authsz) {
 		if (len < authoff + authsz) {
-			log_err("%s: Size for auth too large: %u >= %zu\n",
-				__func__, authsz, len - authoff);
+			EFI_PRINT("Size for auth too large: %u >= %zu\n",
+				  authsz, len - authoff);
 			goto err;
 		}
 		if (authsz < sizeof(*auth)) {
-			log_err("%s: Size for auth too small: %u < %zu\n",
-				__func__, authsz, sizeof(*auth));
+			EFI_PRINT("Size for auth too small: %u < %zu\n",
+				  authsz, sizeof(*auth));
 			goto err;
 		}
 		*auth = efi + authoff;
@@ -665,7 +665,7 @@ static bool efi_image_authenticate(void *efi, size_t efi_size)
 
 	if (!efi_image_parse(new_efi, new_efi_size, &regs, &wincerts,
 			     &wincerts_len)) {
-		log_err("Parsing PE executable image failed\n");
+		EFI_PRINT("Parsing PE executable image failed\n");
 		goto out;
 	}
 
@@ -674,13 +674,13 @@ static bool efi_image_authenticate(void *efi, size_t efi_size)
 	 */
 	db = efi_sigstore_parse_sigdb(u"db");
 	if (!db) {
-		log_err("Getting signature database(db) failed\n");
+		EFI_PRINT("Getting signature database(db) failed\n");
 		goto out;
 	}
 
 	dbx = efi_sigstore_parse_sigdb(u"dbx");
 	if (!dbx) {
-		log_err("Getting signature database(dbx) failed\n");
+		EFI_PRINT("Getting signature database(dbx) failed\n");
 		goto out;
 	}
 
@@ -744,7 +744,7 @@ static bool efi_image_authenticate(void *efi, size_t efi_size)
 
 		msg = pkcs7_parse_message(auth, auth_size);
 		if (IS_ERR(msg)) {
-			log_err("Parsing image's signature failed\n");
+			EFI_PRINT("Parsing image's signature failed\n");
 			msg = NULL;
 			continue;
 		}
@@ -912,7 +912,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 
 	ret = efi_check_pe(efi, efi_size, (void **)&nt);
 	if (ret != EFI_SUCCESS) {
-		log_err("Not a PE-COFF file\n");
+		EFI_PRINT("Not a PE-COFF file\n");
 		return EFI_LOAD_ERROR;
 	}
 
@@ -923,8 +923,8 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 		}
 
 	if (!supported) {
-		log_err("Machine type 0x%04x is not supported\n",
-			nt->FileHeader.Machine);
+		EFI_PRINT("Machine type 0x%04x is not supported\n",
+			  nt->FileHeader.Machine);
 		return EFI_LOAD_ERROR;
 	}
 
@@ -934,7 +934,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 
 	if (efi_size < ((void *)sections + sizeof(sections[0]) * num_sections
 			- efi)) {
-		log_err("Invalid number of sections: %d\n", num_sections);
+		EFI_PRINT("Invalid number of sections: %d\n", num_sections);
 		return EFI_LOAD_ERROR;
 	}
 
@@ -943,7 +943,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 		handle->auth_status = EFI_IMAGE_AUTH_PASSED;
 	} else {
 		handle->auth_status = EFI_IMAGE_AUTH_FAILED;
-		log_err("Image not authenticated\n");
+		EFI_PRINT("Image not authenticated\n");
 	}
 
 	/* Calculate upper virtual address boundary */
@@ -965,7 +965,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 						    loaded_image_info->image_code_type,
 						    opt->SectionAlignment);
 		if (!efi_reloc) {
-			log_err("Out of memory\n");
+			EFI_PRINT("Out of memory\n");
 			ret = EFI_OUT_OF_RESOURCES;
 			goto err;
 		}
@@ -981,7 +981,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 						    loaded_image_info->image_code_type,
 						    opt->SectionAlignment);
 		if (!efi_reloc) {
-			log_err("Out of memory\n");
+			EFI_PRINT("Out of memory\n");
 			ret = EFI_OUT_OF_RESOURCES;
 			goto err;
 		}
@@ -989,8 +989,8 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 		rel_size = opt->DataDirectory[rel_idx].Size;
 		rel = efi_reloc + opt->DataDirectory[rel_idx].VirtualAddress;
 	} else {
-		log_err("Invalid optional header magic %x\n",
-			nt->OptionalHeader.Magic);
+		EFI_PRINT("Invalid optional header magic %x\n",
+			  nt->OptionalHeader.Magic);
 		ret = EFI_LOAD_ERROR;
 		goto err;
 	}
@@ -1003,7 +1003,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 		 * TCG2 Protocol is installed but no TPM device found,
 		 * this is not expected.
 		 */
-		log_err("PE image measurement failed, no tpm device found\n");
+		EFI_PRINT("PE image measurement failed, no tpm device found\n");
 		handle->auth_status = EFI_IMAGE_AUTH_FAILED;
 	}
 #endif

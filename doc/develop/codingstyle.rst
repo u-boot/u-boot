@@ -378,9 +378,10 @@ Some minor things:
 Tests
 -----
 
-Please add tests when you add code. Please change or expand tests when you change code.
+Please add tests when you add code or change code not already covered by
+existing tests. Please change or expand tests when you change code.
 
-Run the tests with::
+Run the tests for the sandbox platform with::
 
    make check
    make qcheck   (skips some tests)
@@ -392,5 +393,5 @@ will be much faster (10-100x or more) if they can directly call run_command()
 and ut_check_console_line() instead of using Python to send commands over a
 pipe to U-Boot.
 
-Tests run all supported CI systems (GitLab, Azure) using scripts in the root of
+Tests are run by supported CI systems (GitLab, Azure) using scripts in the root of
 the U-Boot tree.
