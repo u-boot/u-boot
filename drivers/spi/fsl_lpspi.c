@@ -264,8 +264,6 @@ int fsl_lpspi_xfer_block(struct fsl_lpspi_priv *priv, unsigned int words,
 			*tx += bytes;
 	}
 
-	writel(readl(&priv->regs->tcr), &priv->regs->tcr);
-
 	for (i = 0; i < words; i++) {
 		ret = readl_poll_timeout(&priv->regs->fsr, status,
 					 status & LPSPI_FSR_RXCOUNT,
@@ -316,6 +314,12 @@ static int fsl_lpspi_xfer(struct udevice *dev, unsigned int bitlen,
 	if (priv->active_cs < 0 && (bitlen || (flags & SPI_XFER_BEGIN))) {
 		fsl_lpspi_config(priv, cs);
 		writel(LPSPI_CR_MEN, &priv->regs->cr);
+		/* The command occupies a FIFO entry until it is loaded. */
+		ret = readl_poll_timeout(&priv->regs->fsr, status,
+					 !(status & LPSPI_FSR_TXCOUNT),
+					 priv->timeout_us);
+		if (ret)
+			goto out;
 	}
 
 	if (flags & SPI_XFER_BEGIN) {
