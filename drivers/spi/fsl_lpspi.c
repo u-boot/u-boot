@@ -246,12 +246,9 @@ static void fsl_lpspi_read_word(struct fsl_lpspi_priv *priv, void *buf)
 	}
 }
 
-int fsl_lpspi_xfer_block(struct fsl_lpspi_priv *priv, unsigned int words,
-			 const u8 **tx, u8 **rx);
-
 /* Transfer at most one FIFO of data, draining RX even for TX-only transfers. */
-int fsl_lpspi_xfer_block(struct fsl_lpspi_priv *priv, unsigned int words,
-			 const u8 **tx, u8 **rx)
+static int fsl_lpspi_xfer_block(struct fsl_lpspi_priv *priv, unsigned int words,
+				const u8 **tx, u8 **rx)
 {
 	unsigned int bytes = priv->wordlen / 8;
 	unsigned int i;
