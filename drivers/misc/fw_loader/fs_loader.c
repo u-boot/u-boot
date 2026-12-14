@@ -18,7 +18,6 @@
 #include <mapmem.h>
 #include <malloc.h>
 #include <spl.h>
-#include <spi_flash.h>
 
 #ifdef CONFIG_CMD_UBIFS
 #include <ubi_uboot.h>
@@ -111,26 +110,15 @@ static int fw_get_filesystem_firmware(struct udevice *dev)
 					     FS_TYPE_UBIFS);
 		else
 			ret = -ENODEV;
-	} else if (plat->data_type == DATA_FS) {
+	} else {
 		ret = select_fs_dev(plat);
 	}
 
 	if (ret)
 		goto out;
 
-	if (plat->data_type == DATA_FS) {
-		ret = fs_read(upriv->name, (ulong)map_to_sysmem(upriv->data),
-			      upriv->offset, upriv->size, &actread);
-	} else if (plat->data_type == DATA_RAW) {
-		if (IS_ENABLED(CONFIG_SPI_FLASH)) {
-			ret = spi_flash_read_dm(plat->flash, upriv->offset,
-						upriv->size,
-						(void *)upriv->data);
-			actread = upriv->size;
-		} else {
-			ret = -ENOSYS;
-		}
-	}
+	ret = fs_read(upriv->name, (ulong)map_to_sysmem(upriv->data),
+		      upriv->offset, upriv->size, &actread);
 
 	if (ret) {
 		debug("Error: %d Failed to read %s from flash %lld != %zu.\n",

@@ -11,7 +11,6 @@
 #include <errno.h>
 #include <fw_loader.h>
 #include <linux/types.h>
-#include <spi_flash.h>
 
 #if CONFIG_IS_ENABLED(CMD_UBIFS)
 #include <ubi_uboot.h>
@@ -103,7 +102,6 @@ static int fw_loader_pre_probe(struct udevice *dev)
 	fw_loader_node = dev_ofnode(dev);
 	if (ofnode_valid(fw_loader_node)) {
 		u32 phandlepart[2];
-		u32 sfconfig[2];
 
 		if (!ofnode_read_u32_array(fw_loader_node, "phandlepart",
 					   phandlepart, 2)) {
@@ -116,34 +114,6 @@ static int fw_loader_pre_probe(struct udevice *dev)
 
 		plat->ubivol = (char *)ofnode_read_string(fw_loader_node,
 							  "ubivol");
-
-		if (!ofnode_read_u32_array(fw_loader_node, "sfconfig", sfconfig,
-					   2)) {
-			plat->data_type = DATA_RAW;
-			plat->sfconfig.bus = sfconfig[0];
-			plat->sfconfig.cs = sfconfig[1];
-		} else {
-			plat->data_type = DATA_FS;
-		}
-	}
-
-	if (IS_ENABLED(CONFIG_SPI_FLASH) &&
-	    plat->data_type == DATA_RAW && !plat->flash) {
-		debug("bus = %d\ncs = %d\n",
-		      plat->sfconfig.bus, plat->sfconfig.cs);
-
-		ret = spi_flash_probe_bus_cs(plat->sfconfig.bus,
-					     plat->sfconfig.cs,
-					     &plat->flash);
-		if (ret) {
-			debug("fs_loader: Failed to initialize SPI flash at ");
-			debug("%u:%u (error %d)\n", plat->sfconfig.bus,
-			      plat->sfconfig.cs, ret);
-			return -ENODEV;
-		}
-
-		if (!plat->flash)
-			return -EINVAL;
 	}
 
 	if (CONFIG_IS_ENABLED(DM) && plat->phandlepart.phandle) {
@@ -180,28 +150,13 @@ static int _request_firmware_prepare(struct udevice *dev,
 				     const char *name, void *dbuf,
 				     size_t size, u32 offset)
 {
-	struct fw_loader_plat *plat = dev_get_uclass_plat(dev);
 	struct firmware *upriv = dev_get_uclass_priv(dev);
-	char *endptr;
-	u32 fw_offset;
 
-	if (plat->data_type == DATA_RAW) {
-		if (!name)
-			return -EINVAL;
-
-		fw_offset = simple_strtoul(name, &endptr, 16);
-		if (name == endptr || *endptr != '\0')
-			return -EINVAL;
-
-		upriv->offset = fw_offset + offset;
-	} else {
-		if (!name || name[0] == '\0')
-			return -EINVAL;
-
-		upriv->offset = offset;
-	}
+	if (!name || name[0] == '\0')
+		return -EINVAL;
 
 	upriv->name = name;
+	upriv->offset = offset;
 	upriv->data = dbuf;
 	upriv->size = size;
 

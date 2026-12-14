@@ -655,6 +655,16 @@ config FS_LOADER
 	  The consumer driver would then use this loader to program whatever,
 	  ie. the FPGA device.
 
+config SPI_LOADER
+	bool "Enable loader driver for raw SPI interface"
+	select FW_LOADER_UCLASS
+	help
+	  This is raw SPI generic loader which can be used to load
+	  the file image from the raw SPI into target such as memory.
+
+	  The consumer driver would then use this loader to program whatever,
+	  ie. the FPGA device.
+
 config SPL_FW_LOADER_UCLASS
 	bool
 
@@ -665,6 +675,17 @@ config SPL_FS_LOADER
 	help
 	  This is file system generic loader which can be used to load
 	  the file image from the storage into target such as memory.
+
+	  The consumer driver would then use this loader to program whatever,
+	  ie. the FPGA device.
+
+config SPL_SPI_LOADER
+	bool "Enable loader driver for raw SPI interface in SPL"
+	select SPL_FW_LOADER_UCLASS
+	depends on SPL
+	help
+	  This is raw SPI generic loader which can be used to load
+	  the file image from the raw SPI into target such as memory.
 
 	  The consumer driver would then use this loader to program whatever,
 	  ie. the FPGA device.
