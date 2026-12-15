@@ -31,7 +31,7 @@ include scripts/Makefile.compiler
 #    - for VPL builds it also contains CONFIG_VPL_BUILD=y
 -include $(obj)/include/autoconf.mk
 
-UBOOTINCLUDE := -I$(obj)/include $(UBOOTINCLUDE)
+UBOOTINCLUDE := -I$(obj)/include $(filter-out $(mbedtls-includes),$(UBOOTINCLUDE))
 
 KBUILD_CPPFLAGS += -DCONFIG_XPL_BUILD
 ifeq ($(CONFIG_SPL_BUILD),y)
@@ -73,6 +73,8 @@ PHASE_ :=
 endif
 endif
 endif
+
+UBOOTINCLUDE += $(mbedtls-includes)
 
 ifeq ($(obj)$(CONFIG_SUPPORT_SPL),spl)
 $(error You cannot build SPL without enabling CONFIG_SUPPORT_SPL)
