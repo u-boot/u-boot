@@ -4,6 +4,7 @@
 #include <command.h>
 #include <env.h>
 #include <image.h>
+#include <mapmem.h>
 #include <net.h>
 #include <lwip/altcp_tls.h>
 
@@ -101,11 +102,23 @@ static int set_auth(enum auth_mode auth)
 static int set_cacert(char * const saddr, char * const ssz)
 {
 	ulong addr, sz;
+	void *cert;
+	int ret;
 
 	addr = hextoul(saddr, NULL);
 	sz = hextoul(ssz, NULL);
 
-	return _set_cacert((void *)addr, sz);
+	if (!addr && !sz)
+		return _set_cacert(NULL, 0);
+
+	cert = map_sysmem(addr, sz);
+	if (!cert)
+		return CMD_RET_FAILURE;
+
+	ret = _set_cacert(cert, sz);
+	unmap_sysmem(cert);
+
+	return ret;
 }
 #endif
 
