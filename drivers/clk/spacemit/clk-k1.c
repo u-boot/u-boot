@@ -379,9 +379,6 @@ CCU_MUX_GATE_DEFINE(CLK_UART9, uart9_clk, uart9_clk, uart_clk_parents,
 		    ARRAY_SIZE(uart_clk_parents), APBC_UART9_CLK_RST,
 		    4, 3, BIT(1) | BIT(0), 0);
 
-CCU_GATE_DEFINE(CLK_GPIO, gpio_clk, gpio_clk, "clock-24m", APBC_GPIO_CLK_RST,
-		BIT(1) | BIT(0), 0);
-
 static const char * const pwm_parents[] = {
 	"pll1_d192_12p8",
 	"clock-32k",
@@ -499,9 +496,6 @@ CCU_MUX_GATE_DEFINE(CLK_TIMERS2, timers2_clk, timers2_clk, timer_parents,
 		    ARRAY_SIZE(timer_parents), APBC_TIMERS2_CLK_RST, 4, 3,
 		    BIT(1) | BIT(0), 0);
 
-CCU_GATE_DEFINE(CLK_AIB, aib_clk, aib_clk, "clock-24m", APBC_AIB_CLK_RST,
-		BIT(1) | BIT(0), 0);
-
 CCU_GATE_DEFINE(CLK_ONEWIRE, onewire_clk, onewire_clk, "clock-24m",
 		APBC_ONEWIRE_CLK_RST, BIT(1) | BIT(0), 0);
 
@@ -584,9 +578,6 @@ CCU_GATE_DEFINE(CLK_UART8_BUS, uart8_bus_clk, uart8_bus_clk, "apb_clk",
 CCU_GATE_DEFINE(CLK_UART9_BUS, uart9_bus_clk, uart9_bus_clk, "apb_clk",
 		APBC_UART9_CLK_RST, BIT(0), 0);
 
-CCU_GATE_DEFINE(CLK_GPIO_BUS, gpio_bus_clk, gpio_bus_clk, "apb_clk",
-		APBC_GPIO_CLK_RST, BIT(0), 0);
-
 CCU_GATE_DEFINE(CLK_PWM0_BUS, pwm0_bus_clk, pwm0_bus_clk, "apb_clk",
 		APBC_PWM0_CLK_RST, BIT(0), 0);
 CCU_GATE_DEFINE(CLK_PWM1_BUS, pwm1_bus_clk, pwm1_bus_clk, "apb_clk",
@@ -655,9 +646,6 @@ CCU_GATE_DEFINE(CLK_TIMERS1_BUS, timers1_bus_clk, timers1_bus_clk, "apb_clk",
 CCU_GATE_DEFINE(CLK_TIMERS2_BUS, timers2_bus_clk, timers2_bus_clk, "apb_clk",
 		APBC_TIMERS2_CLK_RST, BIT(0), 0);
 
-CCU_GATE_DEFINE(CLK_AIB_BUS, aib_bus_clk, aib_bus_clk, "apb_clk",
-		APBC_AIB_CLK_RST, BIT(0), 0);
-
 CCU_GATE_DEFINE(CLK_ONEWIRE_BUS, onewire_bus_clk, onewire_bus_clk, "apb_clk",
 		APBC_ONEWIRE_CLK_RST, BIT(0), 0);
 
@@ -672,6 +660,19 @@ CCU_GATE_DEFINE(CLK_TSEN_BUS, tsen_bus_clk, tsen_bus_clk, "apb_clk",
 CCU_GATE_DEFINE(CLK_IPC_AP2AUD_BUS, ipc_ap2aud_bus_clk, ipc_ap2aud_bus_clk,
 		"apb_clk", APBC_IPC_AP2AUD_CLK_RST, BIT(0), 0);
 #endif
+
+CCU_GATE_DEFINE(CLK_GPIO, gpio_clk, gpio_clk, "clock-24m", APBC_GPIO_CLK_RST,
+		BIT(1) | BIT(0), 0);
+
+CCU_GATE_DEFINE(CLK_AIB, aib_clk, aib_clk, "clock-24m", APBC_AIB_CLK_RST,
+		BIT(1) | BIT(0), 0);
+
+CCU_GATE_DEFINE(CLK_GPIO_BUS, gpio_bus_clk, gpio_bus_clk, "apb_clk",
+		APBC_GPIO_CLK_RST, BIT(0), 0);
+
+CCU_GATE_DEFINE(CLK_AIB_BUS, aib_bus_clk, aib_bus_clk, "apb_clk",
+		APBC_AIB_CLK_RST, BIT(0), 0);
+
 /* APBC clocks end */
 
 /* APMU clocks start */
@@ -1309,10 +1310,14 @@ static const struct spacemit_ccu_data k1_ccu_mpmu_data = {
 #if IS_ENABLED(CONFIG_SPL_BUILD)
 static struct clk *k1_ccu_apbc_clks[] = {
 	&uart0_clk.common.clk,
+	&gpio_clk.common.clk,
 	&twsi2_clk.common.clk,
 	&twsi8_clk.common.clk,
+	&aib_clk.common.clk,
+	&gpio_bus_clk.common.clk,
 	&twsi2_bus_clk.common.clk,
 	&twsi8_bus_clk.common.clk,
+	&aib_bus_clk.common.clk,
 };
 #else
 static struct clk *k1_ccu_apbc_clks[] = {
@@ -1501,66 +1506,12 @@ static struct clk *k1_ccu_apmu_clks[] = {
 };
 #endif
 
-static int clk_k1_enable(struct clk *clk)
-{
-	const struct spacemit_ccu_data *data;
-	struct clk *c;
-	struct clk *pclk;
-	int ret, i;
-
-	data = (struct spacemit_ccu_data *)dev_get_driver_data(clk->dev);
-	for (i = 0; i < data->num; i++) {
-		if (clk->id == data->clks[i]->id) {
-			c = data->clks[i];
-			break;
-		}
-	}
-	if (i == data->num)
-		c = clk;
-
-	pclk = clk_get_parent(c);
-	if (!IS_ERR_OR_NULL(pclk)) {
-		ret = ccf_clk_enable(pclk);
-		if (ret)
-			return ret;
-	}
-	ret = ccu_gate_enable(c);
-	return ret;
-}
-
-static int clk_k1_disable(struct clk *clk)
-{
-	const struct spacemit_ccu_data *data;
-	struct clk *c;
-	struct clk *pclk;
-	int ret, i;
-
-	data = (struct spacemit_ccu_data *)dev_get_driver_data(clk->dev);
-	for (i = 0; i < data->num; i++) {
-		if (clk->id == data->clks[i]->id) {
-			c = data->clks[i];
-			break;
-		}
-	}
-	if (i == data->num)
-		c = clk;
-
-	pclk = clk_get_parent(c);
-	if (!IS_ERR_OR_NULL(pclk)) {
-		ret = ccf_clk_disable(pclk);
-		if (ret)
-			return ret;
-	}
-	ret = ccu_gate_disable(c);
-	return ret;
-}
-
 #define K1_CLK_OPS(name)				\
 static const struct clk_ops k1_##name##_clk_ops = {	\
 		.set_rate = ccf_clk_set_rate,		\
 		.get_rate = ccf_clk_get_rate,		\
-		.enable = clk_k1_enable,		\
-		.disable = clk_k1_disable,		\
+		.enable = ccf_clk_enable,		\
+		.disable = ccf_clk_disable,		\
 		.set_parent = ccf_clk_set_parent,	\
 		.of_xlate = k1_##name##_clk_of_xlate,	\
 }

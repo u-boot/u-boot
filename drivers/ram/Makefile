@@ -21,6 +21,7 @@ obj-$(CONFIG_IMXRT_SDRAM) += imxrt_sdram.o
 
 obj-$(CONFIG_RAM_SIFIVE) += sifive/
 ifdef CONFIG_XPL_BUILD
+obj-$(CONFIG_SPL_SPACEMIT_K3_DDR) += spacemit/
 obj-$(CONFIG_SPL_STARFIVE_DDR) += starfive/
 endif
 

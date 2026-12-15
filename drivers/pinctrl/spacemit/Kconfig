@@ -7,3 +7,11 @@ config PINCTRL_SPACEMIT_K1
 	  The driver is controlled by a device tree node which contains both
 	  the GPIO definitions and pin control functions for each available
 	  multiplex function.
+
+config SPL_PINCTRL_SPACEMIT_K1
+	bool "SpacemiT K1/K3 pinctrl driver in SPL"
+	depends on SPL_PINCTRL && (TARGET_SPACEMIT_K1 || TARGET_SPACEMIT_K3)
+	select PINCTRL_SPACEMIT_K1
+	help
+	  Enable the SpacemiT K1/K3 pinctrl driver in SPL to configure
+	  pin multiplexing and pin settings during early initialization.

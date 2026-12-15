@@ -8,3 +8,97 @@
 &maplic { status = "okay"; };
 
 #include "spacemit-k3-binman.dtsi"
+
+&{/soc} {
+	memory-controller@cb000000 {
+		compatible = "spacemit,k3-ddrc";
+		reg = <0x0 0xcb000000 0x0 0x01000000>,
+		      <0x0 0xcc000000 0x0 0x01000000>;
+		spacemit,apmu = <&syscon_apmu 0x4e8>;
+		bootph-pre-ram;
+	};
+};
+
+&i2c2 {
+	bootph-pre-ram;
+
+	eeprom@50 {
+		bootph-pre-ram;
+	};
+};
+
+&i2c2_1_cfg {
+	bootph-pre-ram;
+
+	i2c2-1-pins {
+		bootph-pre-ram;
+	};
+};
+
+&osc_32k {
+	bootph-pre-ram;
+};
+
+&pinctrl {
+	bootph-pre-ram;
+};
+
+&pll {
+	bootph-pre-ram;
+};
+
+&syscon_apbc {
+	bootph-pre-ram;
+};
+
+&syscon_apmu {
+	bootph-pre-ram;
+};
+
+&syscon_mpmu {
+	bootph-pre-ram;
+};
+
+&uart0 {
+	bootph-pre-ram;
+};
+
+&uart0_0_cfg {
+	bootph-pre-ram;
+
+	uart0-0-pins {
+		bootph-pre-ram;
+	};
+};
+
+&vctcxo_1m {
+	bootph-pre-ram;
+};
+
+&vctcxo_24m {
+	bootph-pre-ram;
+};
+
+&vctcxo_3m {
+	bootph-pre-ram;
+};
+
+&qspi {
+	bootph-pre-ram;
+
+	flash@0 {
+		bootph-pre-ram;
+	};
+};
+
+&qspi_cfg {
+	bootph-pre-ram;
+
+	qspi-pins {
+		bootph-pre-ram;
+	};
+
+	qspi-cs0-pins {
+		bootph-pre-ram;
+	};
+};

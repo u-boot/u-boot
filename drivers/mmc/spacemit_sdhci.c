@@ -660,6 +660,7 @@ static int spacemit_sdhci_bind(struct udevice *dev)
 
 static const struct udevice_id spacemit_sdhci_ids[] = {
 	{ .compatible = "spacemit,k1-sdhci" },
+	{ .compatible = "spacemit,k3-sdhci" },
 	{ }
 };
 
