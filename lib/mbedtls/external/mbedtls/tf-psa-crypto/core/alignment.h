@@ -292,8 +292,9 @@ static inline void mbedtls_put_unaligned_uint64(void *p, uint64_t x)
 
 /*
  * Detect GCC built-in byteswap routines
+ * Without Zbb, RISC-V GCC can emit a libgcc call unavailable in U-Boot.
  */
-#if defined(MBEDTLS_COMPILER_IS_GCC)
+#if defined(MBEDTLS_COMPILER_IS_GCC) && (!defined(__riscv) || defined(__riscv_zbb))
 #if MBEDTLS_GCC_VERSION >= 40800
 #define MBEDTLS_BSWAP16 __builtin_bswap16
 #endif
