@@ -689,6 +689,20 @@ CCU_MUX_DIV_FC_DEFINE(CLK_PMUA_ACLK, pmua_aclk, pmua_aclk, pmua_aclk_parents,
 CCU_GATE_DEFINE(CLK_SDH_AXI, sdh_axi_aclk, sdh_axi_aclk, "pmua_aclk",
 		APMU_SDH0_CLK_RES_CTRL, BIT(3), 0);
 
+static const char * const qspi_parents[] = {
+	"pll1_d6_409p6",
+	"clock-dummy",
+	"pll1_d8_307p2",
+};
+
+CCU_MUX_DIV_GATE_SPLIT_FC_DEFINE(CLK_QSPI, qspi_clk, qspi_clk, qspi_parents,
+				 ARRAY_SIZE(qspi_parents),
+				 APMU_QSPI_CLK_RES_CTRL,
+				 APMU_QSPI_CLK_RES_CTRL, 9, 3, BIT(12), 6, 3,
+				 BIT(4), 0);
+CCU_GATE_DEFINE(CLK_QSPI_BUS, qspi_bus_clk, qspi_bus_clk, "pmua_aclk",
+		APMU_QSPI_CLK_RES_CTRL, BIT(3), 0);
+
 static const char * const sdh01_parents[] = {
 	"pll1_d6_409p6",
 };
@@ -1433,6 +1447,8 @@ static struct clk *k1_ccu_apmu_clks[] = {
 	&sdh_axi_aclk.common.clk,
 	&sdh0_clk.common.clk,
 	&sdh2_clk.common.clk,
+	&qspi_clk.common.clk,
+	&qspi_bus_clk.common.clk,
 };
 #else
 static struct clk *k1_ccu_apmu_clks[] = {
