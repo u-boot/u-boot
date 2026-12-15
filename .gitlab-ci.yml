@@ -327,7 +327,7 @@ sandbox64_lwip test.py:
 sandbox_spl test.py:
   variables:
     TEST_PY_BD: "sandbox_spl"
-    TEST_PY_TEST_SPEC: "test_ofplatdata or test_handoff or test_spl"
+    TEST_PY_TEST_SPEC: "test_ofplatdata or test_handoff or test_spl or test_kconfig_spl"
   <<: *buildman_and_testpy_dfn
 
 sandbox_noinst_test.py:

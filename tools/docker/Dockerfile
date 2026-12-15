@@ -75,6 +75,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	clang-20 \
 	coreutils \
 	cpio \
+	cryptsetup-bin \
 	curl \
 	device-tree-compiler \
 	dosfstools \
@@ -122,6 +123,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	mtools \
 	net-tools \
 	ninja-build \
+	opensc \
 	openssl \
 	picocom \
 	parted \
@@ -154,7 +156,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	vboot-utils \
 	xilinx-bootgen \
 	xxd \
-	zip
+	zip \
+	zstd
 
 # Build GRUB UEFI targets for ARM & RISC-V, 32-bit and 64-bit, and LoongArch
 # 64-bit
