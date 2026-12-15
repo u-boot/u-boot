@@ -286,7 +286,7 @@ static int x509_populate_sinfo(struct pkcs7_message *msg,
 	 * No information related to public key algorithm under MbedTLS signer
 	 * info. Assume that we are using RSA.
 	 */
-	ret = mbedtls_oid_get_md_alg(&mb_sinfo->alg_identifier, &md_alg);
+	ret = mbedtls_x509_oid_get_md_alg(&mb_sinfo->alg_identifier, &md_alg);
 	if (ret)
 		goto out_err_sinfo;
 	s->pkey_algo = "rsa";
@@ -441,6 +441,9 @@ struct pkcs7_message *pkcs7_parse_message(const void *data, size_t datalen)
 	struct x509_certificate **cert;
 	struct pkcs7_signed_info **sinfos;
 
+	if (psa_crypto_init())
+		return ERR_PTR(-EIO);
+
 	msg = kzalloc(sizeof(*msg), GFP_KERNEL);
 	if (!msg) {
 		ret = -ENOMEM;
@@ -496,6 +499,7 @@ parse_fail:
 	mbedtls_pkcs7_free(&pkcs7_ctx);
 	pkcs7_free_message(msg);
 out_no_msg:
-	msg = ERR_PTR(ret);
+	/* Library error codes can be outside the ERR_PTR range. */
+	msg = ERR_PTR(ret == -ENOMEM ? -ENOMEM : -EBADMSG);
 	return msg;
 }
