@@ -213,10 +213,12 @@ menuconfig ARMV8_CRYPTO
 if ARMV8_CRYPTO
 
 config ARMV8_CE_SHA1
+	depends on !SHA1_MBEDTLS
 	bool "SHA-1 digest algorithm (ARMv8 Crypto Extensions)"
 	default y if SHA1
 
 config ARMV8_CE_SHA256
+	depends on !SHA256_MBEDTLS
 	bool "SHA-256 digest algorithm (ARMv8 Crypto Extensions)"
 	default y if SHA256
 
