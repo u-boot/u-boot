@@ -41,6 +41,10 @@ int ecdsa_hash_verify(const struct ecdsa_public_key *pubkey,
 	if (!pubkey->curve_name || sig_len != 2 * len)
 		return -EINVAL;
 
+	/* TF-PSA-Crypto removed curves with 224 bits or fewer. */
+	if (pubkey->size_bits <= 224)
+		return -EOPNOTSUPP;
+
 	for (i = 0; i < ARRAY_SIZE(curves); i++) {
 		if (curves[i].bits == pubkey->size_bits &&
 		    !strcmp(curves[i].name, pubkey->curve_name))
