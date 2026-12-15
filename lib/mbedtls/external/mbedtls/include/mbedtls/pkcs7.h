@@ -26,11 +26,9 @@
  *  - The RFC specifies the Signed Data type can contain
  *    certificate-revocation lists (CRLs). This implementation has no support
  *    for CRLs so it is assumed to be an empty list.
- *  - The RFC allows for SignerInfo structure to optionally contain
- *    unauthenticatedAttributes and authenticatedAttributes. In Mbed TLS it is
- *    assumed these fields are empty.
- *  - The RFC allows for the signed Data type to contain contentInfo. This
- *    implementation also retains Authenticode content for the EFI loader.
+ *  - U-Boot retains authenticated attributes and Authenticode content
+ *    for verification by the EFI loader. Unauthenticated attributes
+ *    are unsupported.
  *  - The RFC doesn't put any constrain on the hash algorithm to be used, but
  *    this implementation by default rejects weak hash algorithms (i.e. RIPEMD160,
  *    MD5, SHA-1, SHA-224, SHA3-224). In general accepted hash algorithms
@@ -108,6 +106,16 @@ typedef enum {
 }
 mbedtls_pkcs7_type;
 
+/*
+ * Authenticate Attributes for MicroSoft Authentication Code using in U-Boot
+ * Secure Boot
+ */
+typedef struct mbedtls_pkcs7_authattrs {
+    size_t data_len;
+    void *data;
+}
+mbedtls_pkcs7_authattrs;
+
 /**
  * Structure holding PKCS #7 signer info
  */
@@ -119,6 +127,7 @@ typedef struct mbedtls_pkcs7_signer_info {
     mbedtls_x509_buf MBEDTLS_PRIVATE(alg_identifier);
     mbedtls_x509_buf MBEDTLS_PRIVATE(sig_alg_identifier);
     mbedtls_x509_buf MBEDTLS_PRIVATE(sig);
+    mbedtls_pkcs7_authattrs authattrs;
     struct mbedtls_pkcs7_signer_info *MBEDTLS_PRIVATE(next);
 }
 mbedtls_pkcs7_signer_info;
