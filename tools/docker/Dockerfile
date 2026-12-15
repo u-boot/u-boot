@@ -107,6 +107,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	libgnutls30 \
 	libpixman-1-dev \
 	libpython3-dev \
+	librsvg2-bin \
 	libsdl1.2-dev \
 	libsdl2-dev \
 	libseccomp-dev \
