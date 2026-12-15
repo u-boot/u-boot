@@ -9,7 +9,7 @@
 #include <linux/kconfig.h>
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-#include <mbedtls/md5.h>
+#include <psa/crypto.h>
 #endif
 #include "compiler.h"
 
@@ -17,7 +17,7 @@
 #define MD5_DEF_CHUNK_SZ 0x10000
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-typedef mbedtls_md5_context MD5Context;
+typedef psa_hash_operation_t MD5Context;
 #else
 typedef struct MD5Context {
 	__u32 buf[4];

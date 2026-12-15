@@ -5,7 +5,7 @@
 #include <linux/types.h>
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-#include <mbedtls/sha512.h>
+#include <psa/crypto.h>
 #endif
 
 #define SHA384_SUM_LEN          48
@@ -18,8 +18,8 @@
 #define CHUNKSZ_SHA512	(16 * 1024)
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-typedef mbedtls_sha512_context sha384_context;
-typedef mbedtls_sha512_context sha512_context;
+typedef psa_hash_operation_t sha384_context;
+typedef psa_hash_operation_t sha512_context;
 #else
 typedef struct {
 	uint64_t state[SHA512_SUM_LEN / 8];

@@ -9,6 +9,7 @@
 #include <cyclic.h>
 #endif /* USE_HOSTCC */
 #include <u-boot/sha256.h>
+#include "hash.h"
 
 #include <mbedtls/md.h>
 
@@ -24,20 +25,18 @@ const u8 sha256_der_prefix[SHA256_DER_LEN] = {
 
 void sha256_starts(sha256_context *ctx)
 {
-	mbedtls_sha256_init(ctx);
-	mbedtls_sha256_starts(ctx, 0);
+	hash_start(ctx, PSA_ALG_SHA_256);
 }
 
 void
 sha256_update(sha256_context *ctx, const uint8_t *input, uint32_t length)
 {
-	mbedtls_sha256_update(ctx, input, length);
+	hash_check(ctx, psa_hash_update(ctx, input, length));
 }
 
 void sha256_finish(sha256_context *ctx, uint8_t digest[SHA256_SUM_LEN])
 {
-	mbedtls_sha256_finish(ctx, digest);
-	mbedtls_sha256_free(ctx);
+	hash_finish(ctx, digest, SHA256_SUM_LEN);
 }
 
 int sha256_hmac(const unsigned char *key, int keylen,

@@ -10,6 +10,7 @@
 #endif /* USE_HOSTCC */
 #include <compiler.h>
 #include <u-boot/sha512.h>
+#include "hash.h"
 
 const u8 sha384_der_prefix[SHA384_DER_LEN] = {
 	0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86,
@@ -25,44 +26,44 @@ const u8 sha512_der_prefix[SHA512_DER_LEN] = {
 
 void sha384_starts(sha512_context *ctx)
 {
-	mbedtls_sha512_init(ctx);
-	mbedtls_sha512_starts(ctx, 1);
+	hash_start(ctx, PSA_ALG_SHA_384);
 }
 
 void
 sha384_update(sha512_context *ctx, const uint8_t *input, uint32_t length)
 {
-	mbedtls_sha512_update(ctx, input, length);
+	hash_check(ctx, psa_hash_update(ctx, input, length));
 }
 
 void sha384_finish(sha512_context *ctx, uint8_t digest[SHA384_SUM_LEN])
 {
-	mbedtls_sha512_finish(ctx, digest);
-	mbedtls_sha512_free(ctx);
+	hash_finish(ctx, digest, SHA384_SUM_LEN);
 }
 
 void sha384_csum_wd(const unsigned char *input, unsigned int length,
 		    unsigned char *output, unsigned int chunk_sz)
 {
-	mbedtls_sha512(input, length, output, 1);
+	sha512_context ctx;
+
+	sha384_starts(&ctx);
+	sha384_update(&ctx, input, length);
+	sha384_finish(&ctx, output);
 }
 
 void sha512_starts(sha512_context *ctx)
 {
-	mbedtls_sha512_init(ctx);
-	mbedtls_sha512_starts(ctx, 0);
+	hash_start(ctx, PSA_ALG_SHA_512);
 }
 
 void
 sha512_update(sha512_context *ctx, const uint8_t *input, uint32_t length)
 {
-	mbedtls_sha512_update(ctx, input, length);
+	hash_check(ctx, psa_hash_update(ctx, input, length));
 }
 
 void sha512_finish(sha512_context *ctx, uint8_t digest[SHA512_SUM_LEN])
 {
-	mbedtls_sha512_finish(ctx, digest);
-	mbedtls_sha512_free(ctx);
+	hash_finish(ctx, digest, SHA512_SUM_LEN);
 }
 
 void sha512_csum_wd(const unsigned char *input, unsigned int ilen,
