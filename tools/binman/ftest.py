@@ -8155,6 +8155,29 @@ fdt         fdtmap                Extract the devicetree blob from the fdtmap
         err = stderr.getvalue()
         self.assertRegex(err, "Image 'image'.*missing bintools.*: cst")
 
+    def testNxpImx8mCSTPKCS11Uri(self):
+        """Test CST signing with percent-encoded PKCS#11 URIs as keys"""
+        ivt_data = struct.pack('<I', 0x412000d1)
+        ivt_data += b'\x00' * 20
+        ivt_data += struct.pack('<I', 0)
+        ivt_data += b'\x00' * 36
+        self._MakeInputFile('imx8m-ivt.bin', ivt_data)
+        csf_key = 'pkcs11:token=my%20token;object=CSF1_1'
+        img_key = 'pkcs11:token=my%20token;object=IMG1_1'
+        with unittest.mock.patch.dict('os.environ', {'CSF_KEY': csf_key,
+                                                     'IMG_KEY': img_key}):
+            with terminal.capture() as (_, stderr):
+                self._DoTestFile('vendor/nxp_imx8_csf_pkcs11.dts',
+                                 force_missing_bintools='cst')
+        err = stderr.getvalue()
+        self.assertRegex(err, "Image 'image'.*missing bintools.*: cst")
+
+        cfg_fname = glob.glob(
+            tools.get_output_filename('nxp.csf-config-txt.*'))[0]
+        config = tools.read_file(cfg_fname, binary=False)
+        self.assertIn(f'File = "{csf_key}"', config)
+        self.assertIn(f'File = "{img_key}"', config)
+
     def testNxpImx8mCSTFCFB(self):
         """Test CST signing with FCFB-format input (normal auth, no unlock)"""
         # Create fake FCFB blob: magic(4) + padding(4116)
