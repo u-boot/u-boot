@@ -6,7 +6,7 @@
 #ifndef MD5_ALT_H
 #define MD5_ALT_H
 
-#include <image.h>
+#include <linux/types.h>
 #include <u-boot/md5.h>
 
 typedef MD5Context mbedtls_md5_context;
@@ -50,8 +50,8 @@ static inline int mbedtls_md5(const unsigned char *input,
 			      size_t ilen,
 			      unsigned char output[16])
 {
-	md5_wd(input, ilen, output, CHUNKSZ_MD5);
+	md5_wd(input, ilen, output, 64 * 1024);
 	return 0;
 }
 
-#endif /* md5_alt.h */
+#endif /* md5.h */

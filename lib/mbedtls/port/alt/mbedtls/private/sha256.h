@@ -6,7 +6,7 @@
 #ifndef SHA256_ALT_H
 #define SHA256_ALT_H
 
-#include <image.h>
+#include <linux/types.h>
 #include <u-boot/sha256.h>
 
 typedef sha256_context mbedtls_sha256_context;
@@ -61,4 +61,4 @@ static inline int mbedtls_sha256(const unsigned char *input,
 	return 0;
 }
 
-#endif /* sha256_alt.h */
+#endif /* sha256.h */

@@ -6,11 +6,11 @@
 #ifndef SHA512_ALT_H
 #define SHA512_ALT_H
 
-#include <image.h>
+#include <linux/types.h>
 #include <u-boot/sha512.h>
 
 typedef struct mbedtls_sha512_context {
-	sha512_context *ubctx;
+	sha512_context ubctx;
 	bool is384;
 } mbedtls_sha512_context;
 
@@ -31,9 +31,9 @@ static inline void mbedtls_sha512_clone(mbedtls_sha512_context *dst,
 static inline int mbedtls_sha512_starts(mbedtls_sha512_context *ctx, int is384)
 {
 	if (is384)
-		sha384_starts(ctx->ubctx);
+		sha384_starts(&ctx->ubctx);
 	else
-		sha512_starts(ctx->ubctx);
+		sha512_starts(&ctx->ubctx);
 
 	ctx->is384 = is384;
 	return 0;
@@ -44,9 +44,9 @@ static inline int mbedtls_sha512_update(mbedtls_sha512_context *ctx,
 					size_t ilen)
 {
 	if (ctx->is384)
-		sha384_update(ctx->ubctx, input, ilen);
+		sha384_update(&ctx->ubctx, input, ilen);
 	else
-		sha512_update(ctx->ubctx, input, ilen);
+		sha512_update(&ctx->ubctx, input, ilen);
 
 	return 0;
 }
@@ -55,9 +55,9 @@ static inline int mbedtls_sha512_finish(mbedtls_sha512_context *ctx,
 					unsigned char *output)
 {
 	if (ctx->is384)
-		sha384_finish(ctx->ubctx, output);
+		sha384_finish(&ctx->ubctx, output);
 	else
-		sha512_finish(ctx->ubctx, output);
+		sha512_finish(&ctx->ubctx, output);
 
 	return 0;
 }
@@ -75,4 +75,4 @@ static inline int mbedtls_sha512(const unsigned char *input,
 	return 0;
 }
 
-#endif /* sha512_alt.h */
+#endif /* sha512.h */

@@ -6,7 +6,7 @@
 #ifndef SHA1_ALT_H
 #define SHA1_ALT_H
 
-#include <image.h>
+#include <linux/types.h>
 #include <u-boot/sha1.h>
 
 typedef sha1_context mbedtls_sha1_context;
@@ -50,8 +50,8 @@ static inline int mbedtls_sha1(const unsigned char *input,
 			       size_t ilen,
 			       unsigned char output[20])
 {
-	sha1_csum_wd(input, ilen, output, CHUNKSZ_SHA1);
+	sha1_csum_wd(input, ilen, output, 64 * 1024);
 	return 0;
 }
 
-#endif /* sha1_alt.h */
+#endif /* sha1.h */
