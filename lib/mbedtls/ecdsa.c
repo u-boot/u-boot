@@ -3,150 +3,87 @@
  * Copyright (C) 2026 Philippe Reynes <philippe.reynes@softathome.com>
  */
 
-#include <log.h>
+#include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
 #include <linux/types.h>
 
 #include <crypto/internal/ecdsa.h>
+#include <psa/crypto.h>
 
-#include "mbedtls_options.h" /* required to access private fields */
-#include <mbedtls/ecdsa.h>
-#include <mbedtls/ecp.h>
-
-static mbedtls_ecp_group_id ecdsa_search_group_id(const char *curve_name)
-{
-	mbedtls_ecp_group_id grp_id = MBEDTLS_ECP_DP_NONE;
-	const mbedtls_ecp_curve_info *info;
-
-	if (!curve_name)
-		return MBEDTLS_ECP_DP_NONE;
-
-	/*
-	 * This curve name is read in the FIT metadata.
-	 * When this FIT metadata are filled by mkimage (or binman),
-	 * the curve name is the alias/name provided by OpenSSL.
-	 * And for secp256r1, OpenSSL uses the alias prime256v1.
-	 * So here, we have to manage this OpenSSL alias.
-	 */
-	if (!strcmp(curve_name, "prime256v1"))
-		return MBEDTLS_ECP_DP_SECP256R1;
-
-	info = mbedtls_ecp_curve_list();
-	while (info && info->name) {
-		if (!strcmp(curve_name, info->name)) {
-			grp_id = info->grp_id;
-			break;
-		}
-		info++;
-	}
-
-	return grp_id;
-}
+static const struct {
+	const char *name;
+	unsigned int bits;
+	psa_ecc_family_t family;
+} curves[] = {
+	{ "prime256v1", 256, PSA_ECC_FAMILY_SECP_R1 },
+	{ "secp256r1", 256, PSA_ECC_FAMILY_SECP_R1 },
+	{ "secp384r1", 384, PSA_ECC_FAMILY_SECP_R1 },
+	{ "secp521r1", 521, PSA_ECC_FAMILY_SECP_R1 },
+	{ "secp256k1", 256, PSA_ECC_FAMILY_SECP_K1 },
+	{ "brainpoolP256r1", 256, PSA_ECC_FAMILY_BRAINPOOL_P_R1 },
+	{ "brainpoolP384r1", 384, PSA_ECC_FAMILY_BRAINPOOL_P_R1 },
+	{ "brainpoolP512r1", 512, PSA_ECC_FAMILY_BRAINPOOL_P_R1 },
+};
 
 int ecdsa_hash_verify(const struct ecdsa_public_key *pubkey,
 		      const void *hash, size_t hash_len,
 		      const void *signature, size_t sig_len)
 {
-	mbedtls_ecp_group_id grp_id;
-	mbedtls_ecp_group grp;
-	mbedtls_ecp_point Q;
-	mbedtls_mpi r, s;
-	int key_len;
-	int err;
+	psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+	size_t len = DIV_ROUND_UP(pubkey->size_bits, 8);
+	u8 point[1 + 2 * DIV_ROUND_UP(521, 8)];
+	mbedtls_svc_key_id_t id;
+	psa_algorithm_t alg;
+	psa_status_t ret;
+	unsigned int i;
 
-	key_len = DIV_ROUND_UP(pubkey->size_bits, 8);
+	if (!pubkey->curve_name || sig_len != 2 * len)
+		return -EINVAL;
 
-	/* check the signature len */
-	if (sig_len != 2 * key_len) {
-		log_debug("sig len should be twice the key len (sig len = %zu, key len = %d)\n",
-			  sig_len, key_len);
-		err = -EINVAL;
-		goto out;
+	for (i = 0; i < ARRAY_SIZE(curves); i++) {
+		if (curves[i].bits == pubkey->size_bits &&
+		    !strcmp(curves[i].name, pubkey->curve_name))
+			break;
+	}
+	if (i == ARRAY_SIZE(curves))
+		return -EINVAL;
+
+	switch (hash_len) {
+	case 20:
+		alg = PSA_ALG_ECDSA(PSA_ALG_SHA_1);
+		break;
+	case 32:
+		alg = PSA_ALG_ECDSA(PSA_ALG_SHA_256);
+		break;
+	case 48:
+		alg = PSA_ALG_ECDSA(PSA_ALG_SHA_384);
+		break;
+	case 64:
+		alg = PSA_ALG_ECDSA(PSA_ALG_SHA_512);
+		break;
+	default:
+		return -EINVAL;
 	}
 
-	/* search the group */
-	grp_id = ecdsa_search_group_id(pubkey->curve_name);
-	if (grp_id == MBEDTLS_ECP_DP_NONE) {
-		log_debug("curve name %s not found\n", pubkey->curve_name);
-		err = -EINVAL;
-		goto out;
-	}
+	if (psa_crypto_init())
+		return -EIO;
 
-	/* init and load the group */
-	mbedtls_ecp_group_init(&grp);
-	err = mbedtls_ecp_group_load(&grp, grp_id);
-	if (err) {
-		err = -EINVAL;
-		goto free_grp;
-	}
+	/* PSA accepts an uncompressed SEC1 point and the FIT raw r || s. */
+	point[0] = 4;
+	memcpy(point + 1, pubkey->x, len);
+	memcpy(point + 1 + len, pubkey->y, len);
+	psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(curves[i].family));
+	psa_set_key_bits(&attr, pubkey->size_bits);
+	psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_VERIFY_HASH);
+	psa_set_key_algorithm(&attr, alg);
+	ret = psa_import_key(&attr, point, 1 + 2 * len, &id);
+	if (ret)
+		return -EKEYREJECTED;
 
-	/* prepare the pubkey */
-	mbedtls_ecp_point_init(&Q);
-	err = mbedtls_mpi_read_binary(&Q.X, pubkey->x, key_len);
-	if (err) {
-		log_debug("could not read value x of the public key (err = %d)\n",
-			  err);
-		err = -EINVAL;
-		goto free_q;
-	}
-	err = mbedtls_mpi_read_binary(&Q.Y, pubkey->y, key_len);
-	if (err) {
-		log_debug("could not read value y of the public key (err = %d)\n",
-			  err);
-		err = -EINVAL;
-		goto free_q;
-	}
-	err = mbedtls_mpi_lset(&Q.Z, 1);
-	if (err) {
-		log_debug("could not set value z of the public key (err = %d)\n",
-			  err);
-		err = -EINVAL;
-		goto free_q;
-	}
+	ret = psa_verify_hash(id, alg, hash, hash_len, signature, sig_len);
+	if (psa_destroy_key(id))
+		return -EIO;
 
-	/* check if the pubkey is valid */
-	err = mbedtls_ecp_check_pubkey(&grp, &Q);
-	if (err) {
-		log_debug("public key is invalid (err = %d)\n", err);
-		err = -EKEYREJECTED;
-		goto free_q;
-	}
-
-	/* compute r */
-	mbedtls_mpi_init(&r);
-	err = mbedtls_mpi_read_binary(&r, signature, key_len);
-	if (err) {
-		log_debug("could not read value r of the signature (err = %d)\n",
-			  err);
-		err = -EINVAL;
-		goto free_r;
-	}
-
-	/* compute s */
-	mbedtls_mpi_init(&s);
-	err = mbedtls_mpi_read_binary(&s, signature + key_len, key_len);
-	if (err) {
-		log_debug("could not read value s of the signature (err = %d)\n",
-			  err);
-		err = -EINVAL;
-		goto free_s;
-	}
-
-	/* check the signature */
-	err = mbedtls_ecdsa_verify(&grp, hash, hash_len, &Q, &r, &s);
-	if (err)
-		err = -EINVAL;
-
- free_s:
-	mbedtls_mpi_free(&s);
- free_r:
-	mbedtls_mpi_free(&r);
- free_q:
-	mbedtls_ecp_point_free(&Q);
- free_grp:
-	mbedtls_ecp_group_free(&grp);
- out:
-
-	return err;
+	return ret ? -EINVAL : 0;
 }
