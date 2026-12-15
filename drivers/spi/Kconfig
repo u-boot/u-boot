@@ -222,6 +222,7 @@ config DAVINCI_SPI
 
 config DESIGNWARE_SPI
 	bool "Designware SPI driver"
+	select SPI_MEM
 	help
 	  Enable the Designware SPI driver. This driver can be used to
 	  access the SPI NOR flash on platforms embedding this Designware
