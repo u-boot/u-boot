@@ -8,9 +8,7 @@
 
 #include <linux/err.h>
 #include <crypto/internal/rsa.h>
-#include <library/common.h>
 #include <mbedtls/pk.h>
-#include <mbedtls/rsa.h>
 #include <mbedtls/asn1.h>
 
 /**
@@ -27,69 +25,75 @@
 int rsa_parse_pub_key(struct rsa_key *rsa_key, const void *key,
 		      unsigned int key_len)
 {
-	int ret = 0;
 	mbedtls_pk_context pk;
-	mbedtls_rsa_context *rsa;
+	unsigned char *p, *buf;
+	const unsigned char *end;
+	size_t len, size;
+	int ret;
+
+	if (psa_crypto_init())
+		return -EIO;
 
 	mbedtls_pk_init(&pk);
-
-	ret = mbedtls_pk_parse_public_key(&pk, (const unsigned char *)key,
-					  key_len);
+	ret = mbedtls_pk_parse_public_key(&pk, key, key_len);
 	if (ret) {
-		pr_err("Failed to parse public key, ret:-0x%04x\n", -ret);
 		ret = -EINVAL;
-		goto clean_pubkey;
+		goto out;
 	}
-
-	/* Ensure that it is a RSA key */
-	if (mbedtls_pk_get_type(&pk) != MBEDTLS_PK_RSA) {
-		pr_err("Non-RSA keys are not supported\n");
+	if (mbedtls_pk_get_key_type(&pk) != PSA_KEY_TYPE_RSA_PUBLIC_KEY) {
 		ret = -EKEYREJECTED;
-		goto clean_pubkey;
+		goto out;
 	}
 
-	/* Get RSA key context */
-	rsa = mbedtls_pk_rsa(pk);
-	if (!rsa) {
-		pr_err("Failed to get RSA key context, ret:-0x%04x\n", -ret);
-		ret = -EINVAL;
-		goto clean_pubkey;
+	/* PSA exports a validated PKCS#1 RSAPublicKey (modulus, exponent). */
+	size = PSA_KEY_EXPORT_RSA_PUBLIC_KEY_MAX_SIZE(mbedtls_pk_get_bitlen(&pk));
+	buf = kmalloc(size, GFP_KERNEL);
+	if (!buf) {
+		ret = -ENOMEM;
+		goto out;
 	}
-
-	/* Parse modulus (n) */
-	rsa_key->n_sz = mbedtls_mpi_size(&rsa->N);
-	rsa_key->n = kzalloc(rsa_key->n_sz, GFP_KERNEL);
+	ret = -EINVAL;
+	if (mbedtls_pk_write_pubkey_psa(&pk, buf, size, &len))
+		goto free_buf;
+	p = buf;
+	end = p + len;
+	if (mbedtls_asn1_get_tag(&p, end, &len, MBEDTLS_ASN1_CONSTRUCTED |
+				 MBEDTLS_ASN1_SEQUENCE) || len != end - p)
+		goto free_buf;
+	if (mbedtls_asn1_get_tag(&p, end, &len, MBEDTLS_ASN1_INTEGER) || !len)
+		goto free_buf;
+	if (!*p) {
+		p++;
+		len--;
+	}
+	rsa_key->n = kmemdup(p, len, GFP_KERNEL);
 	if (!rsa_key->n) {
 		ret = -ENOMEM;
-		goto clean_pubkey;
+		goto free_buf;
 	}
-	ret = mbedtls_mpi_write_binary(&rsa->N, (unsigned char *)rsa_key->n,
-				       rsa_key->n_sz);
-	if (ret) {
-		pr_err("Failed to parse modulus (n), ret:-0x%04x\n", -ret);
-		ret = -EINVAL;
-		goto clean_modulus;
+	rsa_key->n_sz = len;
+	p += len;
+	if (mbedtls_asn1_get_tag(&p, end, &len, MBEDTLS_ASN1_INTEGER) ||
+	    !len || len != end - p)
+		goto free_n;
+	if (!*p) {
+		p++;
+		len--;
 	}
-
-	/* Parse public exponent (e) */
-	rsa_key->e_sz = mbedtls_mpi_size(&rsa->E);
-	rsa_key->e = kzalloc(rsa_key->e_sz, GFP_KERNEL);
+	rsa_key->e = kmemdup(p, len, GFP_KERNEL);
 	if (!rsa_key->e) {
 		ret = -ENOMEM;
-		goto clean_modulus;
+		goto free_n;
 	}
-	ret = mbedtls_mpi_write_binary(&rsa->E, (unsigned char *)rsa_key->e,
-				       rsa_key->e_sz);
-	if (!ret)
-		return 0;
+	rsa_key->e_sz = len;
+	ret = 0;
+	goto free_buf;
 
-	pr_err("Failed to parse public exponent (e), ret:-0x%04x\n", -ret);
-	ret = -EINVAL;
-
-	kfree(rsa_key->e);
-clean_modulus:
+free_n:
 	kfree(rsa_key->n);
-clean_pubkey:
+free_buf:
+	kfree(buf);
+out:
 	mbedtls_pk_free(&pk);
 	return ret;
 }
