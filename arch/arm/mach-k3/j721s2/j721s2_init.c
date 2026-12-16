@@ -341,6 +341,8 @@ void board_init_f(ulong dummy)
 	k3_spl_init();
 #if defined(CONFIG_SPL_OF_LIST) && defined(CONFIG_TI_I2C_BOARD_DETECT)
 	do_dt_magic();
+#else
+	do_board_detect();
 #endif
 	k3_mem_init();
 
