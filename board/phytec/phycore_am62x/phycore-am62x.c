@@ -142,31 +142,34 @@ int update_ddrss_timings(void)
 {
 	int ret;
 	u8 ram_size;
-	struct ddrss *ddr_patch = NULL;
+	struct k3_ddrss_ctrl_patch ctrl = {
+		.fhs_cnt = -1,
+	};
 	void *fdt = (void *)gd->fdt_blob;
 
 	ram_size = phytec_get_am62_ddr_size_default();
 	switch (ram_size) {
 	case EEPROM_RAM_SIZE_1GB:
-		ddr_patch = &phycore_ddrss_data[PHYCORE_1GB];
+		ctrl.ddrss = &phycore_ddrss_data[PHYCORE_1GB];
 		break;
 	case EEPROM_RAM_SIZE_2GB:
-		ddr_patch = NULL;
+		ctrl.ddrss = NULL;
 		break;
 	case EEPROM_RAM_SIZE_4GB:
-		ddr_patch = &phycore_ddrss_data[PHYCORE_4GB];
+		ctrl.ddrss = &phycore_ddrss_data[PHYCORE_4GB];
 		break;
 	default:
 		break;
 	}
 
 	/* Nothing to patch */
-	if (!ddr_patch)
+	if (!ctrl.ddrss)
 		return 0;
 
 	debug("Applying DDRSS timings patch for ram_size %d\n", ram_size);
 
-	ret = fdt_apply_ddrss_timings_patch(fdt, ddr_patch);
+	ret = fdt_apply_ddrss_timings_patch(fdt, "/memorycontroller@f300000",
+					    NULL, &ctrl, 1);
 	if (ret < 0) {
 		printf("Failed to apply ddrs timings patch %d\n", ret);
 		return ret;
