@@ -12,7 +12,9 @@
 #include <dm.h>
 #include <log.h>
 #include <panel.h>
+#include <regmap.h>
 #include <reset.h>
+#include <syscon.h>
 #include <video.h>
 #include <video_bridge.h>
 #include <asm/io.h>
@@ -274,6 +276,12 @@ static const u32 layer_regs_a2[] = {
 #define HWVER_20101 0x020101
 #define HWVER_40100 0x040100
 #define HWVER_40101 0x040101
+
+/* STM32MP25 SYSCFG pixel clock mux, described by the "ref" clock */
+#define SYSCFG_DISPLAYCLKCR		0x5000
+#define DISPLAYCLKCR_DPIVSLVDS		GENMASK(1, 0)
+#define DISPLAYCLKCR_LVDS		1
+#define DISPLAYCLKCR_DPI		2
 
 enum stm32_ltdc_pix_fmt {
 	PF_ARGB8888 = 0,	/* ARGB [32 bits] */
@@ -709,6 +717,41 @@ static int stm32_ltdc_of_to_plat(struct udevice *dev)
 	return ret;
 }
 
+/*
+ * On STM32MP25 the LTDC pixel clock is selected in SYSCFG_DISPLAYCLKCR
+ * among the DSI byte lane clock, the LVDS PHY pixel clock (reset value)
+ * and the LTDC kernel clock. Select the LVDS PHY pixel clock when the
+ * LTDC feeds the LVDS bridge, the LTDC kernel clock otherwise.
+ */
+static int stm32_ltdc_set_pixel_clock_source(struct udevice *dev)
+{
+	struct stm32_ltdc_plat *plat = dev_get_plat(dev);
+	struct ofnode_phandle_args args;
+	struct regmap *regmap;
+	u32 src = DISPLAYCLKCR_DPI;
+	int index, ret;
+
+	index = dev_read_stringlist_search(dev, "clock-names", "ref");
+	if (index < 0)
+		return 0;
+
+	if (plat->bridge &&
+	    device_is_compatible(plat->bridge, "st,stm32mp25-lvds"))
+		src = DISPLAYCLKCR_LVDS;
+
+	ret = dev_read_phandle_with_args(dev, "clocks", "#clock-cells", 0,
+					 index, &args);
+	if (ret)
+		return ret;
+
+	regmap = syscon_node_to_regmap(args.node);
+	if (IS_ERR(regmap))
+		return PTR_ERR(regmap);
+
+	return regmap_update_bits(regmap, SYSCFG_DISPLAYCLKCR,
+				  DISPLAYCLKCR_DPIVSLVDS, src);
+}
+
 static int stm32_ltdc_probe(struct udevice *dev)
 {
 	struct video_uc_plat *uc_plat = dev_get_uclass_plat(dev);
@@ -718,6 +761,15 @@ static int stm32_ltdc_probe(struct udevice *dev)
 	struct display_timing *timings = &priv->timings;
 	ulong rate;
 	int ret;
+
+	if (device_is_compatible(dev, "st,stm32mp255-ltdc")) {
+		ret = stm32_ltdc_set_pixel_clock_source(dev);
+		if (ret) {
+			dev_err(dev, "pixel clock source selection error %d\n",
+				ret);
+			return ret;
+		}
+	}
 
 	ret = clk_enable(&plat->bclk);
 	if (ret) {

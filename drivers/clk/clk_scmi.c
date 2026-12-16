@@ -110,6 +110,10 @@ int scmi_clk_get_attribute(struct udevice *dev, int clkid, char *name, u32 *attr
 		if (ret)
 			return ret;
 
+		/* Do not register clk with empty name */
+		if (!out.clock_name[0])
+			return -ECANCELED;
+
 		strncpy(name, out.clock_name, SCMI_CLOCK_NAME_LENGTH_MAX);
 		*attr = out.attributes;
 	} else {
@@ -126,6 +130,10 @@ int scmi_clk_get_attribute(struct udevice *dev, int clkid, char *name, u32 *attr
 		ret = devm_scmi_process_msg(dev, &msg);
 		if (ret)
 			return ret;
+
+		/* Do not register clk with empty name */
+		if (!out.clock_name[0])
+			return -ECANCELED;
 
 		strncpy(name, out.clock_name, SCMI_CLOCK_NAME_LENGTH_MAX);
 		*attr = out.attributes;

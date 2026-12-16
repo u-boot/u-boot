@@ -34,12 +34,38 @@
 
 #define STM32_MAX_PROCS		2
 
+/* Use virtual ID by setting bit 8 of a channel ID */
+#define STM32_IPCC_CH_ID_MASK		GENMASK(7, 0)
+#define STM32_IPCC_CH_HIGH_PRIO_MASK	GENMASK(8, 8)
+#define STM32_IPCC_CH_VALID_MASK	(STM32_IPCC_CH_ID_MASK | \
+					 STM32_IPCC_CH_HIGH_PRIO_MASK)
+
 struct stm32_ipcc {
 	void __iomem *reg_base;
 	void __iomem *reg_proc;
 	u32 proc_id;
 	u32 n_chans;
 };
+
+static int stm32_ipcc_of_xlate(struct mbox_chan *chan,
+			       struct ofnode_phandle_args *args)
+{
+	dev_dbg(chan->dev, "%s(chan=%p)\n", __func__, chan);
+
+	if (args->args_count != 1) {
+		dev_dbg(chan->dev, "Invalid args_count: %d\n", args->args_count);
+		return -EINVAL;
+	}
+
+	if (args->args[0] & ~STM32_IPCC_CH_VALID_MASK) {
+		dev_dbg(chan->dev, "Invalid value: 0x%x\n", args->args[0]);
+		return -EINVAL;
+	}
+
+	chan->id = args->args[0] & STM32_IPCC_CH_ID_MASK;
+
+	return 0;
+}
 
 static int stm32_ipcc_request(struct mbox_chan *chan)
 {
@@ -102,7 +128,7 @@ static int stm32_ipcc_probe(struct udevice *dev)
 {
 	struct stm32_ipcc *ipcc = dev_get_priv(dev);
 	fdt_addr_t addr;
-	struct clk clk;
+	struct clk *clk;
 	int ret;
 
 	dev_dbg(dev, "\n");
@@ -114,7 +140,7 @@ static int stm32_ipcc_probe(struct udevice *dev)
 	ipcc->reg_base = (void __iomem *)addr;
 
 	/* proc_id */
-	ret = dev_read_u32_index(dev, "st,proc_id", 1, &ipcc->proc_id);
+	ret = dev_read_u32_index(dev, "st,proc-id", 0, &ipcc->proc_id);
 	if (ret) {
 		dev_dbg(dev, "Missing st,proc_id\n");
 		return -EINVAL;
@@ -126,14 +152,17 @@ static int stm32_ipcc_probe(struct udevice *dev)
 	}
 
 	ipcc->reg_proc = ipcc->reg_base + ipcc->proc_id * IPCC_PROC_OFFST;
-
-	ret = clk_get_by_index(dev, 0, &clk);
+	/*  Check if clocks is present, since clock is not present in m33td flavor */
+	clk = devm_clk_get_optional(dev, NULL);
+	ret = IS_ERR(clk);
 	if (ret)
 		return ret;
 
-	ret = clk_enable(&clk);
-	if (ret)
-		return ret;
+	if (clk) {
+		ret = clk_enable(clk);
+		if (ret)
+			return ret;
+	}
 
 	/* get channel number */
 	ipcc->n_chans = readl(ipcc->reg_base + IPCC_HWCFGR);
@@ -148,6 +177,7 @@ static const struct udevice_id stm32_ipcc_ids[] = {
 };
 
 static const struct mbox_ops stm32_ipcc_mbox_ops = {
+	.of_xlate = stm32_ipcc_of_xlate,
 	.request = stm32_ipcc_request,
 	.rfree = stm32_ipcc_free,
 	.send = stm32_ipcc_send,

@@ -72,6 +72,10 @@
 	};
 };
 
+&iwdg2 {
+	u-boot,noautostart;
+};
+
 &pmic {
 	bootph-all;
 };

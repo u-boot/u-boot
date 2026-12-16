@@ -32,6 +32,8 @@ endif
 
 ifneq ($(EXT_DTB),)
 DTB := $(EXT_DTB)
+else ifneq ($(subst ",,$(CONFIG_OF_UPSTREAM_CONTROL_DT_OVERLAYS)),)
+DTB := $(dt_dir)/$(DEVICE_TREE)-overlays.dtb
 else
 DTB := $(dt_dir)/$(DEVICE_TREE).dtb
 endif
