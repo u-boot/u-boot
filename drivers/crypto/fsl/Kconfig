@@ -85,6 +85,7 @@ config FSL_CAAM_RNG
 config SPL_FSL_CAAM_RNG
 	bool "Enable CAAM Random Number Generator support in SPL"
 	depends on SPL_DM_RNG
+	select SPL_CRYPTO
 	help
 	  This option is an SPL-variant of the FSL_CAAM_RNG option.
 	  See the help of FSL_CAAM_RNG for details.
