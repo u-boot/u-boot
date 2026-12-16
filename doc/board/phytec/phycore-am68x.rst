@@ -157,6 +157,21 @@ Boot switches should be changed with power off.
      - 00000010
      - 00001100
 
+DDR RAM Size
+------------
+
+By default, the R5 SPL detects the populated DDR size by reading the SoM
+EEPROM and configures the DDR controllers and the U-Boot device-tree memory
+node accordingly. The phyCORE-AM68x/TDA4x is available with 4 GB (2x2 GB) or
+8 GB (2x4 GB) of LPDDR4. If the EEPROM cannot be read, is invalid or reports an
+unsupported size, the SPL falls back to a 4 GB configuration.
+
+EEPROM-based detection can be bypassed by enabling
+`CONFIG_PHYCORE_AM68X_RAM_SIZE_FIX` in the R5 defconfig and selecting one of:
+
+* `CONFIG_PHYCORE_AM68X_RAM_SIZE_2X2GB`
+* `CONFIG_PHYCORE_AM68X_RAM_SIZE_2X4GB`
+
 .. include:: k3-common.rst
 
 Further Information
