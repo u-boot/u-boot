@@ -8,6 +8,8 @@ config IMX8M
 	select LTO
 	select ROM_UNIFIED_SECTIONS
 	select ARMV8_CRYPTO
+	# SPL code may probe the CAAM job ring
+	select SPL_CRYPTO if SPL && FSL_CAAM
 	imply CPU
 	imply CPU_IMX
 	imply DM_THERMAL
