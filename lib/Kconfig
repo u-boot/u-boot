@@ -773,6 +773,8 @@ config SPL_SHA384
 config SPL_SHA_HW_ACCEL
 	bool "Enable hardware acceleration for SHA hash functions"
 	default y if SHA_HW_ACCEL
+	# hw_sha1() and friends under drivers/crypto
+	select SPL_CRYPTO if SPL_HASH
 	help
 	  This option enables hardware acceleration for the SHA1 and SHA256
 	  hashing algorithms. This affects the 'hash' command and also the
@@ -782,6 +784,8 @@ config SPL_SHA_PROG_HW_ACCEL
 	bool "Enable Progressive hashing support using hardware in SPL"
 	depends on SHA_PROG_HW_ACCEL
 	default y
+	# hw_sha_init() and friends under drivers/crypto
+	select SPL_CRYPTO if SPL_HASH
 	help
 	  This option enables hardware-acceleration for SHA progressive
 	  hashing.
