@@ -1004,7 +1004,6 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 			 struct efi_loaded_image *loaded_image_info)
 {
 	IMAGE_NT_HEADERS32 *nt;
-	IMAGE_DOS_HEADER *dos;
 	IMAGE_SECTION_HEADER *sections;
 	int num_sections;
 	void *efi_reloc;
@@ -1014,6 +1013,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 	int rel_idx = IMAGE_DIRECTORY_ENTRY_BASERELOC;
 	uint64_t image_base;
 	unsigned long virt_size = 0;
+	size_t hdr_size;
 	int supported = 0;
 	efi_status_t ret;
 
@@ -1053,6 +1053,13 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 		EFI_PRINT("Image not authenticated\n");
 	}
 
+	/*
+	 * The PE headers, up to the end of the section table, are copied to
+	 * the start of the loaded image. The check above keeps the section
+	 * table within the image.
+	 */
+	hdr_size = (void *)(sections + num_sections) - efi;
+
 	/* Calculate upper virtual address boundary */
 	for (i = num_sections - 1; i >= 0; i--) {
 		IMAGE_SECTION_HEADER *sec = &sections[i];
@@ -1077,7 +1084,22 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 			return EFI_LOAD_ERROR;
 		}
 
+		/*
+		 * A section that takes up memory must not overlap the headers,
+		 * which are loaded first.
+		 */
+		if (section_size(sec) && sec->VirtualAddress < hdr_size) {
+			EFI_PRINT("Section %d overlaps the PE headers\n", i);
+			return EFI_LOAD_ERROR;
+		}
+
 		virt_size = max_t(unsigned long, virt_size, end);
+	}
+
+	/* The loaded image must hold the headers */
+	if (virt_size < hdr_size) {
+		EFI_PRINT("No section after the PE headers\n");
+		return EFI_LOAD_ERROR;
 	}
 
 	/* Read 32/64bit specific header bits */
@@ -1137,11 +1159,7 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 #endif
 
 	/* Copy PE headers */
-	memcpy(efi_reloc, efi,
-	       sizeof(*dos)
-		 + sizeof(*nt)
-		 + nt->FileHeader.SizeOfOptionalHeader
-		 + num_sections * sizeof(IMAGE_SECTION_HEADER));
+	memcpy(efi_reloc, efi, hdr_size);
 
 	/* Load sections into RAM */
 	for (i = num_sections - 1; i >= 0; i--) {
