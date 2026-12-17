@@ -28,6 +28,57 @@
 #define FASTBOOT_DOT_LINE_WIDTH_DEFAULT	74
 
 /**
+ * board_fastboot_flash() - board-specific hook for flashing
+ *
+ * @cmd_parameter: Pointer to command parameter
+ * @download_buffer: Pointer to fastboot download parameter
+ * @download_bytes: Size of downloaded file in bytes
+ * @response: Pointer to fastboot response buffer
+ *
+ * Implement a board-specific hook for partitions that require specific
+ * treatment, such as encryption, dependency updates, etc.
+ *
+ * This call is triggered first, before any other fastboot flash helpers.
+ *
+ * Return: 0 on success, or a negative errno on failure, which will trigger an
+ * abort of any fastboot flash events. Returning -EOPNOTSUPP will not trigger a
+ * stop of fastboot flash events.
+ */
+__weak __maybe_unused int board_fastboot_flash(char *cmd_parameter,
+					       void *download_buffer,
+					       u32 download_bytes,
+					       char *response)
+{
+	return -EOPNOTSUPP;
+}
+
+/**
+ * board_fastboot_erase() - board-specific hook for erasing
+ *
+ * @cmd_parameter: Pointer to command parameter
+ * @response: Pointer to fastboot response buffer
+ *
+ * Implement a board-specific hook for partitions that require specific
+ * treatment, such as dependency updates, flags setting, etc.
+ *
+ * This call is triggered first, before any other fastboot erase helpers.
+ *
+ * board_fastboot_erase() will also be called via flashing_wipe_userdata().
+ * To make sure that userdata/metadata are erased if you need this in your
+ * flow, either by adding this to board hook or returning -EOPNOTSUPP on success
+ * in your board specific handler.
+ *
+ * Return: 0 on success, or a negative errno on failure, which will trigger an
+ * abort of any fastboot erase events. Returning -EOPNOTSUPP will not trigger a
+ * stop of fastboot erase events.
+ */
+__weak __maybe_unused int board_fastboot_erase(const char *cmd_parameter,
+					       char *response)
+{
+	return -EOPNOTSUPP;
+}
+
+/**
  * image_size - final fastboot image size
  */
 static u32 image_size;
@@ -499,8 +550,20 @@ u32 fastboot_get_boot_image(void **buf)
  */
 static void __maybe_unused flash(char *cmd_parameter, char *response)
 {
+	int ret;
+
 	if (flashing_refuse_if_locked(response))
 		return;
+
+	ret = board_fastboot_flash(cmd_parameter, fastboot_buf_addr,
+				   image_size, response);
+	if (!ret)
+		return;
+
+	if (ret && ret != -EOPNOTSUPP) {
+		pr_debug("board_fastboot_flash failed with %d", ret);
+		return;
+	}
 
 	if (CONFIG_IS_ENABLED(FASTBOOT_FLASH_BLOCK))
 		fastboot_block_flash_write(cmd_parameter, fastboot_buf_addr,
@@ -530,6 +593,17 @@ static void __maybe_unused flash(char *cmd_parameter, char *response)
  */
 static void __maybe_unused erase_partition(const char *name, char *response)
 {
+	int ret;
+
+	ret = board_fastboot_erase(name, response);
+	if (!ret)
+		return;
+
+	if (ret && ret != -EOPNOTSUPP) {
+		pr_debug("board_fastboot_erase failed with %d", ret);
+		return;
+	}
+
 	if (CONFIG_IS_ENABLED(FASTBOOT_FLASH_BLOCK))
 		fastboot_block_erase(name, response);
 
