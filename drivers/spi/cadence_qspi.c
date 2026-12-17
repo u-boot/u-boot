@@ -471,6 +471,14 @@ static const struct spi_controller_mem_ops cadence_spi_mem_ops = {
 
 static const struct spi_controller_mem_caps cadence_spi_mem_caps = {
 	.dtr = true,
+	/*
+	 * Some cadence quadspi controller is capable of deasserting
+	 * the CS automatically whenever a too long period of time
+	 * without any data to transfer elapses.
+	 *
+	 * Thus, set 'no_cs_assertion' to true for safety.
+	 */
+	.no_cs_assertion = true,
 };
 
 static const struct dm_spi_ops cadence_spi_ops = {
