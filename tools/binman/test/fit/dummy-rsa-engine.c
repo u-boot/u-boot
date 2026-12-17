@@ -8,10 +8,11 @@
 
 #define OPENSSL_API_COMPAT 0x10101000L
 
-#include <openssl/engine.h>
-
 #define OPENSSL_SUPPRESS_DEPRECATED
 
+#include "../../../../include/u-boot/openssl-engine.h"
+
+#ifdef OSSL_ENGINE_SUPPORTED
 static const char *engine_dummy_rsa_id = "dummy-rsa-engine";
 static const char *engine_dummy_rsa_name = "Dummy RSA engine";
 
@@ -147,3 +148,4 @@ static int bind_helper(ENGINE *e, const char *id)
 
 IMPLEMENT_DYNAMIC_CHECK_FN()
 IMPLEMENT_DYNAMIC_BIND_FN(bind_helper)
+#endif
