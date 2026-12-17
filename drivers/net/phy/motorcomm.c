@@ -410,6 +410,8 @@ static int yt8531_parse_status(struct phy_device *phydev)
 	case YTPHY_SPEED_10M:
 		speed = SPEED_10;
 		break;
+	default:
+		return -EINVAL;
 	}
 
 	phydev->speed = speed;
