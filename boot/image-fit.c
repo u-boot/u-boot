@@ -2310,6 +2310,23 @@ static int fit_image_load_storage(struct bootm_headers *images, const void *fit,
 	if (img_comp == IH_COMP_NONE && load_op != FIT_LOAD_IGNORED &&
 	    load_op != FIT_LOAD_PREPARE &&
 	    !fit_image_get_load(fit, noffset, &img_load)) {
+		/*
+		 * data-size is excluded from the configuration signature (it
+		 * is in exc_prop[] in boot/image-fit-sig.c), so it stays
+		 * attacker controlled even after fit_config_verify() succeeds,
+		 * and this read goes to the load address before
+		 * fit_image_select() checks the hash.  Keep it within the
+		 * memory that LMB reports as free at that address.
+		 *
+		 * This is not a tight bound: free memory behind the real
+		 * payload can still be written before the hash check rejects
+		 * the image.
+		 */
+		if (data_sz > lmb_get_free_size(img_load)) {
+			printf("FIT external data (%u bytes) does not fit at 0x%08lx\n",
+			       data_sz, img_load);
+			return -EFBIG;
+		}
 		dst = map_sysmem(img_load, data_sz);
 
 		mapped = imagemap_map_to(imagemap, data_off, data_sz,
