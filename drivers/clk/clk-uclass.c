@@ -195,7 +195,17 @@ static struct clk *clk_set_default_get_by_id(struct clk *clk)
 	struct clk *c = clk;
 
 	if (CONFIG_IS_ENABLED(CLK_CCF)) {
-		int ret = clk_get_by_id(clk->id, &c);
+		int ret;
+
+		/* Without clock cells, the phandle names the only clock */
+		if (!dev_read_u32_default(clk->dev, "#clock-cells", 1)) {
+			c = dev_get_clk_ptr(clk->dev);
+			if (c)
+				return c;
+			c = clk;
+		}
+
+		ret = clk_get_by_id(clk->id, &c);
 
 		if (ret) {
 			debug("%s(): could not get parent clock pointer, id %lu\n",
