@@ -2136,7 +2136,31 @@ module_spi_mem_driver(spinand_drv);
 MODULE_DESCRIPTION("SPI NAND framework");
 MODULE_AUTHOR("Peter Pan<peterpandong@micron.com>");
 MODULE_LICENSE("GPL v2");
-#endif /* __UBOOT__ */
+
+#else
+
+static int spinand_remove(struct udevice *dev)
+{
+	struct spinand_device *spinand = dev_get_priv(dev);
+	int ret;
+
+	/*
+	 * spinand OS driver expects flash operating in SSDR mode,
+	 * so we need return flash to SSDR mode just before OS start.
+	 */
+	if (spinand->bus_iface == ODTR) {
+		ret = spinand->configure_chip(spinand, SSDR);
+		if (ret) {
+			dev_err(dev, "failed to switch flash to SSDR mode\n");
+			return ret;
+		}
+
+		spinand->op_templates = &spinand->ssdr_op_templates;
+		spinand->bus_iface = SSDR;
+	}
+
+	return 0;
+}
 
 static const struct udevice_id spinand_ids[] = {
 	{ .compatible = "spi-nand" },
@@ -2149,6 +2173,9 @@ U_BOOT_DRIVER(spinand) = {
 	.of_match = spinand_ids,
 	.priv_auto	= sizeof(struct spinand_device),
 	.probe = spinand_probe,
+	.remove = spinand_remove,
 	.bind = spinand_bind,
 	.plat_auto = sizeof(struct spinand_plat),
+	.flags  = DM_FLAG_OS_PREPARE,
 };
+#endif /* __UBOOT__ */
