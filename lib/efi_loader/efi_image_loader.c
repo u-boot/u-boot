@@ -498,7 +498,8 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	 * The optional header must hold exactly the data directories it
 	 * declares, at most 16, as EDK2 and shim require. The section table
 	 * follows the optional header; it and the whole header area
-	 * (SizeOfHeaders) must lie within the image.
+	 * (SizeOfHeaders) must lie within the image, as must the certificate
+	 * table.
 	 */
 	num_sections = nt->FileHeader.NumberOfSections;
 	sections_off = opt_off + opt_size;
@@ -509,6 +510,10 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	    !pe_range_ok(len, 0, header_size) ||
 	    header_size < sections_off + sections_size) {
 		EFI_PRINT("Invalid PE headers\n");
+		return false;
+	}
+	if (authsz && !pe_range_ok(len, authoff, authsz)) {
+		EFI_PRINT("Size for auth too large: %u\n", authsz);
 		return false;
 	}
 
@@ -594,14 +599,9 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 
 	/* Return Certificates Table */
 	if (authsz) {
-		if (len < authoff + authsz) {
-			EFI_PRINT("Size for auth too large: %u >= %zu\n",
-				  authsz, len - authoff);
-			goto err;
-		}
-		if (authsz < sizeof(*auth)) {
+		if (authsz < sizeof(**auth)) {
 			EFI_PRINT("Size for auth too small: %u < %zu\n",
-				  authsz, sizeof(*auth));
+				  authsz, sizeof(**auth));
 			goto err;
 		}
 		*auth = efi + authoff;
