@@ -411,6 +411,32 @@ static bool pe_range_ok(size_t image_size, size_t off, size_t len)
 }
 
 /**
+ * efi_image_region_add_checked() - add a region of an image
+ * @regs:	pointer to array of regions
+ * @efi:	pointer to the image
+ * @image_size:	size of the image
+ * @off:	offset of the region in the image
+ * @len:	length of the region
+ * @nocheck:	flag against overlapped regions
+ *
+ * Add the region [@off, @off + @len[ of the image to @regs if it lies
+ * within the image.
+ *
+ * Return:	status code
+ */
+static efi_status_t efi_image_region_add_checked(struct efi_image_regions *regs,
+						 const void *efi,
+						 size_t image_size,
+						 size_t off, size_t len,
+						 int nocheck)
+{
+	if (!pe_range_ok(image_size, off, len))
+		return EFI_INVALID_PARAMETER;
+
+	return efi_image_region_add(regs, efi + off, efi + off + len, nocheck);
+}
+
+/**
  * efi_image_parse() - parse a PE image
  * @efi:	Pointer to image
  * @len:	Size of @efi
@@ -418,8 +444,8 @@ static bool pe_range_ok(size_t image_size, size_t off, size_t len)
  * @auth:	Pointer to a pointer to authentication data in PE
  * @auth_len:	Size of @auth
  *
- * Parse image binary in PE32(+) format, assuming that sanity of PE image
- * has been checked by a caller.
+ * Parse image binary in PE32(+) format. Each offset and size taken from the
+ * image is checked against @len before it is used.
  * On success, an address of authentication data in @efi and its size will
  * be returned in @auth and @auth_len, respectively.
  *
@@ -428,12 +454,12 @@ static bool pe_range_ok(size_t image_size, size_t off, size_t len)
 bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 		     WIN_CERTIFICATE **auth, size_t *auth_len)
 {
-	struct efi_image_regions *regs;
+	struct efi_image_regions *regs = NULL;
 	IMAGE_NT_HEADERS32 *nt;
-	IMAGE_SECTION_HEADER *sections, **sorted;
+	IMAGE_SECTION_HEADER *sections, **sorted = NULL;
 	int num_regions, num_sections, i;
 	int ctidx = IMAGE_DIRECTORY_ENTRY_SECURITY;
-	u32 align, size, authsz, authoff, header_size, num_dirs;
+	u32 align, authsz, authoff, header_size, num_dirs;
 	size_t bytes_hashed, opt_off, opt_size, dirs_start;
 	size_t csum_off, subsys_off, dir_off, dir_end;
 	size_t sections_off, sections_size;
@@ -542,14 +568,20 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	 * 1. File headers
 	 */
 	/* Skip CheckSum */
-	efi_image_region_add(regs, efi, efi + csum_off, 0);
+	if (efi_image_region_add_checked(regs, efi, len, 0, csum_off, 0))
+		goto err;
 	if (num_dirs <= ctidx) {
-		efi_image_region_add(regs, efi + subsys_off, efi + header_size,
-				     0);
+		if (efi_image_region_add_checked(regs, efi, len, subsys_off,
+						 header_size - subsys_off, 0))
+			goto err;
 	} else {
 		/* Skip Certificates Table */
-		efi_image_region_add(regs, efi + subsys_off, efi + dir_off, 0);
-		efi_image_region_add(regs, efi + dir_end, efi + header_size, 0);
+		if (efi_image_region_add_checked(regs, efi, len, subsys_off,
+						 dir_off - subsys_off, 0))
+			goto err;
+		if (efi_image_region_add_checked(regs, efi, len, dir_end,
+						 header_size - dir_end, 0))
+			goto err;
 	}
 
 	bytes_hashed = header_size;
@@ -570,14 +602,29 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	qsort(sorted, num_sections, sizeof(sorted[0]), cmp_pe_section);
 
 	for (i = 0; i < num_sections; i++) {
+		size_t size;
+
 		if (!sorted[i]->SizeOfRawData)
 			continue;
 
-		size = (sorted[i]->SizeOfRawData + align - 1) & ~(align - 1);
-		efi_image_region_add(regs, efi + sorted[i]->PointerToRawData,
-				     efi + sorted[i]->PointerToRawData + size,
-				     0);
-		log_debug("section[%d](%s): raw: 0x%x-0x%x, virt: %x-%x\n",
+		if (!pe_range_ok(len, sorted[i]->PointerToRawData,
+				 sorted[i]->SizeOfRawData)) {
+			EFI_PRINT("Invalid section %d\n", i);
+			goto err;
+		}
+		/*
+		 * The padding to the file alignment ends with the image. Round
+		 * up in 64 bits, where the sum of two u32 cannot wrap around.
+		 */
+		size = min_t(u64, ALIGN((u64)sorted[i]->SizeOfRawData, align),
+			     len - sorted[i]->PointerToRawData);
+		if (efi_image_region_add_checked(regs, efi, len,
+						 sorted[i]->PointerToRawData,
+						 size, 0)) {
+			EFI_PRINT("Invalid section %d\n", i);
+			goto err;
+		}
+		log_debug("section[%d](%s): raw: 0x%x-0x%zx, virt: %x-%x\n",
 			  i, sorted[i]->Name,
 			  sorted[i]->PointerToRawData,
 			  sorted[i]->PointerToRawData + size,
@@ -588,13 +635,22 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 		bytes_hashed += size;
 	}
 	free(sorted);
+	sorted = NULL;
 
-	/* 3. Extra data excluding Certificates Table */
-	if (bytes_hashed + authsz < len) {
+	/*
+	 * 3. Extra data excluding Certificates Table
+	 *
+	 * As in Authenticode, the extra data starts after SizeOfHeaders plus
+	 * the sizes of all sections. If the sections leave a gap in the file,
+	 * it overlaps the last section: add it without the overlap check.
+	 */
+	if (bytes_hashed < len && authsz < len - bytes_hashed) {
 		log_debug("extra data for hash: %zu\n",
 			  len - (bytes_hashed + authsz));
-		efi_image_region_add(regs, efi + bytes_hashed,
-				     efi + len - authsz, 0);
+		if (efi_image_region_add_checked(regs, efi, len, bytes_hashed,
+						 len - bytes_hashed - authsz,
+						 1))
+			goto err;
 	}
 
 	/* Return Certificates Table */
@@ -618,6 +674,7 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	return true;
 
 err:
+	free(sorted);
 	free(regs);
 
 	return false;
