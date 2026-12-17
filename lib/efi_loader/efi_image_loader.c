@@ -417,22 +417,64 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	IMAGE_SECTION_HEADER *sections, **sorted;
 	int num_regions, num_sections, i;
 	int ctidx = IMAGE_DIRECTORY_ENTRY_SECURITY;
-	u32 align, size, authsz, authoff;
-	size_t bytes_hashed;
+	u32 align, size, authsz, authoff, header_size, num_dirs;
+	size_t bytes_hashed, opt_off;
+	size_t csum_off, subsys_off, dir_off, dir_end;
 
 	dos = (void *)efi;
 	nt = (void *)(efi + dos->e_lfanew);
+	opt_off = (u8 *)&nt->OptionalHeader - (u8 *)efi;
 	authoff = 0;
 	authsz = 0;
 
+	if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+		IMAGE_NT_HEADERS64 *nt64 = (void *)nt;
+		IMAGE_OPTIONAL_HEADER64 *opt = &nt64->OptionalHeader;
+
+		csum_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER64,
+					      CheckSum);
+		subsys_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER64,
+						Subsystem);
+		dir_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER64,
+					     DataDirectory[ctidx]);
+		header_size = opt->SizeOfHeaders;
+		align = opt->FileAlignment;
+		num_dirs = opt->NumberOfRvaAndSizes;
+		if (num_dirs > ctidx) {
+			authoff = opt->DataDirectory[ctidx].VirtualAddress;
+			authsz = opt->DataDirectory[ctidx].Size;
+		}
+	} else if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
+		IMAGE_OPTIONAL_HEADER32 *opt = &nt->OptionalHeader;
+
+		csum_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER32,
+					      CheckSum);
+		subsys_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER32,
+						Subsystem);
+		dir_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER32,
+					     DataDirectory[ctidx]);
+		header_size = opt->SizeOfHeaders;
+		align = opt->FileAlignment;
+		num_dirs = opt->NumberOfRvaAndSizes;
+		if (num_dirs > ctidx) {
+			authoff = opt->DataDirectory[ctidx].VirtualAddress;
+			authsz = opt->DataDirectory[ctidx].Size;
+		}
+	} else {
+		EFI_PRINT("Invalid optional header magic %x\n",
+			  nt->OptionalHeader.Magic);
+		return false;
+	}
+	dir_end = dir_off + sizeof(IMAGE_DATA_DIRECTORY);
+
 	/*
-	 * Count maximum number of regions to be digested.
+	 * Count maximum number of regions to be digested: three for the
+	 * header, one for each section and one for extra data.
 	 * We don't have to have an exact number here.
 	 * See efi_image_region_add()'s in parsing below.
 	 */
-	num_regions = 3; /* for header */
-	num_regions += nt->FileHeader.NumberOfSections;
-	num_regions++; /* for extra */
+	num_sections = nt->FileHeader.NumberOfSections;
+	num_regions = 4 + num_sections;
 
 	regs = calloc(sizeof(*regs) + sizeof(struct image_region) * num_regions,
 		      1);
@@ -444,62 +486,20 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	 * Collect data regions for hash calculation
 	 * 1. File headers
 	 */
-	if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
-		IMAGE_NT_HEADERS64 *nt64 = (void *)nt;
-		IMAGE_OPTIONAL_HEADER64 *opt = &nt64->OptionalHeader;
-
-		/* Skip CheckSum */
-		efi_image_region_add(regs, efi, &opt->CheckSum, 0);
-		if (nt64->OptionalHeader.NumberOfRvaAndSizes <= ctidx) {
-			efi_image_region_add(regs,
-					     &opt->Subsystem,
-					     efi + opt->SizeOfHeaders, 0);
-		} else {
-			/* Skip Certificates Table */
-			efi_image_region_add(regs,
-					     &opt->Subsystem,
-					     &opt->DataDirectory[ctidx], 0);
-			efi_image_region_add(regs,
-					     &opt->DataDirectory[ctidx] + 1,
-					     efi + opt->SizeOfHeaders, 0);
-
-			authoff = opt->DataDirectory[ctidx].VirtualAddress;
-			authsz = opt->DataDirectory[ctidx].Size;
-		}
-
-		bytes_hashed = opt->SizeOfHeaders;
-		align = opt->FileAlignment;
-	} else if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
-		IMAGE_OPTIONAL_HEADER32 *opt = &nt->OptionalHeader;
-
-		/* Skip CheckSum */
-		efi_image_region_add(regs, efi, &opt->CheckSum, 0);
-		if (nt->OptionalHeader.NumberOfRvaAndSizes <= ctidx) {
-			efi_image_region_add(regs,
-					     &opt->Subsystem,
-					     efi + opt->SizeOfHeaders, 0);
-		} else {
-			/* Skip Certificates Table */
-			efi_image_region_add(regs, &opt->Subsystem,
-					     &opt->DataDirectory[ctidx], 0);
-			efi_image_region_add(regs,
-					     &opt->DataDirectory[ctidx] + 1,
-					     efi + opt->SizeOfHeaders, 0);
-
-			authoff = opt->DataDirectory[ctidx].VirtualAddress;
-			authsz = opt->DataDirectory[ctidx].Size;
-		}
-
-		bytes_hashed = opt->SizeOfHeaders;
-		align = opt->FileAlignment;
+	/* Skip CheckSum */
+	efi_image_region_add(regs, efi, efi + csum_off, 0);
+	if (num_dirs <= ctidx) {
+		efi_image_region_add(regs, efi + subsys_off, efi + header_size,
+				     0);
 	} else {
-		EFI_PRINT("Invalid optional header magic %x\n",
-			  nt->OptionalHeader.Magic);
-		goto err;
+		/* Skip Certificates Table */
+		efi_image_region_add(regs, efi + subsys_off, efi + dir_off, 0);
+		efi_image_region_add(regs, efi + dir_end, efi + header_size, 0);
 	}
 
+	bytes_hashed = header_size;
+
 	/* 2. Sections */
-	num_sections = nt->FileHeader.NumberOfSections;
 	sections = (void *)((uint8_t *)&nt->OptionalHeader +
 			    nt->FileHeader.SizeOfOptionalHeader);
 	sorted = calloc(sizeof(IMAGE_SECTION_HEADER *), num_sections);
