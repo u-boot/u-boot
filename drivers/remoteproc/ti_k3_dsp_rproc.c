@@ -266,7 +266,7 @@ static void *k3_dsp_da_to_va(struct udevice *dev, ulong da, ulong len, bool *is_
 	struct k3_dsp_privdata *dsp = dev_get_priv(dev);
 	phys_addr_t bus_addr, dev_addr;
 	size_t size;
-	u32 offset;
+	u64 offset;
 	int i;
 
 	dev_dbg(dev, "%s\n", __func__);
@@ -289,14 +289,16 @@ static void *k3_dsp_da_to_va(struct udevice *dev, ulong da, ulong len, bool *is_
 		dev_addr = dsp->mem[i].dev_addr;
 		size = dsp->mem[i].size;
 
-		if (da >= dev_addr && ((da + len) <= (dev_addr + size))) {
+		if (da >= dev_addr) {
 			offset = da - dev_addr;
-			dsp->cached_addr = dsp->mem[i].cpu_addr + offset;
+			if (offset <= size && len <= size - offset)
+				dsp->cached_addr = dsp->mem[i].cpu_addr + offset;
 		}
 
-		if (da >= bus_addr && (da + len) <= (bus_addr + size)) {
+		if (da >= bus_addr) {
 			offset = da - bus_addr;
-			dsp->cached_addr = dsp->mem[i].cpu_addr + offset;
+			if (offset <= size && len <= size - offset)
+				dsp->cached_addr = dsp->mem[i].cpu_addr + offset;
 		}
 	}
 
