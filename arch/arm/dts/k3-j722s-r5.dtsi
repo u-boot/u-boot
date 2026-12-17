@@ -76,6 +76,14 @@
 	};
 };
 
+&main_bcdma {
+	ti,sci = <&dm_tifs>;
+};
+
+&main_pktdma {
+	ti,sci = <&dm_tifs>;
+};
+
 &main_timer0 {
 	/delete-property/ clocks;
 	/delete-property/ clocks-names;

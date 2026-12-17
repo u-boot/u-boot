@@ -15,11 +15,3 @@
 &wkup_uart0 {
 	status = "okay";
 };
-
-&main_bcdma {
-	ti,sci = <&dm_tifs>;
-};
-
-&main_pktdma {
-	ti,sci = <&dm_tifs>;
-};
