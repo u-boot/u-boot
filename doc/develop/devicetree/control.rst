@@ -120,6 +120,13 @@ prompted by Kconfig. Another option is that you can use the "pick" option of
 `tools/update-subtree.sh` mentioned above to bring in the commits that you
 need.
 
+A board that is not finalized yet, during its bring-up or while its
+devicetree source is maintained with the kernel's, can build it from a
+directory outside the tree using `EXT_DTS_DIR` (see :ref:`extdtsdir`). It is a
+make variable, like `EXT_DTB` and `DEVICE_TREE`: no defconfig sets it and no
+board in the tree depends on it. A board sent upstream shall still come with its
+devicetree source, in `dts/upstream` or `arch/<arch>/dts` as above.
+
 This should include your CPU or SoC's devicetree file. On top of that any U-Boot
 specific tweaks (see: :ref:`dttweaks`) can be made for your board.
 
@@ -152,7 +159,8 @@ EXT_DTB=<filename> to 'make', as in::
    make EXT_DTB=boot/am335x-boneblack-pubkey.dtb
 
 Then U-Boot will copy that file to u-boot.dtb, put it in the .img file
-if used, and u-boot-dtb.bin.
+if used, and u-boot-dtb.bin. To compile the devicetree from files
+outside the tree instead, see :ref:`extdtsdir`.
 
 If you wish to put the fdt at a different address in memory, you can
 define the "fdtcontroladdr" environment variable. This is the hex
@@ -203,8 +211,8 @@ constraints are even more extreme and the devicetree is shrunk to remove
 unwanted nodes, or even turned into C code to avoid access overhead.
 
 U-Boot automatically looks for and includes a file with updates to the standard
-devicetree for your board, searching for them in `arch/<arch>/dts/` in this
-order::
+devicetree for your board, searching first for `<orig_filename>-u-boot.dtsi`
+in the devicetree source, then in `arch/<arch>/dts/` in this order::
 
    <orig_filename>-u-boot.dtsi
    <CONFIG_SYS_SOC>-u-boot.dtsi
@@ -231,6 +239,55 @@ appropriate for upstream U-Boot but are better kept and maintained
 outside the U-Boot repository. You can use `DEVICE_TREE_INCLUDES` Kconfig
 option to specify a list of .dtsi files that will also be included when
 building .dtb files.
+
+.. _extdtsdir:
+
+Devicetree sources outside the tree
+-----------------------------------
+
+A board may keep its devicetree sources outside U-Boot: in a board support
+layer of Yocto or Buildroot, or in a repository shared with the kernel during
+a bring-up. Point the build at that directory with `EXT_DTS_DIR`::
+
+   make EXT_DTS_DIR=/path/to/dts DEVICE_TREE=myboard
+
+The `.dts` files of `DEVICE_TREE`, `OF_LIST`, `SPL_OF_LIST` and
+`OF_OVERLAY_LIST` are then compiled from that directory instead of
+`arch/<arch>/dts` or `dts/upstream/src/<arch>`, with the same include paths,
+so they may include the SoC files of either, and with the same automatic
+`*-u-boot.dtsi` and `DEVICE_TREE_INCLUDES` handling. A `<name>-u-boot.dtsi`
+next to the source is used first (see :ref:`dttweaks`). The names are
+relative to the directory, as they are to `dts/upstream/src/<arch>` for
+`OF_UPSTREAM` boards: keep the `<vendor>/` subdirectory, the sources then
+find the SoC files of `dts/upstream/src/<arch>/<vendor>` before the older
+copies of `arch/<arch>/dts`, as they do in the tree. Every name of those lists
+comes from the directory: a missing one stops the build with a message, so
+trim `OF_LIST` to what the directory provides.
+
+The directory is only read: the `.dtb` files are written to `dts/external` in
+the build tree, and the rest of the build, binman included, takes them from
+there. This directory does not need a Makefile: `scripts/Makefile.dts` builds
+it, with the directory-wide `DTC_FLAGS` of the directory it stands in for, so
+the `.dtb` comes out as it does from the tree. A Kbuild file of its own, or a
+Makefile of its own that includes `scripts/Makefile.dts`, as
+`dts/upstream/src/arm64/Makefile` does, is used instead and may add
+`DTC_FLAGS` or `dtb-y` entries. Any other Makefile is not used, so the
+directory can be one of a Linux tree, as it is.
+
+The headers of `#include <...>` come from U-Boot: `dts/upstream/include` and
+`include`. `EXT_DTS_INCLUDE` adds directories that are searched first, for
+the devicetree only, for example those of the Linux tree the sources come
+from::
+
+   make EXT_DTS_DIR=<linux>/arch/arm64/boot/dts \
+        EXT_DTS_INCLUDE=<linux>/scripts/dtc/include-prefixes \
+        DEVICE_TREE=<vendor>/<board>
+
+The `*-u-boot.dtsi` files of `arch/<arch>/dts` still apply: a label that
+they use and that these sources do not have stops the build.
+
+The paths are taken as given, so for an `O=` build pass absolute ones.
+`EXT_DTB` remains the way to use a devicetree compiled elsewhere.
 
 Scripts embedded in control DTB
 -------------------------------

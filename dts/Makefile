@@ -24,6 +24,26 @@ else
 dt_dir := arch/$(ARCH)/dts
 endif
 
+# EXT_DTS_DIR=<dir>: compile the device tree sources of that directory, outside
+# the tree, instead of those of dt_dir: the .dtb files land in dts/external of
+# the build tree.
+ifneq ($(EXT_DTS_DIR),)
+dt_src_dir := $(abspath $(EXT_DTS_DIR))
+# built by a Kbuild of its own, or by a Makefile of its own that includes
+# scripts/Makefile.dts, else by scripts/Makefile.dts: the Makefiles of a
+# Linux tree are not for U-Boot
+ext_dts_mk := $(firstword $(wildcard $(dt_src_dir)/Kbuild) \
+		$(if $(shell grep -qs 'scripts/Makefile.dts' $(dt_src_dir)/Makefile \
+			&& echo y),$(dt_src_dir)/Makefile) \
+		$(srctree)/scripts/Makefile.dts)
+ext_dts_flags := $(shell MAKEFLAGS= $(MAKE) -s -rR --include-dir=$(srctree) \
+		-f $(srctree)/scripts/Makefile.build obj=$(dt_dir) __dtc_flags)
+ext_dts_args := src=$(dt_src_dir) kbuild-file=$(ext_dts_mk) \
+		ext_dts_shadow=$(srctree)/$(dt_dir) ext_dts_flags="$(ext_dts_flags)" \
+		ext_dts_include="$(abspath $(EXT_DTS_INCLUDE))"
+dt_dir := dts/external
+endif
+
 ifneq ($(CONFIG_OF_UPSTREAM_INCLUDE_LOCAL_FALLBACK_DTBOS),)
 local_dtbos := local-dtbos
 else
@@ -63,7 +83,7 @@ $(DTB): arch-dtbs $(local_dtbos)
 
 PHONY += arch-dtbs
 arch-dtbs:
-	$(Q)$(MAKE) $(build)=$(dt_dir) dtbs
+	$(Q)$(MAKE) $(build)=$(dt_dir) $(ext_dts_args) dtbs
 
 ifneq ($(CONFIG_OF_UPSTREAM_INCLUDE_LOCAL_FALLBACK_DTBOS),)
 PHONY += local-dtbos
@@ -88,7 +108,7 @@ dtbs: $(obj)/dt.dtb
 spl_dtbs: $(obj)/dt-$(SPL_NAME).dtb
 	@:
 
-clean-files := dt.dtb.S
+clean-files := dt.dtb.S external
 
 # Let clean descend into dts directories
 subdir- += ../arch/arc/dts ../arch/arm/dts ../arch/m68k/dts ../arch/microblaze/dts	\
