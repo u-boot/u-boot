@@ -1,5 +1,5 @@
 /* BEGIN_HEADER */
-#include "mbedtls/bignum.h"
+#include "mbedtls/private/bignum.h"
 #include "mbedtls/pkcs7.h"
 #include "mbedtls/x509.h"
 #include "mbedtls/x509_crt.h"
@@ -8,7 +8,7 @@
 #include "mbedtls/oid.h"
 #include "sys/types.h"
 #include "sys/stat.h"
-#include "mbedtls/rsa.h"
+#include "mbedtls/private/rsa.h"
 #include "mbedtls/error.h"
 /* END_HEADER */
 
@@ -17,7 +17,7 @@
  * END_DEPENDENCIES
  */
 /* BEGIN_SUITE_HELPERS */
-int pkcs7_parse_buffer(unsigned char *pkcs7_buf, int buflen)
+static int pkcs7_parse_buffer(unsigned char *pkcs7_buf, int buflen)
 {
     int res;
     mbedtls_pkcs7 pkcs7;
@@ -25,17 +25,27 @@ int pkcs7_parse_buffer(unsigned char *pkcs7_buf, int buflen)
     mbedtls_pkcs7_init(&pkcs7);
     res = mbedtls_pkcs7_parse_der(&pkcs7, pkcs7_buf, buflen);
     mbedtls_pkcs7_free(&pkcs7);
+
     return res;
 }
+
 /* END_SUITE_HELPERS */
 
 /* BEGIN_CASE */
 void pkcs7_asn1_fail(data_t *pkcs7_buf)
 {
     int res;
+
+    /* PKCS7 uses X509 which itself relies on PK under the hood and the latter
+     * can use PSA to store keys and perform operations so psa_crypto_init()
+     * must be called before. */
+    USE_PSA_INIT();
+
     res = pkcs7_parse_buffer(pkcs7_buf->x, pkcs7_buf->len);
     TEST_ASSERT(res != MBEDTLS_PKCS7_SIGNED_DATA);
 
+exit:
+    USE_PSA_DONE();
 }
 /* END_CASE */
 
@@ -46,6 +56,11 @@ void pkcs7_parse(char *pkcs7_file, int res_expect)
     size_t buflen;
     int res;
 
+    /* PKCS7 uses X509 which itself relies on PK under the hood and the latter
+     * can use PSA to store keys and perform operations so psa_crypto_init()
+     * must be called before. */
+    USE_PSA_INIT();
+
     res = mbedtls_pk_load_file(pkcs7_file, &pkcs7_buf, &buflen);
     TEST_EQUAL(res, 0);
 
@@ -54,10 +69,53 @@ void pkcs7_parse(char *pkcs7_file, int res_expect)
 
 exit:
     mbedtls_free(pkcs7_buf);
+    USE_PSA_DONE();
 }
 /* END_CASE */
 
-/* BEGIN_CASE depends_on:MBEDTLS_FS_IO:MBEDTLS_X509_CRT_PARSE_C:MBEDTLS_PKCS1_V15:MBEDTLS_RSA_C */
+/* BEGIN_CASE depends_on:MBEDTLS_FS_IO */
+void pkcs7_parse_reuse(char *first_pkcs7_file, char *second_pkcs7_file,
+                       int res_expect)
+{
+    unsigned char *first_pkcs7_buf = NULL;
+    unsigned char *second_pkcs7_buf = NULL;
+    mbedtls_pkcs7 pkcs7;
+    size_t first_buflen;
+    size_t second_buflen;
+
+    mbedtls_pkcs7_init(&pkcs7);
+
+    /* PKCS7 uses X509 which itself relies on PK under the hood and the latter
+     * can use PSA to store keys and perform operations so psa_crypto_init()
+     * must be called before. */
+    USE_PSA_INIT();
+
+    TEST_EQUAL(mbedtls_pk_load_file(first_pkcs7_file, &first_pkcs7_buf,
+                                    &first_buflen), 0);
+
+    TEST_EQUAL(mbedtls_pk_load_file(second_pkcs7_file, &second_pkcs7_buf,
+                                    &second_buflen), 0);
+
+    TEST_EQUAL(mbedtls_pkcs7_parse_der(&pkcs7, first_pkcs7_buf,
+                                       first_buflen),
+               MBEDTLS_PKCS7_SIGNED_DATA);
+
+    mbedtls_pkcs7_free(&pkcs7);
+    TEST_ASSERT(pkcs7.raw.p == NULL);
+    TEST_ASSERT(pkcs7.signed_data.signers.next == NULL);
+    TEST_EQUAL(mbedtls_pkcs7_parse_der(&pkcs7, second_pkcs7_buf,
+                                       second_buflen),
+               res_expect);
+
+exit:
+    mbedtls_free(first_pkcs7_buf);
+    mbedtls_free(second_pkcs7_buf);
+    mbedtls_pkcs7_free(&pkcs7);
+    USE_PSA_DONE();
+}
+/* END_CASE */
+
+/* BEGIN_CASE depends_on:MBEDTLS_FS_IO:MBEDTLS_X509_CRT_PARSE_C */
 void pkcs7_verify(char *pkcs7_file,
                   char *crt_files,
                   char *filetobesigned,
@@ -77,7 +135,7 @@ void pkcs7_verify(char *pkcs7_file,
     mbedtls_pkcs7 pkcs7;
     mbedtls_x509_crt **crts = NULL;
 
-    MD_OR_USE_PSA_INIT();
+    USE_PSA_INIT();
 
     mbedtls_pkcs7_init(&pkcs7);
 
@@ -166,6 +224,6 @@ exit:
     mbedtls_free(crts);
     mbedtls_free(data);
     mbedtls_free(pkcs7_buf);
-    MD_OR_USE_PSA_DONE();
+    USE_PSA_DONE();
 }
 /* END_CASE */
