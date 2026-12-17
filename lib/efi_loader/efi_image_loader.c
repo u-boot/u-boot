@@ -999,12 +999,14 @@ efi_status_t efi_load_pe(struct efi_loaded_image_obj *handle,
 #if IS_ENABLED(CONFIG_EFI_TCG2_PROTOCOL)
 	/* Measure an PE/COFF image */
 	ret = tcg2_measure_pe_image(efi, efi_size, handle, loaded_image_info);
-	if (ret == EFI_SECURITY_VIOLATION) {
+	if (ret != EFI_SUCCESS && ret != EFI_VOLUME_FULL) {
 		/*
-		 * TCG2 Protocol is installed but no TPM device found,
-		 * this is not expected.
+		 * The TCG2 protocol is installed but no TPM device is found,
+		 * the image cannot be hashed or the PCR cannot be extended.
+		 * Do not start an image that has not been measured. A full
+		 * event log is no error: the PCR has been extended all the same.
 		 */
-		EFI_PRINT("PE image measurement failed, no tpm device found\n");
+		EFI_PRINT("PE image measurement failed\n");
 		handle->auth_status = EFI_IMAGE_AUTH_FAILED;
 	}
 #endif
