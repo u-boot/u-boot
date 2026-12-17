@@ -2392,6 +2392,10 @@ static int ufs_scsi_buffer_aligned(struct udevice *scsi_dev, struct bounce_buffe
 		return 0;
 	}
 #endif
+
+	if (!IS_ALIGNED((uintptr_t)state->user_buffer, ARCH_DMA_MINALIGN))
+		return 0;
+
 	return 1;
 }
 #endif	/* CONFIG_BOUNCE_BUFFER */
