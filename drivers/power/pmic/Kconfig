@@ -440,6 +440,13 @@ config PMIC_TPS65219
 	  The TPS65219 is a PMIC containing a bunch of SMPS & LDOs.
 	  This driver binds the pmic children.
 
+config SPL_PMIC_TPS65219
+	bool "Enable driver for Texas Instruments TPS65219 PMIC in SPL"
+	depends on SPL_DM_PMIC
+	help
+	  The TPS65219 is a PMIC containing a bunch of SMPS & LDOs.
+	  This driver binds the pmic children in SPL.
+
 config PMIC_RAA215300
 	bool "Renesas RAA215300 PMIC driver"
 	depends on DM_PMIC
