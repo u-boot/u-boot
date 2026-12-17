@@ -394,6 +394,22 @@ void *efi_prepare_aligned_image(void *efi, u64 *efi_size)
 }
 
 /**
+ * pe_range_ok() - check that a range lies within the image
+ * @image_size:	size of the image
+ * @off:	offset of the range from the start of the image
+ * @len:	length of the range
+ *
+ * The range must start inside the image, so an empty range at the end of
+ * the image is refused too.
+ *
+ * Return:	true if @off < @image_size and @off + @len <= @image_size
+ */
+static bool pe_range_ok(size_t image_size, size_t off, size_t len)
+{
+	return off < image_size && len <= image_size - off;
+}
+
+/**
  * efi_image_parse() - parse a PE image
  * @efi:	Pointer to image
  * @len:	Size of @efi
@@ -412,25 +428,34 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 		     WIN_CERTIFICATE **auth, size_t *auth_len)
 {
 	struct efi_image_regions *regs;
-	IMAGE_DOS_HEADER *dos;
 	IMAGE_NT_HEADERS32 *nt;
 	IMAGE_SECTION_HEADER *sections, **sorted;
 	int num_regions, num_sections, i;
 	int ctidx = IMAGE_DIRECTORY_ENTRY_SECURITY;
 	u32 align, size, authsz, authoff, header_size, num_dirs;
-	size_t bytes_hashed, opt_off;
+	size_t bytes_hashed, opt_off, opt_size, dirs_start;
 	size_t csum_off, subsys_off, dir_off, dir_end;
+	size_t sections_off, sections_size;
 
-	dos = (void *)efi;
-	nt = (void *)(efi + dos->e_lfanew);
-	opt_off = (u8 *)&nt->OptionalHeader - (u8 *)efi;
 	authoff = 0;
 	authsz = 0;
+
+	/*
+	 * efi_check_pe() checks the DOS and PE signatures and that the image
+	 * is large enough to hold a 64bit NT header, which is longer than a
+	 * 32bit one. Every optional header field and data directory entry
+	 * read below therefore lies within the image.
+	 */
+	if (efi_check_pe(efi, len, (void **)&nt) != EFI_SUCCESS)
+		return false;
+	opt_off = (u8 *)&nt->OptionalHeader - (u8 *)efi;
+	opt_size = nt->FileHeader.SizeOfOptionalHeader;
 
 	if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
 		IMAGE_NT_HEADERS64 *nt64 = (void *)nt;
 		IMAGE_OPTIONAL_HEADER64 *opt = &nt64->OptionalHeader;
 
+		dirs_start = offsetof(IMAGE_OPTIONAL_HEADER64, DataDirectory);
 		csum_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER64,
 					      CheckSum);
 		subsys_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER64,
@@ -447,6 +472,7 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	} else if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
 		IMAGE_OPTIONAL_HEADER32 *opt = &nt->OptionalHeader;
 
+		dirs_start = offsetof(IMAGE_OPTIONAL_HEADER32, DataDirectory);
 		csum_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER32,
 					      CheckSum);
 		subsys_off = opt_off + offsetof(IMAGE_OPTIONAL_HEADER32,
@@ -468,12 +494,29 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	dir_end = dir_off + sizeof(IMAGE_DATA_DIRECTORY);
 
 	/*
+	 * The optional header must hold exactly the data directories it
+	 * declares, at most 16, as EDK2 and shim require. The section table
+	 * follows the optional header; it and the whole header area
+	 * (SizeOfHeaders) must lie within the image.
+	 */
+	num_sections = nt->FileHeader.NumberOfSections;
+	sections_off = opt_off + opt_size;
+	sections_size = (size_t)num_sections * sizeof(IMAGE_SECTION_HEADER);
+	if (num_dirs > IMAGE_NUMBEROF_DIRECTORY_ENTRIES ||
+	    opt_size != dirs_start + num_dirs * sizeof(IMAGE_DATA_DIRECTORY) ||
+	    !pe_range_ok(len, sections_off, sections_size) ||
+	    !pe_range_ok(len, 0, header_size) ||
+	    header_size < sections_off + sections_size) {
+		EFI_PRINT("Invalid PE headers\n");
+		return false;
+	}
+
+	/*
 	 * Count maximum number of regions to be digested: three for the
 	 * header, one for each section and one for extra data.
 	 * We don't have to have an exact number here.
 	 * See efi_image_region_add()'s in parsing below.
 	 */
-	num_sections = nt->FileHeader.NumberOfSections;
 	num_regions = 4 + num_sections;
 
 	regs = calloc(sizeof(*regs) + sizeof(struct image_region) * num_regions,
@@ -500,8 +543,7 @@ bool efi_image_parse(void *efi, size_t len, struct efi_image_regions **regp,
 	bytes_hashed = header_size;
 
 	/* 2. Sections */
-	sections = (void *)((uint8_t *)&nt->OptionalHeader +
-			    nt->FileHeader.SizeOfOptionalHeader);
+	sections = (void *)((uint8_t *)efi + sections_off);
 	sorted = calloc(sizeof(IMAGE_SECTION_HEADER *), num_sections);
 	if (!sorted) {
 		EFI_PRINT("Out of memory\n");
