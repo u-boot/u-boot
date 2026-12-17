@@ -1,0 +1,6 @@
+GOOGLE TENSOR G5 (LGA) BOARD
+M:	Kuan-Wei Chiu <visitorckw@gmail.com>
+S:	Maintained
+F:	board/google/lga/
+F:	configs/google_lga_defconfig
+F:	doc/board/google/lga.rst

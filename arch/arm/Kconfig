@@ -2258,6 +2258,25 @@ config ARCH_GXP
 	select OF_CONTROL
 	imply CMD_DM
 
+config ARCH_GOOGLE
+	bool "Google-Designed SoC family"
+	select ARM64
+	select DM
+	select DM_SERIAL
+	select OF_CONTROL
+	select OF_UPSTREAM
+	select POSITION_INDEPENDENT
+	select SYSRESET
+	select SYSRESET_PSCI
+	select SYS_NS16550
+	select SYS_NS16550_MEM32
+	imply CMD_DM
+	help
+	  This enables support for Google Tensor SoCs starting at the
+	  Google Tensor G5 (Laguna) found in Pixel 10 and later phones.
+	  Tensor G1 to G4 are offshoots of the Exynos family and are
+	  enabled via ARCH_EXYNOS.
+
 endchoice
 
 config SUPPORT_PASSING_ATAGS
@@ -2361,6 +2380,8 @@ source "arch/arm/mach-bcmstb/Kconfig"
 source "arch/arm/mach-davinci/Kconfig"
 
 source "arch/arm/mach-exynos/Kconfig"
+
+source "arch/arm/mach-google/Kconfig"
 
 source "arch/arm/mach-hpe/gxp/Kconfig"
 
