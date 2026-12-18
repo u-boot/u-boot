@@ -708,6 +708,9 @@ static int nxp_xspi_exec_op(struct spi_slave *slave,
 			print_buffer(0, op->data.buf.out, 1, op->data.nbytes, 16);
 #endif
 
+	if (x->config.env == 0)
+		xspi_swreset(x);
+
 	return err;
 }
 
@@ -792,6 +795,7 @@ static int nxp_xspi_config_ahb_buffers(struct nxp_xspi *x)
 
 	/* Program the Sequence ID for read/write operation. */
 	reg = XSPI_BFGENCR_SEQID_WR_EN_MASK | XSPI_BFGENCR_SEQID(CMD_LUT_FOR_AHB_CMD);
+	reg |= XSPI_BFGENCR_WR_FLUSH_EN_MASK;
 	xspi_writel_offset(x, 0, reg, BFGENCR);
 
 	/* AHB access towards flash is broken if this AHB alignment boundary is crossed */
