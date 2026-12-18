@@ -1620,7 +1620,7 @@ static bool is_cal_bak_data_valid(void)
 	}
 
 	phandle = fdt32_to_cpu(*phandle_p);
-	ret = uclass_get_device_by_phandle_id(UCLASS_FS_FIRMWARE_LOADER,
+	ret = uclass_get_device_by_phandle_id(UCLASS_FIRMWARE_LOADER,
 					      phandle, &dev);
 	if (ret)
 		return false;
