@@ -44,12 +44,10 @@ static void show_lmb(const struct lmb *lmb, ulong *uptop)
 		 * Assume that the top lmb region is the U-Boot region, so just
 		 * take account of the memory not already reported
 		 */
-		if (lmb->used_mem.count - 1)
-			print_region("lmb", rgn->base, *uptop - rgn->base,
-				     uptop);
-		else
-			print_region("lmb", rgn->base, rgn->size, uptop);
-		*uptop = rgn->base;
+		ulong size = (i == lmb->used_mem.count - 1) ?
+			     (*uptop - rgn->base) : rgn->size;
+		if (size)
+			print_region("lmb", rgn->base, size, uptop);
 	}
 }
 
