@@ -7,9 +7,6 @@
 #include <linux/sizes.h>
 #include <asm/arch/imx-regs.h>
 
-#define CFG_SYS_UBOOT_BASE	\
-	(QSPI0_AMBA_BASE + CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR * 512)
-
 /* module has 8GB, 2GB from 0x80000000..0xffffffff, 6GB above.
  * Actual size is determined at runtime.
  */

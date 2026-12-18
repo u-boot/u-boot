@@ -110,7 +110,7 @@ static void nxp_xspi_dll_bypass(struct nxp_xspi *x)
 	xspi_writel_offset(x, 0, reg, DLLCRA);
 
 	reg = XSPI_DLLCRA_FREQEN_MASK | XSPI_DLLCRA_SLV_EN_MASK |
-		XSPI_DLLCRA_SLV_DLL_BYPASS_MASK | XSPI_DLLCRA_SLV_DLY_COARSE(7);
+		XSPI_DLLCRA_SLV_DLL_BYPASS_MASK | XSPI_DLLCRA_SLV_DLY_COARSE(0);
 	xspi_writel_offset(x, 0, reg, DLLCRA);
 
 	reg |= XSPI_DLLCRA_SLV_UPD_MASK;
@@ -175,7 +175,8 @@ static void nxp_xspi_disable_ddr(struct nxp_xspi *x)
 	reg &= ~XSPI_FLSHCR_TDH_MASK;
 	xspi_writel_offset(x, 0, reg, FLSHCR);
 
-	xspi_writel_offset(x, 0, XSPI_SMPR_DLLFSMPFA(7), SMPR);
+	/* Select sampling at inverted clock */
+	xspi_writel_offset(x, 0, XSPI_SMPR_DLLFSMPFA(0) | XSPI_SMPR_FSPHS_MASK, SMPR);
 
 	reg = xspi_readl_offset(x, 0, MCR);
 	reg &= ~XSPI_MCR_MDIS_MASK;
@@ -589,6 +590,7 @@ static void nxp_xspi_select_mem(struct nxp_xspi *xspi, struct spi_slave *slave,
 				const struct spi_mem_op *op)
 {
 	unsigned long rate = slave->max_hz;
+	unsigned long root_clk_rate;
 
 	if (xspi->selected == spi_chip_select(slave->dev) &&
 	    xspi->dtr == op->cmd.dtr)
@@ -596,21 +598,36 @@ static void nxp_xspi_select_mem(struct nxp_xspi *xspi, struct spi_slave *slave,
 
 	if (!op->cmd.dtr) {
 		nxp_xspi_disable_ddr(xspi);
-		rate = min(xspi->support_max_rate, rate);
 		xspi->dtr = false;
 	} else {
 		nxp_xspi_enable_ddr(xspi);
-		rate = min(xspi->support_max_rate, rate);
-		rate *= 2;
 		xspi->dtr = true;
 	}
+
+	rate = min(xspi->support_max_rate, rate);
+
+	/*
+	 * There is two dividers between xspi_clk_root(from SoC CCM) and xspi_sfif.
+	 * xspi_clk_root ---->divider1 ----> ipg_clk_2xsfif
+	 *                      |
+	 *                      |
+	 *                      |---> divider2 ---> ipg_clk_sfif
+	 * divider1 is controlled by SOCCR, SOCCR default value is 0.
+	 * divider2 fix to divide 2.
+	 * when SOCCR = 0:
+	 *		  ipg_clk_2xsfif = xspi_clk_root
+	 *		  ipg_clk_sfif = ipg_clk_2xsfif / 2 = xspi_clk_root / 2
+	 * ipg_clk_2xsfif is used for DTR mode.
+	 * xspi_sck(output to device) is defined based on xspi_sfif clock.
+	 */
+	root_clk_rate = rate * 2;
 
 #if CONFIG_IS_ENABLED(CLK)
 	int ret;
 
 	nxp_xspi_clk_disable_unprep(xspi);
 
-	ret = clk_set_rate(&xspi->clk, rate);
+	ret = clk_set_rate(&xspi->clk, root_clk_rate);
 	if (ret < 0)
 		return;
 
@@ -691,6 +708,9 @@ static int nxp_xspi_exec_op(struct spi_slave *slave,
 			print_buffer(0, op->data.buf.out, 1, op->data.nbytes, 16);
 #endif
 
+	if (x->config.env == 0)
+		xspi_swreset(x);
+
 	return err;
 }
 
@@ -721,16 +741,16 @@ static int nxp_xspi_of_to_plat(struct udevice *bus)
 
 	x->dev = bus;
 
-	iobase = dev_read_addr_size_name(bus, "xspi_base", &iobase_size);
+	iobase = dev_read_addr_size_name(bus, "base", &iobase_size);
 	if (iobase == FDT_ADDR_T_NONE) {
-		dev_err(bus, "xspi_base regs missing\n");
+		dev_err(bus, "xspi base regs missing\n");
 		return -ENODEV;
 	}
 	x->iobase = iobase;
 
-	ahb_addr = dev_read_addr_size_name(bus, "xspi_mmap", &ahb_size);
+	ahb_addr = dev_read_addr_size_name(bus, "mmap", &ahb_size);
 	if (ahb_addr == FDT_ADDR_T_NONE) {
-		dev_err(bus, "xspi_mmap regs missing\n");
+		dev_err(bus, "xspi mmap regs missing\n");
 		return -ENODEV;
 	}
 	x->ahb_addr = ahb_addr;
@@ -740,9 +760,9 @@ static int nxp_xspi_of_to_plat(struct udevice *bus)
 	x->config.env = 0;
 
 #if CONFIG_IS_ENABLED(CLK)
-	ret = clk_get_by_name(bus, "xspi", &x->clk);
+	ret = clk_get_by_name(bus, "per", &x->clk);
 	if (ret) {
-		dev_err(bus, "failed to get xspi clock\n");
+		dev_err(bus, "failed to get xspi per clock\n");
 		return ret;
 	}
 #endif
@@ -775,6 +795,7 @@ static int nxp_xspi_config_ahb_buffers(struct nxp_xspi *x)
 
 	/* Program the Sequence ID for read/write operation. */
 	reg = XSPI_BFGENCR_SEQID_WR_EN_MASK | XSPI_BFGENCR_SEQID(CMD_LUT_FOR_AHB_CMD);
+	reg |= XSPI_BFGENCR_WR_FLUSH_EN_MASK;
 	xspi_writel_offset(x, 0, reg, BFGENCR);
 
 	/* AHB access towards flash is broken if this AHB alignment boundary is crossed */

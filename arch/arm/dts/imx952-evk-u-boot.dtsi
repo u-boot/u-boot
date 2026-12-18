@@ -5,6 +5,12 @@
 
 #include "imx952-u-boot.dtsi"
 
+/ {
+	aliases {
+		spi0 = &xspi1;
+	};
+};
+
 &wdog3 {
 	status = "disabled";
 };
