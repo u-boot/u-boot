@@ -1,5 +1,5 @@
 SOCFPGA SR1500 BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/sr1500/
 F:	include/configs/socfpga_sr1500.h

@@ -1,5 +1,5 @@
 GARDENA_SMART_GATEWAY_MT7688 BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/gardena/smart-gateway-mt7688
 F:	include/configs/gardena-smart-gateway-mt7688.h

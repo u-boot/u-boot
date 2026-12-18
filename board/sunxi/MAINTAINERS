@@ -240,7 +240,7 @@ S:	Maintained
 F:	configs/Hummingbird_A31_defconfig
 
 ICnova-A20-SWAC BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	configs/icnova-a20-swac_defconfig
 
