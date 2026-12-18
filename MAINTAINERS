@@ -1208,6 +1208,7 @@ MBEDTLS
 M:	Raymond Mao <raymondmaoca@gmail.com>
 S:	Maintained
 F:	lib/mbedtls/
+F:	test/lib/test_mbedtls.c
 
 MEMBUF
 S:	Orphan

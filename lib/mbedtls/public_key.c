@@ -55,6 +55,8 @@ int public_key_verify_signature(const struct public_key *pkey,
 	else	/* Unknown or unsupported hash algorithm */
 		return -EINVAL;
 	/* Initialize the mbedtls_pk_context with RSA key type */
+	if (psa_crypto_init())
+		return -EIO;
 	mbedtls_pk_init(&pk_ctx);
 
 	/* Parse the DER-encoded public key */
@@ -66,7 +68,7 @@ int public_key_verify_signature(const struct public_key *pkey,
 	}
 
 	/* Ensure that it is a RSA key */
-	if (mbedtls_pk_get_type(&pk_ctx) != MBEDTLS_PK_RSA) {
+	if (mbedtls_pk_get_key_type(&pk_ctx) != PSA_KEY_TYPE_RSA_PUBLIC_KEY) {
 		pr_err("Only RSA keys are supported\n");
 		ret = -EKEYREJECTED;
 		goto err_key;

@@ -18,8 +18,7 @@
 #include <linux/types.h>
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-#include "mbedtls_options.h"
-#include <mbedtls/sha1.h>
+#include <psa/crypto.h>
 #endif
 
 #ifdef __cplusplus
@@ -39,7 +38,7 @@ extern "C" {
 extern const uint8_t sha1_der_prefix[];
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-typedef mbedtls_sha1_context sha1_context;
+typedef psa_hash_operation_t sha1_context;
 #else
 /**
  * \brief	   SHA-1 context structure

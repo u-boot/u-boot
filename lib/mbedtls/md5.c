@@ -11,22 +11,21 @@
 #include <watchdog.h>
 #endif /* USE_HOSTCC */
 #include <u-boot/md5.h>
+#include "hash.h"
 
 void MD5Init(MD5Context *ctx)
 {
-	mbedtls_md5_init(ctx);
-	mbedtls_md5_starts(ctx);
+	hash_start(ctx, PSA_ALG_MD5);
 }
 
 void MD5Update(MD5Context *ctx, unsigned char const *buf, unsigned int len)
 {
-	mbedtls_md5_update(ctx, buf, len);
+	hash_check(ctx, psa_hash_update(ctx, buf, len));
 }
 
 void MD5Final(unsigned char digest[16], MD5Context *ctx)
 {
-	mbedtls_md5_finish(ctx, digest);
-	mbedtls_md5_free(ctx);
+	hash_finish(ctx, digest, 16);
 }
 
 void md5_wd(const unsigned char *input, unsigned int len,

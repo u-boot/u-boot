@@ -11,7 +11,6 @@
 #include "lwip/altcp_tls.h"
 #include <lwip/errno.h>
 #include <lwip/timeouts.h>
-#include <rng.h>
 #include <mapmem.h>
 #include <net.h>
 #include <time.h>
@@ -60,28 +59,6 @@ static void wget_lwip_set_file_size(u32_t rx_content_len)
 }
 
 bool wget_validate_uri(char *uri);
-
-int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len,
-			  size_t *olen)
-{
-	struct udevice *dev;
-	int ret;
-
-	*olen = 0;
-
-	ret = uclass_get_device(UCLASS_RNG, 0, &dev);
-	if (ret) {
-		log_err("Failed to get an rng: %d\n", ret);
-		return ret;
-	}
-	ret = dm_rng_read(dev, output, len);
-	if (ret)
-		return ret;
-
-	*olen = len;
-
-	return 0;
-}
 
 static int parse_url(char *url, char *host, u16 *port, char **path,
 		     bool *is_https)

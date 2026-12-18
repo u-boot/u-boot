@@ -115,7 +115,7 @@ static int x509_populate_signature_params(const mbedtls_x509_crt *cert,
 	 * supported by MbedTLS.
 	 */
 	switch (cert->sig_pk) {
-	case MBEDTLS_PK_RSA:
+	case MBEDTLS_PK_SIGALG_RSA_PKCS1V15:
 		s->pkey_algo = "rsa";
 		break;
 	default:
@@ -428,6 +428,8 @@ struct x509_certificate *x509_cert_parse(const void *data, size_t datalen)
 	long ret;
 
 	/* Parse DER encoded certificate */
+	if (psa_crypto_init())
+		return ERR_PTR(-EIO);
 	mbedtls_x509_crt_init(&mbedtls_cert);
 	ret = mbedtls_x509_crt_parse_der(&mbedtls_cert, data, datalen);
 	if (ret)
@@ -443,5 +445,5 @@ clean_up_ctx:
 	if (!ret)
 		return cert;
 
-	return ERR_PTR(ret);
+	return ERR_PTR(ret == -ENOMEM ? -ENOMEM : -EBADMSG);
 }
