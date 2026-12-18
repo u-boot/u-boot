@@ -1366,7 +1366,11 @@ quiet_cmd_pad_cat = CAT     $@
 cmd_pad_cat = $(cmd_objcopy) && $(append) || { rm -f $@; false; }
 
 quiet_cmd_lzma = LZMA    $@
+ifneq ($(shell command -v xz 2>/dev/null),)
+cmd_lzma = xz --format=lzma -c -z -9 --lzma1=lc=1,lp=2,pb=2 $< > $@
+else
 cmd_lzma = lzma -c -z -k -9 $< > $@
+endif
 
 cfg: u-boot.cfg
 
