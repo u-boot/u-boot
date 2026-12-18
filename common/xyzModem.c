@@ -53,7 +53,7 @@ static struct
   unsigned char next_blk;	/* Expected block */
   int len, mode, total_retries;
   int total_SOH, total_STX, total_CAN;
-  bool crc_mode, at_eof, tx_ack;
+  bool crc_mode, at_eof, tx_ack, tx_poll;
   bool first_xmodem_packet;
   ulong initial_time, timeout;
   unsigned long file_length, read_length;
@@ -271,6 +271,12 @@ xyzModem_get_hdr (void)
       CYGACC_COMM_IF_PUTC (*xyz.__chan, ACK);
       xyz.tx_ack = false;
     }
+  if (xyz.tx_poll)
+    {
+      /* Ask for the data; Y-modem senders wait for this after the header */
+      CYGACC_COMM_IF_PUTC (*xyz.__chan, (xyz.crc_mode ? 'C' : NAK));
+      xyz.tx_poll = false;
+    }
   while (!hdr_found)
     {
       res = CYGACC_COMM_IF_GETC_TIMEOUT (*xyz.__chan, &c);
@@ -317,8 +323,10 @@ xyzModem_get_hdr (void)
 	}
       else
 	{
-	  /* Data stream timed out */
-	  xyzModem_flush ();	/* Toss any current input */
+	  /*
+	   * Data stream timed out. The line has been idle for
+	   * xyzModem_CHAR_TIMEOUT, so there is no input to flush.
+	   */
 	  ZM_DEBUG (zm_dump (__LINE__));
 	  CYGACC_CALL_IF_DELAY_US ((cyg_int32) 250000);
 	  return xyzModem_timeout;
@@ -452,6 +460,7 @@ xyzModem_stream_open (connection_info_t * info, int *err)
   xyz.crc_mode = true;
   xyz.at_eof = false;
   xyz.tx_ack = false;
+  xyz.tx_poll = false;
   xyz.mode = info->mode;
   xyz.total_retries = 0;
   xyz.total_SOH = 0;
@@ -493,6 +502,7 @@ xyzModem_stream_open (connection_info_t * info, int *err)
 	      parse_num ((char *) xyz.bufp, &xyz.file_length, NULL, " ");
 	      /* The rest of the file name data block quietly discarded */
 	      xyz.tx_ack = true;
+	      xyz.tx_poll = true;
 	    }
 	  xyz.next_blk = 1;
 	  xyz.len = 0;
