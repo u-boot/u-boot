@@ -956,7 +956,8 @@ int pci_bind_bus_devices(struct udevice *bus)
 	int ret;
 
 	found_multi = false;
-	end = PCI_BDF(dev_seq(bus), PCI_MAX_PCI_DEVICES - 1,
+	end = PCI_BDF(dev_seq(bus),
+		      only_one_child(bus) ? 0 : PCI_MAX_PCI_DEVICES - 1,
 		      PCI_MAX_PCI_FUNCTIONS - 1);
 	for (bdf = PCI_BDF(dev_seq(bus), 0, 0); bdf <= end;
 	     bdf += PCI_BDF(0, 0, 1)) {
@@ -967,9 +968,6 @@ int pci_bind_bus_devices(struct udevice *bus)
 		if (!PCI_FUNC(bdf))
 			found_multi = false;
 		if (PCI_FUNC(bdf) && !found_multi)
-			continue;
-
-		if (only_one_child(bus) && (PCI_DEV(bdf) > 0))
 			continue;
 
 		/* Check only the first access, we don't expect problems */
@@ -1049,6 +1047,8 @@ int pci_bind_bus_devices(struct udevice *bus)
 					bdf = PCI_BDF(PCI_BUS(bdf),
 						      PCI_DEV(ari_cap),
 						      PCI_FUNC(ari_cap));
+					if (bdf > end)
+						end = bdf;
 					bdf = bdf - 0x100;
 				}
 			}
