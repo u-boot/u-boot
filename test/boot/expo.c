@@ -1145,3 +1145,69 @@ static int expo_txt_rgb(struct unit_test_state *uts)
 	return 0;
 }
 BOOTSTD_TEST(expo_txt_rgb, UTF_DM | UTF_SCAN_FDT | UTF_CONSOLE);
+
+/* Get the value of a pixel in the frame buffer */
+static u32 get_pixel(struct video_priv *vid_priv, int x, int y)
+{
+	void *line = vid_priv->fb + y * vid_priv->line_length;
+
+	switch (VNBYTES(vid_priv->bpix)) {
+	case 1:
+		return ((u8 *)line)[x];
+	case 2:
+		return ((u16 *)line)[x];
+	default:
+		return ((u32 *)line)[x];
+	}
+}
+
+/* Test drawing a box in its own colour, as used for a horizontal rule */
+static int expo_box_rgb(struct unit_test_state *uts)
+{
+	struct scene_obj_box *box;
+	struct video_priv *vid_priv;
+	struct scene *scn;
+	struct udevice *dev;
+	struct expo *exp;
+	u32 colour;
+
+	ut_assertok(uclass_first_device_err(UCLASS_VIDEO, &dev));
+	vid_priv = dev_get_uclass_priv(dev);
+
+	ut_assertok(expo_new(EXPO_NAME, NULL, &exp));
+	ut_assert(scene_new(exp, SCENE_NAME1, SCENE1, &scn) > 0);
+	ut_assertok(expo_set_display(exp, dev));
+
+	ut_assert(scene_box(scn, "rule", OBJ_BOX, 2, &box) > 0);
+	ut_assertok(scene_obj_set_bbox(scn, OBJ_BOX, 10, 20, 200, 22));
+	ut_assertok(expo_set_scene_id(exp, SCENE1));
+
+	/* the box is drawn in the default foreground colour */
+	ut_assert(!box->has_rgb);
+	ut_assertok(expo_render(exp));
+	ut_asserteq(vid_priv->colour_fg, get_pixel(vid_priv, 100, 20));
+
+	/* a different colour is used instead */
+	ut_assertok(scene_box_set_rgb(scn, OBJ_BOX, 0x30363d));
+	ut_assert(box->has_rgb);
+	ut_asserteq(0x30363d, box->rgb);
+	ut_assertok(expo_render(exp));
+	colour = video_rgb_to_colour(vid_priv, 0x30363d);
+	ut_asserteq(colour, get_pixel(vid_priv, 100, 20));
+	ut_asserteq(colour, get_pixel(vid_priv, 100, 21));
+
+	/* the box does not extend beyond its bounding box */
+	ut_assert(colour != get_pixel(vid_priv, 100, 22));
+	ut_assert(colour != get_pixel(vid_priv, 100, 19));
+
+	/* only boxes have a colour */
+	ut_assert(scene_txt_str(scn, "text", OBJ_TEXT, STR_TEXT, "my string",
+				NULL) > 0);
+	ut_asserteq(-ENOENT, scene_box_set_rgb(scn, OBJ_TEXT, 0));
+	ut_asserteq(-ENOENT, scene_box_set_rgb(scn, 9999, 0));
+
+	expo_destroy(exp);
+
+	return 0;
+}
+BOOTSTD_TEST(expo_box_rgb, UTF_DM | UTF_SCAN_FDT | UTF_CONSOLE);
