@@ -75,6 +75,26 @@ A `textline object` contains a label and an editable string.
 
 A `box object` is a rectangle with a given line width. It is not filled.
 
+By default objects are drawn in the video device's colours. The following calls
+change that.
+
+Colours are given as 0xRRGGBB except where a console colour is used:
+
+- `scene_txt_set_colour()` draws a text object in one of the sixteen console
+  colours and `scene_txt_set_rgb()` in any colour. The colour is not used while
+  the text is highlighted.
+- `scene_box_set_rgb()` draws a box in a given colour. A box which is no taller
+  than its line width is a solid line which makes a horizontal rule.
+- `expo_set_highlight_rgb()` sets the colour of the highlight bar and of the
+  text on it while a menu item is selected.
+- `expo_set_bg_rgb()` sets the colour the display is cleared to, which is also
+  the background of text. It stays in effect for the life of the expo.
+
+The colours are converted for the display with `video_rgb_to_colour()`.
+
+Note that the TrueType console only supports black and white text, so colours
+only have an effect on text with a bitmap-font console.
+
 All components have a name. This is mostly for debugging, so it is easy to see
 what object is referred to, although the name is also used for saving values.
 Of course the ID numbers can help as well, but they are less easy to
