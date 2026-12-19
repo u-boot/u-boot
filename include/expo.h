@@ -352,10 +352,12 @@ struct scene_obj_img {
  *
  * @SCENECOL_NONE: Use the default colour
  * @SCENECOL_INDEX: Use a console colour, enum colour_idx
+ * @SCENECOL_RGB: Use an RGB value as 0xRRGGBB
  */
 enum scene_colour_t {
 	SCENECOL_NONE,
 	SCENECOL_INDEX,
+	SCENECOL_RGB,
 };
 
 /**
@@ -832,6 +834,21 @@ int scene_txted_set_font(struct scene *scn, uint id, const char *font_name,
  * Return: 0 if OK, -ENOENT if @id is not a text object
  */
 int scene_txt_set_colour(struct scene *scn, uint id, enum colour_idx colour);
+
+/**
+ * scene_txt_set_rgb() - Set the foreground colour of a text object to an RGB
+ *
+ * Similar to scene_txt_set_colour() but allows any colour rather than one
+ * of the console colours. It replaces any colour set with
+ * scene_txt_set_colour(). The colour is ignored while the object is
+ * highlighted.
+ *
+ * @scn: Scene to update
+ * @id: ID of text object to update
+ * @rgb: Foreground colour to use as 0xRRGGBB
+ * Return: 0 if OK, -ENOENT if @id is not a text object
+ */
+int scene_txt_set_rgb(struct scene *scn, uint id, u32 rgb);
 
 /**
  * scene_obj_set_pos() - Set the postion of an object
