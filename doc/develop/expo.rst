@@ -63,6 +63,11 @@ select the item), label and description. All three are shown in a single line
 within the menu. Items can also have a preview image, which is shown when the
 item is highlighted.
 
+A menu item flagged `SCENEMIF_HEADER` is a section header. Pass the flag in the
+`flags` argument of `scene_menuitem()`. A header is laid out and shown like any
+other item, however, it is never highlighted or selected, so the user can only
+move between the items around it. A header cannot have a key ID.
+
 A `textline object` contains a label and an editable string.
 
 A `box object` is a rectangle with a given line width. It is not filled.
