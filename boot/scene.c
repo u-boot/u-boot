@@ -504,6 +504,53 @@ int scene_obj_get_hw(struct scene *scn, uint id, int *widthp)
 	return 0;
 }
 
+static void scene_rot_rect(const struct video_priv *priv, int *x0, int *y0,
+			   int *x1, int *y1)
+{
+	const int w = priv->xsize;
+	const int h = priv->ysize;
+	const int cx0 = *x0, cy0 = *y0, cx1 = *x1, cy1 = *y1;
+
+	switch (priv->rot % 4) {
+	case 1:
+		*x0 = w - cy1;
+		*x1 = w - cy0;
+		*y0 = cx0;
+		*y1 = cx1;
+		break;
+	case 2:
+		*x0 = w - cx1;
+		*x1 = w - cx0;
+		*y0 = h - cy1;
+		*y1 = h - cy0;
+		break;
+	case 3:
+		*x0 = cy0;
+		*x1 = cy1;
+		*y0 = h - cx1;
+		*y1 = h - cx0;
+		break;
+	}
+}
+
+/** scene_fill_part() - video_fill_part() for console coordinates */
+static int scene_fill_part(struct udevice *dev, int x0, int y0, int x1, int y1,
+			   u32 colour)
+{
+	scene_rot_rect(dev_get_uclass_priv(dev), &x0, &y0, &x1, &y1);
+
+	return video_fill_part(dev, x0, y0, x1, y1, colour);
+}
+
+/** scene_draw_box() - video_draw_box() for console coordinates */
+static int scene_draw_box(struct udevice *dev, int x0, int y0, int x1, int y1,
+			  int width, u32 colour)
+{
+	scene_rot_rect(dev_get_uclass_priv(dev), &x0, &y0, &x1, &y1);
+
+	return video_draw_box(dev, x0, y0, x1, y1, width, colour);
+}
+
 /**
  * scene_render_background() - Render the background for an object
  *
@@ -544,12 +591,12 @@ static void scene_render_background(struct scene_obj *obj, bool box_only,
 		return;
 
 	vidconsole_push_colour(cons, fore, back, &old);
-	video_fill_part(dev, sel->x0 - inset, sel->y0 - inset,
+	scene_fill_part(dev, sel->x0 - inset, sel->y0 - inset,
 			sel->x1 + inset, sel->y1 + inset,
 			vid_priv->colour_fg);
 	vidconsole_pop_colour(cons, &old);
 	if (box_only) {
-		video_fill_part(dev, sel->x0, sel->y0, sel->x1, sel->y1,
+		scene_fill_part(dev, sel->x0, sel->y0, sel->x1, sel->y1,
 				vid_priv->colour_bg);
 	}
 }
@@ -604,7 +651,7 @@ static int scene_txt_render(struct expo *exp, struct udevice *dev,
 			vid_priv->colour_bg = video_rgb_to_colour(vid_priv,
 								  exp->hl_bg_rgb);
 		}
-		video_fill_part(dev, x - inset, y,
+		scene_fill_part(dev, x - inset, y,
 				obj->bbox.x1, obj->bbox.y1,
 				vid_priv->colour_bg);
 	} else if (gen->colour_type != SCENECOL_NONE) {
@@ -736,7 +783,7 @@ static int scene_obj_render(struct scene_obj *obj, bool text_mode)
 
 		if (box->has_rgb)
 			colour = video_rgb_to_colour(vid_priv, box->rgb);
-		video_draw_box(dev, obj->bbox.x0, obj->bbox.y0, obj->bbox.x1,
+		scene_draw_box(dev, obj->bbox.x0, obj->bbox.y0, obj->bbox.x1,
 			       obj->bbox.y1, box->width, colour);
 		break;
 	}
@@ -809,8 +856,14 @@ int scene_arrange(struct scene *scn)
 	if (dev) {
 		struct video_priv *priv = dev_get_uclass_priv(dev);
 
-		xsize = priv->xsize;
-		ysize = priv->ysize;
+		/* the layout is in the coordinates of the rotated console */
+		if (priv->rot % 2) {
+			xsize = priv->ysize;
+			ysize = priv->xsize;
+		} else {
+			xsize = priv->xsize;
+			ysize = priv->ysize;
+		}
 	}
 
 	ret = scene_calc_arrange(scn, &arr);
