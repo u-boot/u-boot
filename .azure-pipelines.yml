@@ -51,6 +51,7 @@ stages:
       - script: brew install make ossp-uuid
         displayName: Brew install dependencies
       - script: |
+          set -e
           gmake tools-only_config tools-only \
             HOSTCFLAGS="-I/usr/local/opt/openssl@1.1/include" \
             HOSTLDFLAGS="-L/usr/local/opt/openssl@1.1/lib" \
@@ -98,6 +99,7 @@ stages:
       options: $(container_option)
     steps:
       - script: |
+          set -e
           ./tools/buildman/buildman --maintainer-check
           ./scripts/check_maintainers_files.sh
 
@@ -110,6 +112,7 @@ stages:
       options: $(container_option)
     steps:
       - script: |
+          set -e
           # Allow pipefail because of how we use 'yes' here.
           set +o pipefail;
           yes 0 | make allyesconfig oldconfig all -j$(nproc)
@@ -200,6 +203,7 @@ stages:
       options: $(container_option)
     steps:
       - script: |
+          set -e
           BMANARGS="-o /tmp --dry-run -v"
           # First get the total number of boards
           total=$(tools/buildman/buildman ${BMANARGS} | grep "Total boards to build for each commit" | cut -d ' ' -f 8)
