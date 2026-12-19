@@ -58,6 +58,9 @@
 #define GICR_STATUSR		0x0010
 #define GICR_WAKER		0x0014
 #define GICR_PWRR              0x0024
+#define GICR_PWRR_RDPD_SHIFT	0
+#define GICR_PWRR_RDGPD_SHIFT	2
+#define GICR_PWRR_RDGPO_SHIFT	3
 #define GICR_SETLPIR		0x0040
 #define GICR_CLRLPIR		0x0048
 #define GICR_SEIR		0x0068

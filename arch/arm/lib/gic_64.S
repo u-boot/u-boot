@@ -94,10 +94,14 @@ ENTRY(gic_init_secure_percpu)
 
 2:
 #if defined(CONFIG_GICV3_SUPPORT_GIC600)
-        mov     w10, #0x0               /* Power on redistributor */
-        str     w10, [x9, GICR_PWRR]
-5:      ldr     w10, [x9, GICR_PWRR]    /* Wait until the power on state is reflected */
-        tbnz    w10, #1, 5b             /* If RDPD == 0 then powered on */
+4:	ldr	w10, [x9, GICR_PWRR]	/* Wait until RDGPD == RDGPO */
+	ubfx	w11, w10, #GICR_PWRR_RDGPD_SHIFT, #1
+	ubfx	w10, w10, #GICR_PWRR_RDGPO_SHIFT, #1
+	cmp	w10, w11
+	b.ne	4b
+	str	wzr, [x9, GICR_PWRR]	/* Power on redistributor */
+	ldr	w10, [x9, GICR_PWRR]
+	tbnz	w10, #GICR_PWRR_RDPD_SHIFT, 4b	/* Retry until RDPD == 0 */
 #endif
 
 	/* x9: ReDistributor Base Address of Current CPU */
