@@ -130,6 +130,7 @@ stages:
       options: $(container_option)
     steps:
       - script: |
+          set -e
           # Configure git
           git config --global user.name "Azure Pipelines"
           git config --global user.email bmeng.cn@gmail.com
@@ -145,7 +146,6 @@ stages:
           export PYTHONPATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc/pylibfdt
           export PATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc:${PATH}
           ./tools/buildman/buildman -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
-          set -ex
           export TOOLPATH="--toolpath ${UBOOT_TRAVIS_BUILD_DIR}/tools --toolpath /opt/coreboot"
           ./tools/binman/binman ${TOOLPATH} tool -f missing
           ./tools/binman/binman ${TOOLPATH} test
@@ -164,6 +164,7 @@ stages:
       options: $(container_option)
     steps:
       - script: |
+          set -e
           git config --global --add safe.directory $(work_dir)
           export USER=azure
           python3 -m venv /tmp/venv
@@ -179,7 +180,6 @@ stages:
           echo "load-plugins=pylint.extensions.docparams" >> .pylintrc
           export UBOOT_TRAVIS_BUILD_DIR=/tmp/tools-only
           ./tools/buildman/buildman -T0 -o ${UBOOT_TRAVIS_BUILD_DIR} -w --board tools-only
-          set -ex
           pylint --version
           export PYTHONPATH=${UBOOT_TRAVIS_BUILD_DIR}/scripts/dtc/pylibfdt
           make pylint_err
@@ -252,7 +252,7 @@ stages:
       - script: |
           cat << EOF > test.sh
           #!/bin/bash
-          set -ex
+          set -e
           # the below corresponds to .gitlab-ci.yml "before_script"
           cd \${WORK_DIR}
           git config --global --add safe.directory \${WORK_DIR}
@@ -704,7 +704,7 @@ stages:
           BUILDMAN: $(aarch64_catch_all)
     steps:
       - script: |
-          set -ex
+          set -e
           # Setup venv, perform build
           python3 -m venv /tmp/venv
           . /tmp/venv/bin/activate
