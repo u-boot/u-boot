@@ -108,6 +108,8 @@ struct expo_theme {
  * @text_mode: true to use text mode for the menu (no vidconsole)
  * @popup: true to use popup menus, instead of showing all items
  * @show_highlight: show a highlight bar on the selected menu item
+ * @has_bg_rgb: true to use @bg_rgb as the background instead of black or white
+ * @bg_rgb: Background colour as 0xRRGGBB used if @has_bg_rgb
  * @has_hl_rgb: true to use @hl_bg_rgb and @hl_fg_rgb for the highlight bar
  * @hl_bg_rgb: Colour of the highlight bar as 0xRRGGBB
  * @hl_fg_rgb: Colour of the text on the highlight bar as 0xRRGGBB
@@ -129,6 +131,8 @@ struct expo {
 	bool text_mode;
 	bool popup;
 	bool show_highlight;
+	bool has_bg_rgb;
+	u32 bg_rgb;
 	bool has_hl_rgb;
 	u32 hl_bg_rgb;
 	u32 hl_fg_rgb;
@@ -658,6 +662,20 @@ int expo_render(struct expo *exp);
  * @text_mode: true to use text mode, false to use the console
  */
 void expo_set_text_mode(struct expo *exp, bool text_mode);
+
+/**
+ * expo_set_bg_rgb() - Set the background colour of the expo
+ *
+ * By default the display is cleared to black or white depending on the video
+ * device's white_on_black setting. This selects another colour instead, which
+ * is also used as the background of text while the expo is rendered. The
+ * colour stays in effect for the life of the expo, there is no way to go back
+ * to the default.
+ *
+ * @exp: Expo to update
+ * @rgb: Background colour as 0xRRGGBB
+ */
+void expo_set_bg_rgb(struct expo *exp, u32 rgb);
 
 /**
  * expo_set_highlight_rgb() - Set the colours of the highlight bar
