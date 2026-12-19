@@ -380,7 +380,9 @@ static struct scene_menitem *scene_menu_find_key(struct scene *scn,
 /**
  * menu_step() - find the next selectable item above or below the current one
  *
- * Section headers are skipped
+ * Section headers are skipped. If the menu wraps, the search continues from the
+ * other end, stopping at @cur so that a menu with nothing else selectable
+ * does not loop forever.
  *
  * @menu: Menu to search
  * @cur: Current item
@@ -397,9 +399,14 @@ static struct scene_menitem *menu_step(const struct scene_obj_menu *menu,
 		struct scene_menitem *item;
 
 		pos = down ? pos->next : pos->prev;
-		if (pos == head)
-			return NULL;
+		if (pos == head) {
+			if (!menu->wrap)
+				return NULL;
+			pos = down ? head->next : head->prev;
+		}
 		item = list_entry(pos, struct scene_menitem, sibling);
+		if (item == cur)
+			return NULL;
 		if (!(item->flags & SCENEMIF_HEADER))
 			return item;
 	}
@@ -656,6 +663,19 @@ int scene_menu_render_deps(struct scene *scn, struct scene_obj_menu *menu)
 		scene_render_deps(scn, item->label_id);
 		scene_render_deps(scn, item->desc_id);
 	}
+
+	return 0;
+}
+
+int scene_menu_set_wrap(struct scene *scn, uint id, bool wrap)
+{
+	struct scene_obj_menu *menu;
+
+	menu = scene_obj_find(scn, id, SCENEOBJT_MENU);
+	if (!menu)
+		return log_msg_ret("menu", -ENOENT);
+
+	menu->wrap = wrap;
 
 	return 0;
 }

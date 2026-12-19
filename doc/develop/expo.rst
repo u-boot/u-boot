@@ -68,6 +68,9 @@ A menu item flagged `SCENEMIF_HEADER` is a section header. Pass the flag in the
 other item, however, it is never highlighted or selected, so the user can only
 move between the items around it. A header cannot have a key ID.
 
+By default the highlight stops at the first and last selectable item. Call
+`scene_menu_set_wrap()` to make up/down wrap around instead.
+
 A `textline object` contains a label and an editable string.
 
 A `box object` is a rectangle with a given line width. It is not filled.
