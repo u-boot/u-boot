@@ -12,6 +12,7 @@
 #include <dm/ofnode_decl.h>
 #include <linux/bitops.h>
 #include <linux/list.h>
+#include <video.h>
 
 struct udevice;
 
@@ -347,11 +348,24 @@ struct scene_obj_img {
 };
 
 /**
+ * enum scene_colour_t - how an object's colour is specified
+ *
+ * @SCENECOL_NONE: Use the default colour
+ * @SCENECOL_INDEX: Use a console colour, enum colour_idx
+ */
+enum scene_colour_t {
+	SCENECOL_NONE,
+	SCENECOL_INDEX,
+};
+
+/**
  * struct scene_txt_generic - Generic information common to text objects
  *
  * @str_id: ID of the text string to display
  * @font_name: Name of font (allocated by caller)
  * @font_size: Nominal size of font in pixels
+ * @colour_type: How @colour is to be interpreted, SCENECOL_NONE for default
+ * @colour: Foreground colour to use, depending on @colour_type
  * @lines: alist of struct vidconsole_mline with a separate record for each
  *	line of text
  */
@@ -359,6 +373,8 @@ struct scene_txt_generic {
 	uint str_id;
 	const char *font_name;
 	uint font_size;
+	enum scene_colour_t colour_type;
+	uint colour;
 	struct alist lines;
 };
 
@@ -804,6 +820,18 @@ int scene_txt_set_font(struct scene *scn, uint id, const char *font_name,
  */
 int scene_txted_set_font(struct scene *scn, uint id, const char *font_name,
 			 uint font_size);
+
+/**
+ * scene_txt_set_colour() - Set the foreground colour of a text object
+ *
+ * The colour is ignored while the object is highlighted.
+ *
+ * @scn: Scene to update
+ * @id: ID of text object to update
+ * @colour: Foreground colour to use
+ * Return: 0 if OK, -ENOENT if @id is not a text object
+ */
+int scene_txt_set_colour(struct scene *scn, uint id, enum colour_idx colour);
 
 /**
  * scene_obj_set_pos() - Set the postion of an object
