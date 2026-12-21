@@ -85,7 +85,7 @@ static int cdns_ufs_init(struct ufs_hba *hba)
 	return 0;
 }
 
-static struct ufs_hba_ops cdns_pltfm_hba_ops = {
+static const struct ufs_hba_ops cdns_pltfm_hba_ops = {
 	.init = cdns_ufs_init,
 	.hce_enable_notify = cdns_ufs_hce_enable_notify,
 	.link_startup_notify = cdns_ufs_link_startup_notify,

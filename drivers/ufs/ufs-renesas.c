@@ -300,7 +300,7 @@ static int ufs_renesas_init(struct ufs_hba *hba)
 	return 0;
 }
 
-static struct ufs_hba_ops ufs_renesas_vops = {
+static const struct ufs_hba_ops ufs_renesas_vops = {
 	.init		= ufs_renesas_init,
 	.hce_enable_notify = ufs_renesas_hce_enable_notify,
 };

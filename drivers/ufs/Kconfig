@@ -8,6 +8,16 @@ config UFS
 	  This selects support for Universal Flash Subsystem (UFS).
 	  Say Y here if you want UFS Support.
 
+config UFS_MCQ
+	bool "UFSHCI 4.0 Multi-Circular Queue (MCQ) support"
+	depends on UFS
+	help
+	  This enables the UFSHCI 4.0 Multi-Circular Queue (MCQ) transfer
+	  request path, as Linux does by default. It is only used on a
+	  controller that advertises MCQ support and whose vendor glue
+	  can locate the MCQ register banks; all other controllers keep
+	  using the legacy Single Doorbell (SDB) path.
+
 config UFS_AMD_VERSAL2
 	bool "AMD Versal Gen 2 UFS controller platform driver"
 	depends on UFS && ARCH_VERSAL2
@@ -51,9 +61,18 @@ config UFS_PCI
 config UFS_QCOM
 	bool "Qualcomm Host Controller driver for UFS"
 	depends on UFS && ARCH_SNAPDRAGON
+	imply UFS_MCQ
 	help
 	  This selects the platform driver for the UFS host
 	  controller present on Qualcomm Snapdragon SoCs.
+
+config SPL_UFS_QCOM
+	bool "Qualcomm Host Controller driver for UFS in SPL"
+	depends on SPL_UFS && ARCH_SNAPDRAGON
+	help
+	  This selects the platform driver for the UFS host controller
+	  present on Qualcomm Snapdragon SoCs for use in SPL. Enable this
+	  to use UFS as a boot device in SPL on Qualcomm platforms.
 
 config UFS_RENESAS
 	bool "Renesas R-Car S4 UFS Controller support"
@@ -85,6 +104,17 @@ config UFS_ROCKCHIP
 
 	  Select this if you have UFS controller on Rockchip chipset.
 	  If unsure, say N.
+
+config UFS_SPACEMIT
+	bool "SpacemiT K3 UFS Host Controller Driver"
+	depends on UFS && TARGET_SPACEMIT_K3
+	depends on CLK && DM_RESET
+	help
+	  This selects the SpacemiT specific additions to the UFSHCD platform
+	  driver. The UFS host on the SpacemiT K3 SoC needs vendor specific
+	  M-PHY and UniPro configuration before the link can be brought up.
+
+	  Select this if you have a UFS controller on a SpacemiT K3 SoC.
 
 config UFS_TI_J721E
 	bool "Glue Layer driver for UFS on TI J721E devices"

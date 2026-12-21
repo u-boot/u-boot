@@ -485,7 +485,7 @@ static int ufs_get_max_pwr_mode(struct ufs_hba *hba,
 	return 0;
 }
 
-static struct ufs_hba_ops ufs_versal2_hba_ops = {
+static const struct ufs_hba_ops ufs_versal2_hba_ops = {
 	.init = ufs_versal2_init,
 	.link_startup_notify = ufs_versal2_link_startup_notify,
 	.hce_enable_notify = ufs_versal2_hce_enable_notify,

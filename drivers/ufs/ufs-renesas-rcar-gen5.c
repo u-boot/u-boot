@@ -198,7 +198,7 @@ static int ufs_renesas_get_max_pwr_mode(struct ufs_hba *hba,
 	return 0;
 }
 
-static struct ufs_hba_ops ufs_renesas_vops = {
+static const struct ufs_hba_ops ufs_renesas_vops = {
 	.init			= ufs_renesas_init,
 	.hce_enable_notify	= ufs_renesas_hce_enable_notify,
 	.link_startup_notify	= ufs_renesas_link_startup_notify,
