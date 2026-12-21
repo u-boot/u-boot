@@ -505,4 +505,13 @@ config PCIE_DW_SPACEMIT
 	  Say Y here if you want to enable PCIe controller support on
 	  K1 SoC.
 
+config PCIE_NPCM
+	bool "Nuvoton NPCM PCIe host controller support"
+	depends on ARCH_NPCM
+	select REGMAP
+	select SYSCON
+	help
+	  Say Y here if you want to enable PCIe Root Complex support on
+	  Nuvoton NPCM8xx (Arbel) SoCs.
+
 endif

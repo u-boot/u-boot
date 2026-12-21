@@ -134,7 +134,7 @@ static int cdns_set_msi(struct udevice *dev, uint fn, uint mmc)
 	return 0;
 }
 
-static struct pci_ep_ops cdns_pci_ep_ops = {
+static const struct pci_ep_ops cdns_pci_ep_ops = {
 	.write_header = cdns_write_header,
 	.set_bar = cdns_set_bar,
 	.set_msi = cdns_set_msi,

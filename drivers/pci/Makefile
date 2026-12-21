@@ -61,3 +61,4 @@ obj-$(CONFIG_PCIE_STARFIVE_JH7110) += pcie_starfive_jh7110.o
 obj-$(CONFIG_PCIE_DW_AMD) += pcie_dw_amd.o
 obj-$(CONFIG_PCIE_DW_IMX) += pcie_dw_imx.o
 obj-$(CONFIG_PCIE_DW_SPACEMIT) += pcie_dw_spacemit.o
+obj-$(CONFIG_PCIE_NPCM) += pcie-npcm.o

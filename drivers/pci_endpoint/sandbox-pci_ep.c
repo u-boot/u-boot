@@ -156,7 +156,7 @@ static int sandbox_pci_ep_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct pci_ep_ops sandbox_pci_ep_ops = {
+static const struct pci_ep_ops sandbox_pci_ep_ops = {
 	.write_header = sandbox_write_header,
 	.read_header = sandbox_read_header,
 	.set_bar = sandbox_set_bar,

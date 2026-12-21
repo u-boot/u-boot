@@ -17,6 +17,8 @@
 #include <linux/delay.h>
 #include <linux/log2.h>
 #include <linux/bitfield.h>
+#include <linux/kernel.h>
+#include <linux/sizes.h>
 
 #include "pcie_dw_common.h"
 
@@ -48,7 +50,6 @@ struct qcom_pcie {
 #define PARF_PHY_CTRL				0x40
 #define PARF_PHY_REFCLK				0x4c
 #define PARF_CONFIG_BITS			0x50
-#define PARF_DBI_BASE_ADDR			0x168
 #define PARF_MHI_CLOCK_RESET_CTRL		0x174
 #define PARF_AXI_MSTR_WR_ADDR_HALT		0x178
 #define PARF_AXI_MSTR_WR_ADDR_HALT_V2		0x1a8
@@ -56,7 +57,12 @@ struct qcom_pcie {
 #define PARF_LTSSM				0x1b0
 #define PARF_SID_OFFSET				0x234
 #define PARF_BDF_TRANSLATE_CFG			0x24c
-#define PARF_SLV_ADDR_SPACE_SIZE		0x358
+#define PARF_DBI_BASE_ADDR_V2			0x350
+#define PARF_DBI_BASE_ADDR_V2_HI		0x354
+#define PARF_SLV_ADDR_SPACE_SIZE_V2		0x358
+#define PARF_SLV_ADDR_SPACE_SIZE_V2_HI		0x35c
+#define PARF_ATU_BASE_ADDR			0x634
+#define PARF_ATU_BASE_ADDR_HI			0x638
 #define PARF_DEVICE_TYPE			0x1000
 #define PARF_BDF_TO_SID_TABLE_N			0x2000
 
@@ -110,8 +116,8 @@ struct qcom_pcie {
 /* PARF_CONFIG_BITS register fields */
 #define PHY_RX0_EQ(x)				FIELD_PREP(GENMASK(26, 24), x)
 
-/* PARF_SLV_ADDR_SPACE_SIZE register value */
-#define SLV_ADDR_SPACE_SZ			0x10000000
+/* PARF_SLV_ADDR_SPACE_SIZE_V2/_HI register value (64-bit pair, matches Linux) */
+#define SLV_ADDR_SPACE_SZ_V2_HI			0x80000000
 
 /* PARF_MHI_CLOCK_RESET_CTRL register fields */
 #define AHB_CLK_EN				BIT(0)
@@ -297,6 +303,7 @@ static int qcom_pcie_init_port(struct udevice *dev)
 	struct qcom_pcie *priv = dev_get_priv(dev);
 	int vreg, ret;
 	u32 val;
+	u64 dbi_phys, atu_phys;
 
 	dm_gpio_set_value(&priv->rst_gpio, 1);
 	udelay(PERST_DELAY_US);
@@ -345,8 +352,16 @@ static int qcom_pcie_init_port(struct udevice *dev)
 	val &= ~PHY_TEST_PWR_DOWN;
 	writel(val, priv->parf + PARF_PHY_CTRL);
 
-	/* change DBI base address */
-	writel(0, priv->parf + PARF_DBI_BASE_ADDR);
+	/* Tell the RC where its DBI/ATU blocks live, and size the slave address space */
+	dbi_phys = (u64)(uintptr_t)priv->dw.dbi_base;
+	atu_phys = (u64)(uintptr_t)priv->dw.atu_base;
+
+	writel(lower_32_bits(dbi_phys), priv->parf + PARF_DBI_BASE_ADDR_V2);
+	writel(upper_32_bits(dbi_phys), priv->parf + PARF_DBI_BASE_ADDR_V2_HI);
+	writel(lower_32_bits(atu_phys), priv->parf + PARF_ATU_BASE_ADDR);
+	writel(upper_32_bits(atu_phys), priv->parf + PARF_ATU_BASE_ADDR_HI);
+	writel(0x0, priv->parf + PARF_SLV_ADDR_SPACE_SIZE_V2);
+	writel(SLV_ADDR_SPACE_SZ_V2_HI, priv->parf + PARF_SLV_ADDR_SPACE_SIZE_V2_HI);
 
 	/* MAC PHY_POWERDOWN MUX DISABLE  */
 	val = readl(priv->parf + PARF_SYS_CTRL);
@@ -415,6 +430,7 @@ static const char *qcom_pcie_vregs[NUM_SUPPLIES] = {
 static int qcom_pcie_parse_dt(struct udevice *dev)
 {
 	struct qcom_pcie *priv = dev_get_priv(dev);
+	ofnode port_node;
 	int vreg, ret;
 
 	priv->dw.dbi_base = dev_read_addr_name_ptr(dev, "dbi");
@@ -435,11 +451,43 @@ static int qcom_pcie_parse_dt(struct udevice *dev)
 
 	dev_dbg(dev, "PARF address is 0x%p\n", priv->parf);
 
-	ret = gpio_request_by_name(dev, "perst-gpios", 0,
-				   &priv->rst_gpio, GPIOD_IS_OUT);
+	/*
+	 * Newer DTs carry 'reset-gpios'/'phys' on the Root Port child node
+	 * rather than on the controller node. Only -ENOENT means the DT uses
+	 * the legacy layout; any other error is real and must not fall back.
+	 */
+	ret = -ENOENT;
+	ofnode_for_each_subnode(port_node, dev_ofnode(dev)) {
+		const char *type = ofnode_read_string(port_node, "device_type");
+
+		if (!type || strcmp(type, "pci"))
+			continue;
+
+		ret = gpio_request_by_name_nodev(port_node, "reset-gpios", 0,
+						 &priv->rst_gpio, GPIOD_IS_OUT);
+		if (!ret) {
+			ret = generic_phy_get_by_index_nodev(port_node, 0,
+							     &priv->phy);
+			if (ret)
+				dm_gpio_free(dev, &priv->rst_gpio);
+		}
+
+		break;
+	}
+
 	if (ret) {
-		dev_err(dev, "failed to find reset-gpios property\n");
-		return ret;
+		if (ret != -ENOENT) {
+			dev_err(dev, "failed to parse root port binding (%d)\n",
+				ret);
+			return ret;
+		}
+
+		ret = gpio_request_by_name(dev, "perst-gpios", 0,
+					   &priv->rst_gpio, GPIOD_IS_OUT);
+		if (ret) {
+			dev_err(dev, "failed to find reset-gpios property\n");
+			return ret;
+		}
 	}
 
 	ret = reset_get_bulk(dev, &priv->rsts);
@@ -454,10 +502,12 @@ static int qcom_pcie_parse_dt(struct udevice *dev)
 		return ret;
 	}
 
-	ret = generic_phy_get_by_index(dev, 0, &priv->phy);
-	if (ret) {
-		dev_err(dev, "failed to get pcie phy (%d)\n", ret);
-		return ret;
+	if (!generic_phy_valid(&priv->phy)) {
+		ret = generic_phy_get_by_index(dev, 0, &priv->phy);
+		if (ret) {
+			dev_err(dev, "failed to get pcie phy (%d)\n", ret);
+			return ret;
+		}
 	}
 
 	for (vreg = 0; vreg < NUM_SUPPLIES; ++vreg) {
@@ -484,10 +534,16 @@ static int qcom_pcie_probe(struct udevice *dev)
 	struct qcom_pcie *priv = dev_get_priv(dev);
 	struct udevice *ctlr = pci_get_controller(dev);
 	struct pci_controller *hose = dev_get_uclass_priv(ctlr);
+	phys_addr_t cpu_addr;
+	dma_addr_t bus_addr;
+	u64 size;
 	int ret = 0;
 
 	priv->dw.first_busno = dev_seq(dev);
 	priv->dw.dev = dev;
+
+	/* Wire up the per-SoC ops so qcom_pcie_init_port() can call config_sid() */
+	priv->ops = (struct qcom_pcie_ops *)dev_get_driver_data(dev);
 
 	ret = qcom_pcie_parse_dt(dev);
 	if (ret)
@@ -507,12 +563,54 @@ static int qcom_pcie_probe(struct udevice *dev)
 	else
 		printf("PCIE-%d: Link up timeout\n", dev_seq(dev));
 
-	return pcie_dw_prog_outbound_atu_unroll(&priv->dw,
-						PCIE_ATU_REGION_INDEX0,
-						PCIE_ATU_TYPE_MEM,
-						priv->dw.mem.phys_start,
-						priv->dw.mem.bus_start,
-						priv->dw.mem.size);
+	ret = pcie_dw_prog_outbound_atu_unroll(&priv->dw,
+					       PCIE_ATU_REGION_INDEX0,
+					       PCIE_ATU_TYPE_MEM,
+					       priv->dw.mem.phys_start,
+					       priv->dw.mem.bus_start,
+					       priv->dw.mem.size);
+	if (ret)
+		return ret;
+
+	/* Size the inbound window from "dma-ranges" so PCIe endpoints can DMA to host memory */
+	ret = dev_get_dma_range(dev, &cpu_addr, &bus_addr, &size);
+	if (ret) {
+		dev_warn(dev, "no dma-ranges found, assuming identity map over 4GB\n");
+		cpu_addr = 0;
+		bus_addr = 0;
+		size = SZ_4G;
+	}
+
+	ret = pcie_dw_prog_inbound_atu_unroll(&priv->dw,
+					      PCIE_ATU_REGION_INDEX0,
+					      PCIE_ATU_TYPE_MEM,
+					      bus_addr, cpu_addr, size);
+	if (ret)
+		dev_warn(dev, "failed to configure inbound iATU (%d)\n", ret);
+
+	return 0;
+}
+
+/**
+ * qcom_pcie_remove() - Release the resources acquired by qcom_pcie_probe()
+ *
+ * @dev: A pointer to the device being operated on
+ *
+ * The GPIO and PHY would otherwise stay held across a device_remove() and
+ * make a later re-probe fail to re-request them.
+ *
+ * Return: 0 on success
+ */
+static int qcom_pcie_remove(struct udevice *dev)
+{
+	struct qcom_pcie *priv = dev_get_priv(dev);
+
+	dm_gpio_set_value(&priv->rst_gpio, 1);
+	generic_phy_power_off(&priv->phy);
+	generic_phy_exit(&priv->phy);
+	dm_gpio_free(dev, &priv->rst_gpio);
+
+	return 0;
 }
 
 static const struct dm_pci_ops qcom_pcie_ops = {
@@ -547,5 +645,6 @@ U_BOOT_DRIVER(qcom_dw_pcie) = {
 	.of_match		= qcom_pcie_ids,
 	.ops			= &qcom_pcie_ops,
 	.probe			= qcom_pcie_probe,
+	.remove			= qcom_pcie_remove,
 	.priv_auto		= sizeof(struct qcom_pcie),
 };
