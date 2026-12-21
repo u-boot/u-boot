@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/* Copyright (c) Toradex */
+
+#include "imx91-u-boot.dtsi"
+#include "imx93-imx91-toradex-osm-dev-common-u-boot.dtsi"

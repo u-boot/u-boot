@@ -228,6 +228,11 @@ config TARGET_AQUILA_IMX95
 	select IMX95
 	imply OF_UPSTREAM
 
+config TARGET_TORADEX_OSM_IMX91
+	bool "Support Toradex OSM iMX91"
+	select IMX91
+	select IMX9_LPDDR4X
+
 config TARGET_TORADEX_OSM_IMX93
 	bool "Support Toradex OSM iMX93"
 	select IMX93
@@ -275,6 +280,7 @@ source "board/nxp/imx95_evk/Kconfig"
 source "board/nxp/imx95_navq/Kconfig"
 source "board/nxp/imx95_frdm/Kconfig"
 source "board/toradex/aquila-imx95/Kconfig"
+source "board/toradex/osm-imx91/Kconfig"
 source "board/toradex/osm-imx93/Kconfig"
 source "board/toradex/osm-imx95/Kconfig"
 source "board/toradex/smarc-imx95/Kconfig"
