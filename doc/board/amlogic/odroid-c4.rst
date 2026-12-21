@@ -141,3 +141,12 @@ Then write the image to SD or eMMC with:
     $ DEV=/dev/boot_device
     $ dd if=fip/u-boot.bin.sd.bin of=$DEV conv=fsync,notrunc bs=512 skip=1 seek=1
     $ dd if=fip/u-boot.bin.sd.bin of=$DEV conv=fsync,notrunc bs=1 count=440
+
+Wake-on-LAN from suspend
+------------------------
+
+The BL301 firmware built from the Hardkernel sources wakes the board on the
+Ethernet PHY interrupt, and keeps the VCCK_B and 3.3 V rails on in suspend
+for it, only when told to. With ``CONFIG_MESON_G12A_SCPI``, U-Boot tells it
+to when the PHY node of the device tree passed to the OS has the
+``wakeup-source`` property, and tells it not to otherwise.

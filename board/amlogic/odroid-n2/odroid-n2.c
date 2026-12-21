@@ -7,6 +7,7 @@
 #include <dm.h>
 #include <adc.h>
 #include <env.h>
+#include <fdtdec.h>
 #include <init.h>
 #include <net.h>
 #include <asm/io.h>
@@ -14,6 +15,7 @@
 #include <asm/arch/sm.h>
 #include <asm/arch/eth.h>
 #include <asm/arch/boot.h>
+#include <asm/arch/scpi.h>
 
 #define EFUSE_MAC_OFFSET	20
 #define EFUSE_MAC_SIZE		12
@@ -23,6 +25,9 @@
 
 #define MESON_SOC_ID_G12B	0x29
 #define MESON_SOC_ID_SM1	0x2b
+
+/* Hardkernel BL301 client: 1 = stay powered in suspend and wake on the PHY */
+#define SCPI_CL_WOL		7
 
 int mmc_get_env_dev(void)
 {
@@ -136,5 +141,31 @@ int misc_init_r(void)
 	}
 
 	odroid_detect_variant();
+	return 0;
+}
+
+/*
+ * BL301 keeps the last value sent, so we send one on every fixup: the last
+ * fixup before the OS starts wins.
+ */
+int meson_ft_board_setup(void *blob, struct bd_info *bd)
+{
+	bool wol = false;
+	int node, phy, ret;
+
+	if (!IS_ENABLED(CONFIG_MESON_G12A_SCPI))
+		return 0;
+
+	node = fdt_node_offset_by_compatible(blob, -1,
+					     "amlogic,meson-g12a-dwmac");
+	if (node >= 0 && fdtdec_get_is_enabled(blob, node)) {
+		phy = fdtdec_lookup_phandle(blob, node, "phy-handle");
+		wol = phy >= 0 && fdtdec_get_bool(blob, phy, "wakeup-source");
+	}
+
+	ret = meson_scpi_set_usr_data(SCPI_CL_WOL, wol);
+	if (ret)
+		printf("SCP: setting Wake-on-LAN to %d failed: %d\n", wol, ret);
+
 	return 0;
 }

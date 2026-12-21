@@ -11,3 +11,12 @@
 	status = "okay";
 	vref-supply = <&vddao_1v8>;
 };
+
+/*
+ * The SPI NOR shares BOOT_3..BOOT_7 with eMMC D3..D7. Probing spifc
+ * ("sf probe") muxes BOOT_4..BOOT_6 to it; do not access the eMMC after
+ * that until reset.
+ */
+&spifc {
+	status = "okay";
+};

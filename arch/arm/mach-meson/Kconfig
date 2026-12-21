@@ -76,6 +76,15 @@ config MESON_S4
 
 endchoice
 
+config MESON_G12A_SCPI
+	bool "Send SCPI messages to the SCP firmware"
+	depends on MESON_G12A
+	help
+	  Send SCPI messages to the BL30 firmware running on the SCP over
+	  the MHU mailbox. Boards use them to pass settings to their BL30
+	  build before starting the OS. If the firmware does not reply, each
+	  message adds up to 200 ms to the boot.
+
 config SYS_SOC
 	default "meson"
 

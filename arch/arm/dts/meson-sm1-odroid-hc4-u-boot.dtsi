@@ -18,6 +18,16 @@
 	vref-supply = <&vddao_1v8>;
 };
 
+/*
+ * Let the MMC core power-cycle the SD card: after a watchdog reset a UHS card
+ * is still powered and at 1.8 V signalling, and U-Boot cannot read it.
+ */
 &tflash_vdd {
 	gpio = <&gpio_ao GPIOAO_3 GPIO_OPEN_DRAIN>;
+	/delete-property/ regulator-always-on;
+	u-boot,off-on-delay-us = <100000>;
+};
+
+&tf_io {
+	/delete-property/ regulator-always-on;
 };
