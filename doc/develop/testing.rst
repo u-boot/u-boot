@@ -7,6 +7,34 @@ U-Boot has a large amount of code. This file describes how this code is
 tested and what tests you should write when adding a new feature.
 
 
+Test dependencies
+-----------------
+
+Some of the tests below use external utilities to prepare files that are
+needed by the tests. In most cases these need to be installed to be able to
+run the tests successfully. These dependencies are in addition to those needed
+to build U-Boot.
+
+On Debian or Ubuntu::
+
+   apt install yamllint cgpt xilinx-bootgen u-boot-tools softhsm2 \
+     vboot-kernel-utils opensc coreboot-utils libengine-pkcs11-openssl
+
+You also need the utility fiptool which is built from the Trusted FIrmware-A
+source code::
+
+   cd ~/src
+   git clone --recurse-submodules \
+     "https://review.trustedfirmware.org/TF-A/trusted-firmware-a"
+   cd trusted-firmware-a
+   make fiptool
+   mkdir ~/bin
+   cp ~/src/trusted-firmware-a/build/fvp/release/tools/fiptool/fiptool ~/bin
+
+If ~/bin did not exist previously you may need to logout/login so that it is
+included in PATH.
+
+
 Running tests
 -------------
 
@@ -14,26 +42,35 @@ To run most tests on sandbox, type this::
 
     make check
 
-in the U-Boot directory. Note that only the pytest suite is run using this
-command.
+in the U-Boot directory. This runs the pytest suite on various configs of
+sandbox. It also runs self tests on binman, u_boot_pylib, buildman, fdt and
+dtoc. Code coverage tests are also run on binman, fdt and dtoc.
 
-Some tests take ages to run and are marked with @pytest.mark.slow. To run just
-the quick ones, type this::
+Some tests take longer to run and are marked with @pytest.mark.slow. To run
+the tests but excluding these marked slow ones, type this::
 
     make qcheck
 
-It is also possible to run just the tests for tools (binman, buildman, etc.).
-Such tests are included with those tools, i.e. no actual U-Boot unit tests are
-run. Type this::
+It is also possible to run the tests for tools (binman, buildman, etc.). This
+does exclude the main pytest suite run on sandbox but does run the quicker
+ones. Type this::
 
     make tcheck
 
-You can also run a selection of tests in parallel with::
+You can also run a selection of tests in parallel, but not including the code
+coverage tests, with::
 
     make pcheck
 
-All of the above use the test/run script with a paremeter to select which tests
+All of the above use the test/run script with a parameter to select which tests
 are run. See :doc:`pytest/usage` for more information.
+
+As the tests are run on various configs of sandbox the unit tests will be
+testing mostly core U-Boot code and the few drivers used by sandbox. These
+tests will not be testing your platform code and probably none of the drivers.
+
+For testing your platform code and drivers please see the section on "Testing
+real hardware" in :doc:`pytest/usage`
 
 
 Sandbox

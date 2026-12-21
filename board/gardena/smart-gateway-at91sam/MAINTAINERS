@@ -1,5 +1,5 @@
 GARDENA_SMART_GATEWAY_AT91SAM BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/gardena/smart-gateway-at91sam/
 F:	include/configs/gardena-smart-gateway-at91sam.h

@@ -45,9 +45,12 @@ efi_status_t efi_initialize_system_table_pointer(void)
 
 	systab_pointer->signature = EFI_SYSTEM_TABLE_SIGNATURE;
 	systab_pointer->efi_system_table_base = (uintptr_t)&systab;
+	/* Don't include trailing padding bytes in CRC32. */
 	systab_pointer->crc32 = crc32(0,
 				      (const unsigned char *)systab_pointer,
-				      sizeof(struct efi_system_table_pointer));
+				      offsetof(struct efi_system_table_pointer,
+					       crc32) +
+				      sizeof(systab_pointer->crc32));
 
 	return EFI_SUCCESS;
 }

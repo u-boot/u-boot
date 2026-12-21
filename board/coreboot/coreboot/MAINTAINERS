@@ -1,15 +1,16 @@
 COREBOOT BOARD
-M:	Simon Glass <sjg@chromium.org>
+M:	Alper Nebi Yasak <alpernebiyasak@gmail.com>
 S:	Maintained
 F:	board/coreboot/
 F:	configs/coreboot_defconfig
 
 COREBOOT64 BOARD
-M:	Simon Glass <sjg@chromium.org>
+M:	Alper Nebi Yasak <alpernebiyasak@gmail.com>
 S:	Maintained
 F:	configs/coreboot64_defconfig
 
 COREBOOT64 NO SPL
 M:	Jeremy Compostella <jeremy.compostella@intel.com>
+M:	Alper Nebi Yasak <alpernebiyasak@gmail.com>
 S:	Maintained
 F:	configs/coreboot64-no-spl_defconfig

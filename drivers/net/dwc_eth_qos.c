@@ -1425,7 +1425,7 @@ static fdt_addr_t eqos_get_base_addr_common(struct udevice *dev, fdt_addr_t addr
 	struct eqos_priv *eqos = dev_get_priv(dev);
 
 	if (addr == FDT_ADDR_T_NONE) {
-#if CONFIG_IS_ENABLED(FDT_64BIT)
+#if IS_ENABLED(CONFIG_FDT_64BIT)
 		dev_err(dev, "addr=0x%llx is invalid.\n", addr);
 #else
 		dev_err(dev, "addr=0x%x is invalid.\n", addr);
@@ -1504,6 +1504,7 @@ static int eqos_probe(struct udevice *dev)
 			ret = -ENOMEM;
 			goto err_stop_clks;
 		}
+		eqos->mii_owner = true;
 		eqos->mii->read = eqos_mdio_read;
 		eqos->mii->write = eqos_mdio_write;
 		eqos->mii->priv = eqos;
@@ -1542,8 +1543,10 @@ static int eqos_remove(struct udevice *dev)
 
 	debug("%s(dev=%p):\n", __func__, dev);
 
-	mdio_unregister(eqos->mii);
-	mdio_free(eqos->mii);
+	if (eqos->mii_owner) {
+		mdio_unregister(eqos->mii);
+		mdio_free(eqos->mii);
+	}
 	eqos->config->ops->eqos_stop_clks(dev);
 	eqos->config->ops->eqos_remove_resources(dev);
 

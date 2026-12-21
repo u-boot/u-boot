@@ -410,6 +410,8 @@ static int yt8531_parse_status(struct phy_device *phydev)
 	case YTPHY_SPEED_10M:
 		speed = SPEED_10;
 		break;
+	default:
+		return -EINVAL;
 	}
 
 	phydev->speed = speed;
@@ -1168,9 +1170,13 @@ static int yt8521s_config(struct phy_device *phydev)
 	if (ret < 0)
 		return ret;
 
-	ret = ytphy_rgmii_clk_delay_config(phydev);
-	if (ret < 0)
-		return ret;
+	if (phy_interface_is_rgmii(phydev)) {
+		ret = ytphy_rgmii_clk_delay_config(phydev);
+		if (ret < 0)
+			return ret;
+	} else if (phydev->interface != PHY_INTERFACE_MODE_SGMII) {
+		return -EOPNOTSUPP;
+	}
 
 	if (priv->flag & AUTO_SLEEP_DISABLED) {
 		/* disable auto sleep */
@@ -1233,9 +1239,13 @@ static int yt8531s_config(struct phy_device *phydev)
 	if (ret < 0)
 		return ret;
 
-	ret = ytphy_rgmii_clk_delay_config(phydev);
-	if (ret < 0)
-		return ret;
+	if (phy_interface_is_rgmii(phydev)) {
+		ret = ytphy_rgmii_clk_delay_config(phydev);
+		if (ret < 0)
+			return ret;
+	} else if (phydev->interface != PHY_INTERFACE_MODE_SGMII) {
+		return -EOPNOTSUPP;
+	}
 
 	if (priv->flag & AUTO_SLEEP_DISABLED) {
 		/* disable auto sleep */

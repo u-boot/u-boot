@@ -1,5 +1,5 @@
 LINKIT_SMART_7688 BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/seeed/linkit-smart-7688
 F:	include/configs/linkit-smart-7688.h

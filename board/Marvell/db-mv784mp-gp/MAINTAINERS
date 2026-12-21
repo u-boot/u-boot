@@ -1,5 +1,5 @@
 DB_MV784MP_GP BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/Marvell/db-mv784mp-gp/
 F:	include/configs/db-mv784mp-gp.h

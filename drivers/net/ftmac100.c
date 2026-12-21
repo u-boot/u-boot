@@ -29,9 +29,16 @@ DECLARE_GLOBAL_DATA_PTR;
 /* Timeout for a mdio read/write operation */
 #define FTMAC100_MDIO_TIMEOUT_USEC     10000
 
+/*
+ * The MAC reads the next descriptor before it writes back the status of
+ * the current frame, so a ring of one sends every frame twice.
+ */
+#define FTMAC100_TX_DESC_NUM	2
+
 struct ftmac100_data {
-	struct ftmac100_txdes txdes[1];
+	struct ftmac100_txdes txdes[FTMAC100_TX_DESC_NUM];
 	struct ftmac100_rxdes rxdes[PKTBUFSRX];
+	int tx_index;
 	int rx_index;
 	const char *name;
 	struct ftmac100 *ftmac100;
@@ -107,9 +114,12 @@ static int _ftmac100_init(struct ftmac100_data *priv, unsigned char enetaddr[6])
 
 	/* initialize descriptors */
 
+	priv->tx_index = 0;
 	priv->rx_index = 0;
 
-	txdes[0].txdes1			= FTMAC100_TXDES1_EDOTR;
+	/* A send that timed out before the reset can leave a descriptor owned */
+	memset(txdes, 0, sizeof(*txdes) * FTMAC100_TX_DESC_NUM);
+	txdes[FTMAC100_TX_DESC_NUM - 1].txdes1 = FTMAC100_TXDES1_EDOTR;
 	rxdes[PKTBUFSRX - 1].rxdes1	= FTMAC100_RXDES1_EDORR;
 
 	for (i = 0; i < PKTBUFSRX; i++) {
@@ -154,6 +164,8 @@ static int _ftmac100_free_pkt(struct ftmac100_data *priv)
 {
 	struct ftmac100_rxdes *curr_des;
 	curr_des = &priv->rxdes[priv->rx_index];
+	/* Finish all accesses to the buffer before giving it back to the MAC */
+	mb();
 	/* release buffer to DMA */
 	curr_des->rxdes0 |= FTMAC100_RXDES0_RXDMA_OWN;
 	priv->rx_index = (priv->rx_index + 1) % PKTBUFSRX;
@@ -172,11 +184,19 @@ static int __ftmac100_recv(struct ftmac100_data *priv)
 	if (curr_des->rxdes0 & FTMAC100_RXDES0_RXDMA_OWN)
 		return 0;
 
+	/* Read the frame only after the MAC has given the descriptor back */
+	rmb();
+
 	if (curr_des->rxdes0 & (FTMAC100_RXDES0_RX_ERR |
 				FTMAC100_RXDES0_CRC_ERR |
 				FTMAC100_RXDES0_FTL |
 				FTMAC100_RXDES0_RUNT |
 				FTMAC100_RXDES0_RX_ODD_NB)) {
+		/*
+		 * Nobody else gives this descriptor back to the MAC, and the
+		 * ring stops at a descriptor that the MAC does not own.
+		 */
+		_ftmac100_free_pkt(priv);
 		return 0;
 	}
 
@@ -194,12 +214,12 @@ static int __ftmac100_recv(struct ftmac100_data *priv)
 static int _ftmac100_send(struct ftmac100_data *priv, void *packet, int length)
 {
 	struct ftmac100 *ftmac100 = priv->ftmac100;
-	struct ftmac100_txdes *curr_des = priv->txdes;
+	struct ftmac100_txdes *curr_des = &priv->txdes[priv->tx_index];
 	ulong start;
 
 	if (curr_des->txdes0 & FTMAC100_TXDES0_TXDMA_OWN) {
 		debug ("%s(): no TX descriptor available\n", __func__);
-		return -1;
+		return -EBUSY;
 	}
 
 	debug ("%s(%lx, %x)\n", __func__, (unsigned long)packet, length);
@@ -216,7 +236,15 @@ static int _ftmac100_send(struct ftmac100_data *priv, void *packet, int length)
 			    FTMAC100_TXDES1_LTS |
 			    FTMAC100_TXDES1_TXBUF_SIZE (length);
 
+	/*
+	 * The MAC can read this descriptor before the poll demand below, so
+	 * it must see the buffer and the size before the owner bit.
+	 */
+	wmb();
 	curr_des->txdes0 = FTMAC100_TXDES0_TXDMA_OWN;
+
+	/* The MAC goes round the ring in order, also after a timeout */
+	priv->tx_index = (priv->tx_index + 1) % FTMAC100_TX_DESC_NUM;
 
 	/* start transmit */
 
@@ -228,7 +256,7 @@ static int _ftmac100_send(struct ftmac100_data *priv, void *packet, int length)
 	while (curr_des->txdes0 & FTMAC100_TXDES0_TXDMA_OWN) {
 		if (get_timer(start) >= 5) {
 			debug ("%s(): timed out\n", __func__);
-			return -1;
+			return -ETIMEDOUT;
 		}
 	}
 
@@ -254,9 +282,8 @@ static void ftmac100_stop(struct udevice *dev)
 static int ftmac100_send(struct udevice *dev, void *packet, int length)
 {
 	struct ftmac100_data *priv = dev_get_priv(dev);
-	int ret;
-	ret = _ftmac100_send(priv , packet , length);
-	return ret ? 0 : -ETIMEDOUT;
+
+	return _ftmac100_send(priv, packet, length);
 }
 
 static int ftmac100_recv(struct udevice *dev, int flags, uchar **packetp)

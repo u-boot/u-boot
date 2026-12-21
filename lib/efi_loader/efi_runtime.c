@@ -837,8 +837,7 @@ static efi_status_t EFIAPI efi_set_virtual_address_map(
 			uint32_t descriptor_version,
 			struct efi_mem_desc *virtmap)
 {
-	efi_uintn_t n = memory_map_size / descriptor_size;
-	efi_uintn_t i;
+	efi_uintn_t n, i;
 	efi_status_t ret = EFI_INVALID_PARAMETER;
 	int rt_code_sections = 0;
 	struct efi_event *event;
@@ -852,6 +851,7 @@ static efi_status_t EFIAPI efi_set_virtual_address_map(
 
 	efi_virtmap = virtmap;
 	efi_descriptor_size = descriptor_size;
+	n = memory_map_size / descriptor_size;
 	efi_descriptor_count = n;
 
 	/*

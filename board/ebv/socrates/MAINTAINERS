@@ -1,5 +1,5 @@
 SOCRATES BOARD
-M:	Stefan Roese <sr@denx.de>
+M:	Stefan Roese <stefan.roese@mailbox.org>
 S:	Maintained
 F:	board/ebv/socrates/
 F:	include/configs/socfpga_socrates.h
