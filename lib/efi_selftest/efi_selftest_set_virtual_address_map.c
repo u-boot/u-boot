@@ -176,6 +176,15 @@ static int execute(void)
 {
 	efi_status_t ret;
 
+	/* Try with a zero descriptor size. */
+	ret = st_runtime->set_virtual_address_map(map_size, 0, desc_version,
+						  memory_map);
+	if (ret != EFI_INVALID_PARAMETER) {
+		efi_st_error("SetVirtualAddressMap returned %u\n",
+			     (unsigned int)ret);
+		return EFI_ST_FAILURE;
+	}
+
 	ret = st_runtime->set_virtual_address_map(map_size, desc_size,
 						  desc_version, memory_map);
 	if (ret != EFI_SUCCESS) {
