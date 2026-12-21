@@ -15,6 +15,7 @@
 #include <time.h>
 #include <dm/device-internal.h>
 #include <linux/compat.h>
+#include <linux/time.h>
 #include "nvme.h"
 
 #define NVME_Q_DEPTH		2
@@ -23,8 +24,8 @@
 #define NVME_CQ_SIZE(depth)	(depth * sizeof(struct nvme_completion))
 #define NVME_CQ_ALLOCATION	ALIGN(NVME_CQ_SIZE(NVME_Q_DEPTH), \
 				      ARCH_DMA_MINALIGN)
-#define ADMIN_TIMEOUT		60
-#define IO_TIMEOUT		30
+#define ADMIN_TIMEOUT		60	/* seconds */
+#define IO_TIMEOUT		30	/* seconds */
 #define MAX_PRP_POOL		512
 
 /**
@@ -182,16 +183,24 @@ static void nvme_submit_cmd(struct nvme_queue *nvmeq, struct nvme_command *cmd)
 	nvmeq->sq_tail = tail;
 }
 
+/* Hand the completion queue entry at the head back to the controller */
+static void nvme_consume_cqe(struct nvme_queue *nvmeq)
+{
+	if (++nvmeq->cq_head == nvmeq->q_depth) {
+		nvmeq->cq_head = 0;
+		nvmeq->cq_phase = !nvmeq->cq_phase;
+	}
+	writel(nvmeq->cq_head, nvmeq->q_db + nvmeq->dev->db_stride);
+}
+
 static int nvme_submit_sync_cmd(struct nvme_queue *nvmeq,
 				struct nvme_command *cmd,
 				u32 *result, unsigned timeout)
 {
 	struct nvme_ops *ops;
-	u16 head = nvmeq->cq_head;
-	u16 phase = nvmeq->cq_phase;
 	u16 status;
 	ulong start_time;
-	ulong timeout_us = timeout * 100000;
+	ulong timeout_us = timeout * USEC_PER_SEC;
 
 	cmd->common.command_id = nvme_get_cmd_id();
 	nvme_submit_cmd(nvmeq, cmd);
@@ -199,8 +208,8 @@ static int nvme_submit_sync_cmd(struct nvme_queue *nvmeq,
 	start_time = timer_get_us();
 
 	for (;;) {
-		status = nvme_read_completion_status(nvmeq, head);
-		if ((status & 0x01) == phase)
+		status = nvme_read_completion_status(nvmeq, nvmeq->cq_head);
+		if ((status & 0x01) == nvmeq->cq_phase)
 			break;
 		if (timeout_us > 0 && (timer_get_us() - start_time)
 		    >= timeout_us) {
@@ -216,29 +225,17 @@ static int nvme_submit_sync_cmd(struct nvme_queue *nvmeq,
 	status >>= 1;
 	if (status) {
 		printf("ERROR: status = %x, phase = %d, head = %d\n",
-		       status, phase, head);
+		       status, nvmeq->cq_phase, nvmeq->cq_head);
 		status = 0;
-		if (++head == nvmeq->q_depth) {
-			head = 0;
-			phase = !phase;
-		}
-		writel(head, nvmeq->q_db + nvmeq->dev->db_stride);
-		nvmeq->cq_head = head;
-		nvmeq->cq_phase = phase;
+		nvme_consume_cqe(nvmeq);
 
 		return -EIO;
 	}
 
 	if (result)
-		*result = readl(&(nvmeq->cqes[head].result));
+		*result = readl(&nvmeq->cqes[nvmeq->cq_head].result);
 
-	if (++head == nvmeq->q_depth) {
-		head = 0;
-		phase = !phase;
-	}
-	writel(head, nvmeq->q_db + nvmeq->dev->db_stride);
-	nvmeq->cq_head = head;
-	nvmeq->cq_phase = phase;
+	nvme_consume_cqe(nvmeq);
 
 	return status;
 }
