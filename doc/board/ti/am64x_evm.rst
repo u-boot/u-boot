@@ -199,6 +199,10 @@ https://www.ti.com/lit/pdf/spruim2 under the `Boot Mode Pins` section.
      - 11011100
      - 00000000
 
+   * - PCIe
+     - 11010110
+     - 00000000
+
 .. note ::
 
   For SW2 and SW3, the switch state in the "ON" position = 1.
@@ -227,6 +231,89 @@ https://www.ti.com/lit/pdf/spruim2 under the `Boot Mode Pins` section.
 
   For SW2 and SW3, the switch state in the "ON" position = 1.
   Boot bits on SK is reversed bits to the bootmode signals
+
+PCIe Boot
+---------
+
+The AM64x SoC supports booting over PCIe, allowing the device to function
+as a PCIe endpoint and receive boot loader images from a PCIe Root Complex.
+
+Hardware Setup
+^^^^^^^^^^^^^^
+
+To boot the AM64x EVM via PCIe, the following hardware setup is required:
+
+1. Configure the boot mode switches on AM64x-EVM for PCIe boot:
+
+   .. code-block:: text
+
+      SW3: 00000000
+      SW2: 11010110
+
+2. Connect the AM64x-EVM (endpoint) to a PCIe Root Complex (e.g., x86 host)
+   using a PCIe cable. Both boards should be powered off before making the
+   connection.
+
+Endpoint Configuration
+^^^^^^^^^^^^^^^^^^^^^^
+
+The following configuration options are enabled by default in
+``am64x_evm_r5_defconfig`` and ``am64x_evm_a53_defconfig``:
+
+- ``CONFIG_SPL_PCI_DFU_BAR_SIZE``: Size of the PCIe BAR for DFU/boot image download
+- ``CONFIG_SPL_PCI_DFU_VENDOR_ID``: PCIe vendor ID advertised by the endpoint
+- ``CONFIG_SPL_PCI_DFU_DEVICE_ID``: PCIe device ID advertised by the endpoint
+- ``CONFIG_SPL_PCI_DFU_BOOT_PHASE``: Current boot phase indicator for Root Complex
+
+By default, PCIe Root Complex mode is enabled in the device tree. For PCIe Boot,
+build the Bootloaders with the following content added to ``k3-am642-evm-u-boot.dtsi``:
+
+.. code-block:: devicetree
+
+   &serdes_refclk {
+           bootph-all;
+   };
+
+   &serdes0_pcie_link {
+           bootph-all;
+   };
+
+   &serdes_ln_ctrl {
+           bootph-all;
+   };
+
+   &pcie0_ctrl {
+           bootph-all;
+   };
+
+   &pcie0_rc {
+           status = "disabled";
+   };
+
+   &cbass_main {
+           pcie0_ep: pcie-ep@f102000 {
+                   compatible = "ti,am64-pcie-ep", "ti,j721e-pcie-ep";
+                   reg = <0x00 0x0f102000 0x00 0x1000>,
+                         <0x00 0x0f100000 0x00 0x400>,
+                         <0x00 0x0d000000 0x00 0x00800000>,
+                         <0x00 0x68000000 0x00 0x08000000>;
+                   reg-names = "intd_cfg", "user_cfg", "reg", "mem";
+                   interrupt-names = "link_state";
+                   interrupts = <GIC_SPI 203 IRQ_TYPE_EDGE_RISING>;
+                   max-link-speed = <2>;
+                   num-lanes = <1>;
+                   power-domains = <&k3_pds 114 TI_SCI_PD_EXCLUSIVE>;
+                   clocks = <&k3_clks 114 0>;
+                   clock-names = "fck";
+                   max-functions = /bits/ 8 <1>;
+                   phys = <&serdes0_pcie_link>;
+                   phy-names = "pcie-phy";
+                   bootph-all;
+                   ti,syscon-pcie-ctrl = <&pcie0_ctrl 0x0>;
+           };
+   };
+
+.. include::  ./k3-pcie-boot-common.rst
 
 Debugging U-Boot
 ----------------
