@@ -30,9 +30,12 @@
 static const char *const virtio_drv_name[VIRTIO_ID_MAX_NUM] = {
 	[VIRTIO_ID_NET]		= VIRTIO_NET_DRV_NAME,
 	[VIRTIO_ID_BLOCK]	= VIRTIO_BLK_DRV_NAME,
+	[VIRTIO_ID_CONSOLE]	= VIRTIO_CONSOLE_DRV_NAME,
 	[VIRTIO_ID_RNG]		= VIRTIO_RNG_DRV_NAME,
 	[VIRTIO_ID_9P]		= VIRTIO_9P_DRV_NAME,
 	[VIRTIO_ID_CLOCK]	= VIRTIO_RTC_DRV_NAME,
+	[VIRTIO_ID_INPUT]	= VIRTIO_INPUT_DRV_NAME,
+	[VIRTIO_ID_PMEM]	= VIRTIO_PMEM_DRV_NAME,
 };
 
 int virtio_get_config(struct udevice *vdev, unsigned int offset,
@@ -265,7 +268,8 @@ static int virtio_uclass_post_probe(struct udevice *udev)
 	}
 	device_set_name_alloced(vdev);
 
-	if (uc_priv->device == VIRTIO_ID_BLOCK && !IS_ENABLED(CONFIG_SANDBOX)) {
+	if ((uc_priv->device == VIRTIO_ID_BLOCK ||
+	     uc_priv->device == VIRTIO_ID_PMEM) && !IS_ENABLED(CONFIG_SANDBOX)) {
 		ret = bootdev_setup_for_sibling_blk(vdev, "virtio_bootdev");
 		if (ret)
 			return log_msg_ret("bootdev", ret);

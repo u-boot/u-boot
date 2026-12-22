@@ -30,16 +30,22 @@
 
 #define VIRTIO_ID_NET		1 /* virtio net */
 #define VIRTIO_ID_BLOCK		2 /* virtio block */
+#define VIRTIO_ID_CONSOLE	3 /* virtio console */
 #define VIRTIO_ID_RNG		4 /* virtio rng */
 #define VIRTIO_ID_9P		9 /* virtio 9p */
 #define VIRTIO_ID_CLOCK		17 /* virtio clock/timer (rtc) */
-#define VIRTIO_ID_MAX_NUM	18
+#define VIRTIO_ID_INPUT		18 /* virtio input */
+#define VIRTIO_ID_PMEM		27 /* virtio pmem */
+#define VIRTIO_ID_MAX_NUM	28
 
 #define VIRTIO_NET_DRV_NAME	"virtio-net"
 #define VIRTIO_BLK_DRV_NAME	"virtio-blk"
+#define VIRTIO_CONSOLE_DRV_NAME	"virtio-console"
 #define VIRTIO_RNG_DRV_NAME	"virtio-rng"
 #define VIRTIO_9P_DRV_NAME	"virtio-9p"
 #define VIRTIO_RTC_DRV_NAME	"virtio-rtc"
+#define VIRTIO_INPUT_DRV_NAME	"virtio-input"
+#define VIRTIO_PMEM_DRV_NAME	"virtio-pmem"
 
 /* Feature bits for virtio 9P */
 #define VIRTIO_9P_MOUNT_TAG	0
