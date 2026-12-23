@@ -129,18 +129,6 @@ static int env_flash_save(void)
 	ulong	up_data = 0;
 #endif
 
-	debug("Protect off %08lX ... %08lX\n", old_addr, old_end);
-
-	rc = flash_sect_protect(0, old_addr, old_end);
-	if (rc)
-		goto done;
-
-	debug("Protect off %08lX ... %08lX\n", addr, end);
-
-	rc = flash_sect_protect(0, addr, end);
-	if (rc)
-		goto done;
-
 	rc = env_export(&env_new);
 	if (rc)
 		return rc;
@@ -154,8 +142,7 @@ static int env_flash_save(void)
 		if (saved_data == NULL) {
 			printf("Unable to save the rest of sector (%ld)\n",
 				up_data);
-			rc = -ENOMEM;
-			goto done;
+			return -ENOMEM;
 		}
 		memcpy(saved_data,
 			(void *)(addr + CONFIG_ENV_SIZE),
@@ -165,6 +152,19 @@ static int env_flash_save(void)
 			up_data, saved_data);
 	}
 #endif
+
+	debug("Protect off %08lX ... %08lX\n", old_addr, old_end);
+
+	rc = flash_sect_protect(0, old_addr, old_end);
+	if (rc)
+		goto done;
+
+	debug("Protect off %08lX ... %08lX\n", addr, end);
+
+	rc = flash_sect_protect(0, addr, end);
+	if (rc)
+		goto done;
+
 	puts("Erasing Flash...");
 	debug(" %08lX ... %08lX ...", addr, end);
 
@@ -291,7 +291,13 @@ static int env_flash_save(void)
 	char	*saved_data = NULL;
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	ulong	up_data = 0;
+#endif
 
+	rc = env_export(&env_new);
+	if (rc)
+		return rc;
+
+#if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	up_data = end + 1 - (addr + CONFIG_ENV_SIZE);
 	debug("Data to save 0x%lx\n", up_data);
 	if (up_data) {
@@ -299,8 +305,7 @@ static int env_flash_save(void)
 		if (saved_data == NULL) {
 			printf("Unable to save the rest of sector (%ld)\n",
 				up_data);
-			rc = -ENOMEM;
-			goto done;
+			return -ENOMEM;
 		}
 		memcpy(saved_data,
 			(void *)(addr + CONFIG_ENV_SIZE), up_data);
@@ -314,10 +319,6 @@ static int env_flash_save(void)
 	debug("Protect off %08lX ... %08lX\n", addr, end);
 
 	rc = flash_sect_protect(0, addr, end);
-	if (rc)
-		goto done;
-
-	rc = env_export(&env_new);
 	if (rc)
 		goto done;
 
