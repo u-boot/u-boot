@@ -72,6 +72,7 @@ static void reset_info(struct image_sign_info *info)
 	info->keydir = keydir;
 	info->keyname = keyname;
 	info->name = algo_name;
+	info->required_keynode = -1;
 	info->require_keys = require_keys;
 	info->crypto = image_get_crypto_algo(algo_name);
 
