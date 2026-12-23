@@ -54,17 +54,11 @@ static env_t *env_ptr = (env_t *)CONFIG_ENV_ADDR;
 #endif
 
 #ifdef CONFIG_ENV_ADDR_REDUND
+/* CONFIG_ENV_ADDR is supposed to be on sector boundary */
 static __maybe_unused env_t *flash_addr = (env_t *)CONFIG_ENV_ADDR;
 
-/* CONFIG_ENV_ADDR is supposed to be on sector boundary */
-static ulong __maybe_unused end_addr =
-		CONFIG_ENV_ADDR + CONFIG_ENV_SECT_SIZE - 1;
-
-static env_t __maybe_unused *flash_addr_new = (env_t *)CONFIG_ENV_ADDR_REDUND;
-
 /* CONFIG_ENV_ADDR_REDUND is supposed to be on sector boundary */
-static ulong __maybe_unused end_addr_new =
-		CONFIG_ENV_ADDR_REDUND + CONFIG_ENV_SECT_SIZE - 1;
+static env_t __maybe_unused *flash_addr_new = (env_t *)CONFIG_ENV_ADDR_REDUND;
 
 #ifdef INITENV
 static int env_flash_init(void)
@@ -123,6 +117,10 @@ static int env_flash_init(void)
 #ifdef CMD_SAVEENV
 static int env_flash_save(void)
 {
+	ulong	addr = (ulong)flash_addr_new;
+	ulong	end = addr + CONFIG_ENV_SECT_SIZE - 1;
+	ulong	old_addr = (ulong)flash_addr;
+	ulong	old_end = old_addr + CONFIG_ENV_SECT_SIZE - 1;
 	env_t	env_new;
 	char	*saved_data = NULL;
 	char	flag = ENV_REDUND_OBSOLETE, new_flag = ENV_REDUND_ACTIVE;
@@ -131,15 +129,14 @@ static int env_flash_save(void)
 	ulong	up_data = 0;
 #endif
 
-	debug("Protect off %08lX ... %08lX\n", (ulong)flash_addr, end_addr);
+	debug("Protect off %08lX ... %08lX\n", old_addr, old_end);
 
-	if (flash_sect_protect(0, (ulong)flash_addr, end_addr))
+	if (flash_sect_protect(0, old_addr, old_end))
 		goto done;
 
-	debug("Protect off %08lX ... %08lX\n",
-		(ulong)flash_addr_new, end_addr_new);
+	debug("Protect off %08lX ... %08lX\n", addr, end);
 
-	if (flash_sect_protect(0, (ulong)flash_addr_new, end_addr_new))
+	if (flash_sect_protect(0, addr, end))
 		goto done;
 
 	rc = env_export(&env_new);
@@ -148,7 +145,7 @@ static int env_flash_save(void)
 	env_new.flags	= new_flag;
 
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
-	up_data = end_addr_new + 1 - ((long)flash_addr_new + CONFIG_ENV_SIZE);
+	up_data = end + 1 - (addr + CONFIG_ENV_SIZE);
 	debug("Data to save 0x%lX\n", up_data);
 	if (up_data) {
 		saved_data = malloc(up_data);
@@ -158,25 +155,24 @@ static int env_flash_save(void)
 			goto done;
 		}
 		memcpy(saved_data,
-			(void *)((long)flash_addr_new + CONFIG_ENV_SIZE),
+			(void *)(addr + CONFIG_ENV_SIZE),
 			up_data);
 		debug("Data (start 0x%lX, len 0x%lX) saved at 0x%p\n",
-			(long)flash_addr_new + CONFIG_ENV_SIZE,
+			addr + CONFIG_ENV_SIZE,
 			up_data, saved_data);
 	}
 #endif
 	puts("Erasing Flash...");
-	debug(" %08lX ... %08lX ...", (ulong)flash_addr_new, end_addr_new);
+	debug(" %08lX ... %08lX ...", addr, end);
 
-	if (flash_sect_erase((ulong)flash_addr_new, end_addr_new))
+	if (flash_sect_erase(addr, end))
 		goto done;
 
 	puts("Writing to Flash... ");
 	debug(" %08lX ... %08lX ...",
 		(ulong)&(flash_addr_new->data),
 		sizeof(env_ptr->data) + (ulong)&(flash_addr_new->data));
-	rc = flash_write((char *)&env_new, (ulong)flash_addr_new,
-			 sizeof(env_new));
+	rc = flash_write((char *)&env_new, addr, sizeof(env_new));
 	if (rc)
 		goto perror;
 
@@ -188,9 +184,9 @@ static int env_flash_save(void)
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	if (up_data) { /* restore the rest of sector */
 		debug("Restoring the rest of data to 0x%lX len 0x%lX\n",
-			(long)flash_addr_new + CONFIG_ENV_SIZE, up_data);
+			addr + CONFIG_ENV_SIZE, up_data);
 		if (flash_write(saved_data,
-				(long)flash_addr_new + CONFIG_ENV_SIZE,
+				addr + CONFIG_ENV_SIZE,
 				up_data))
 			goto perror;
 	}
@@ -199,13 +195,9 @@ static int env_flash_save(void)
 
 	{
 		env_t *etmp = flash_addr;
-		ulong ltmp = end_addr;
 
 		flash_addr = flash_addr_new;
 		flash_addr_new = etmp;
-
-		end_addr = end_addr_new;
-		end_addr_new = ltmp;
 	}
 
 	rc = 0;
@@ -215,8 +207,8 @@ perror:
 done:
 	free(saved_data);
 	/* try to re-protect */
-	flash_sect_protect(1, (ulong)flash_addr, end_addr);
-	flash_sect_protect(1, (ulong)flash_addr_new, end_addr_new);
+	flash_sect_protect(1, old_addr, old_end);
+	flash_sect_protect(1, addr, end);
 
 	return rc;
 }
@@ -227,13 +219,9 @@ static int env_flash_load(void)
 {
 	if (gd->env_addr != (ulong)&(flash_addr->data)) {
 		env_t *etmp = flash_addr;
-		ulong ltmp = end_addr;
 
 		flash_addr = flash_addr_new;
 		flash_addr_new = etmp;
-
-		end_addr = end_addr_new;
-		end_addr_new = ltmp;
 	}
 
 	if (flash_addr_new->flags != ENV_REDUND_OBSOLETE &&
@@ -241,11 +229,13 @@ static int env_flash_load(void)
 		char flag = ENV_REDUND_OBSOLETE;
 
 		gd->env_valid = ENV_REDUND;
-		flash_sect_protect(0, (ulong)flash_addr_new, end_addr_new);
+		flash_sect_protect(0, (ulong)flash_addr_new,
+				   (ulong)flash_addr_new + CONFIG_ENV_SECT_SIZE - 1);
 		flash_write(&flag,
 			    (ulong)&(flash_addr_new->flags),
 			    sizeof(flash_addr_new->flags));
-		flash_sect_protect(1, (ulong)flash_addr_new, end_addr_new);
+		flash_sect_protect(1, (ulong)flash_addr_new,
+				   (ulong)flash_addr_new + CONFIG_ENV_SECT_SIZE - 1);
 	}
 
 	if (flash_addr->flags != ENV_REDUND_ACTIVE &&
@@ -253,11 +243,13 @@ static int env_flash_load(void)
 		char flag = ENV_REDUND_ACTIVE;
 
 		gd->env_valid = ENV_REDUND;
-		flash_sect_protect(0, (ulong)flash_addr, end_addr);
+		flash_sect_protect(0, (ulong)flash_addr,
+				   (ulong)flash_addr + CONFIG_ENV_SECT_SIZE - 1);
 		flash_write(&flag,
 			    (ulong)&(flash_addr->flags),
 			    sizeof(flash_addr->flags));
-		flash_sect_protect(1, (ulong)flash_addr, end_addr);
+		flash_sect_protect(1, (ulong)flash_addr,
+				   (ulong)flash_addr + CONFIG_ENV_SECT_SIZE - 1);
 	}
 
 	if (gd->env_valid == ENV_REDUND)
