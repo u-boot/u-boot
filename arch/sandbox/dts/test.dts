@@ -1671,6 +1671,13 @@
 		sandbox,filepath = "scsi.img";
 	};
 
+	/* This is used for the large-disk SCSI test */
+	scsi-large {
+		status = "disabled";
+		compatible = "sandbox,scsi";
+		sandbox,filepath = "scsi-large.img";
+	};
+
 	sound {
 		compatible = "sandbox,sound";
 		cpu {
