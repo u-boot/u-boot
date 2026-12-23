@@ -49,13 +49,23 @@ static int sandbox_scsi_exec(struct udevice *dev, struct scsi_cmd *req)
 	} else if (ret == SCSI_EMUL_DO_READ && priv->fd != -1) {
 		long bytes_read;
 
-		log_debug("read %x %x\n", info->seek_block, info->read_len);
+		log_debug("read %llx %x\n", info->seek_block, info->read_len);
 		os_lseek(priv->fd, info->seek_block * info->block_size,
 			 OS_SEEK_SET);
 		bytes_read = os_read(priv->fd, req->pdata, info->buff_used);
 		if (bytes_read < 0)
 			return bytes_read;
 		if (bytes_read != info->buff_used)
+			return -EIO;
+	} else if (ret == SCSI_EMUL_DO_WRITE && priv->fd != -1) {
+		long bytes_written;
+
+		log_debug("write %llx %x\n", info->seek_block, info->write_len);
+		if (os_lseek(priv->fd, info->seek_block * info->block_size,
+			     OS_SEEK_SET) < 0)
+			return -EIO;
+		bytes_written = os_write(priv->fd, req->pdata, info->buff_used);
+		if (bytes_written != info->buff_used)
 			return -EIO;
 	} else if (!ret) {
 		req->pdata = info->buff;
@@ -104,7 +114,9 @@ static int sandbox_scsi_probe(struct udevice *dev)
 	info->block_size = SANDBOX_SCSI_BLOCK_LEN;
 
 	if (priv->pathname) {
-		priv->fd = os_open(priv->pathname, OS_O_RDONLY);
+		priv->fd = os_open(priv->pathname, OS_O_RDWR);
+		if (priv->fd == -1)
+			priv->fd = os_open(priv->pathname, OS_O_RDONLY);
 		if (priv->fd != -1) {
 			ret = os_get_filesize(priv->pathname, &info->file_size);
 			if (ret)
@@ -123,6 +135,8 @@ static int sandbox_scsi_remove(struct udevice *dev)
 	struct sandbox_scsi_priv *priv = dev_get_priv(dev);
 	struct scsi_emul_info *info = &priv->eminfo;
 
+	if (priv->fd != -1)
+		os_close(priv->fd);
 	free(info->buff);
 
 	return 0;
