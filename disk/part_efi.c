@@ -380,7 +380,8 @@ static int set_protective_mbr(struct blk_desc *desc)
 	p_mbr->signature = cpu_to_le16(MSDOS_MBR_SIGNATURE);
 	p_mbr->partition_record[0].sys_ind = EFI_PMBR_OSTYPE_EFI_GPT;
 	p_mbr->partition_record[0].start_sect = cpu_to_le32(1);
-	p_mbr->partition_record[0].nr_sects = cpu_to_le32((u32)desc->lba - 1);
+	p_mbr->partition_record[0].nr_sects =
+		cpu_to_le32(min_t(u64, desc->lba - 1, U32_MAX));
 
 	/* Write MBR sector to the MMC device */
 	if (blk_dwrite(desc, 0, 1, p_mbr) != 1) {
