@@ -52,13 +52,13 @@ static env_t *env_ptr = &embedded_environment;
 static env_t *env_ptr = (env_t *)CONFIG_ENV_ADDR;
 #endif /* ENV_IS_EMBEDDED */
 #endif
+
+#ifdef CONFIG_ENV_ADDR_REDUND
 static __maybe_unused env_t *flash_addr = (env_t *)CONFIG_ENV_ADDR;
 
 /* CONFIG_ENV_ADDR is supposed to be on sector boundary */
 static ulong __maybe_unused end_addr =
 		CONFIG_ENV_ADDR + CONFIG_ENV_SECT_SIZE - 1;
-
-#ifdef CONFIG_ENV_ADDR_REDUND
 
 static env_t __maybe_unused *flash_addr_new = (env_t *)CONFIG_ENV_ADDR_REDUND;
 
@@ -287,13 +287,15 @@ static int env_flash_init(void)
 #ifdef CMD_SAVEENV
 static int env_flash_save(void)
 {
+	ulong	addr = CONFIG_ENV_ADDR;
+	ulong	end = addr + CONFIG_ENV_SECT_SIZE - 1;
 	env_t	env_new;
 	int	rc = 1;
 	char	*saved_data = NULL;
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	ulong	up_data = 0;
 
-	up_data = end_addr + 1 - ((long)flash_addr + CONFIG_ENV_SIZE);
+	up_data = end + 1 - (addr + CONFIG_ENV_SIZE);
 	debug("Data to save 0x%lx\n", up_data);
 	if (up_data) {
 		saved_data = malloc(up_data);
@@ -303,17 +305,17 @@ static int env_flash_save(void)
 			goto done;
 		}
 		memcpy(saved_data,
-			(void *)((long)flash_addr + CONFIG_ENV_SIZE), up_data);
+			(void *)(addr + CONFIG_ENV_SIZE), up_data);
 		debug("Data (start 0x%lx, len 0x%lx) saved at 0x%lx\n",
-			(ulong)flash_addr + CONFIG_ENV_SIZE,
+			addr + CONFIG_ENV_SIZE,
 			up_data,
 			(ulong)saved_data);
 	}
 #endif	/* CONFIG_ENV_SECT_SIZE */
 
-	debug("Protect off %08lX ... %08lX\n", (ulong)flash_addr, end_addr);
+	debug("Protect off %08lX ... %08lX\n", addr, end);
 
-	if (flash_sect_protect(0, (long)flash_addr, end_addr))
+	if (flash_sect_protect(0, addr, end))
 		goto done;
 
 	rc = env_export(&env_new);
@@ -321,20 +323,20 @@ static int env_flash_save(void)
 		goto done;
 
 	puts("Erasing Flash...");
-	if (flash_sect_erase((long)flash_addr, end_addr))
+	if (flash_sect_erase(addr, end))
 		goto done;
 
 	puts("Writing to Flash... ");
-	rc = flash_write((char *)&env_new, (long)flash_addr, CONFIG_ENV_SIZE);
+	rc = flash_write((char *)&env_new, addr, CONFIG_ENV_SIZE);
 	if (rc != 0)
 		goto perror;
 
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	if (up_data) {	/* restore the rest of sector */
 		debug("Restoring the rest of data to 0x%lx len 0x%lx\n",
-			(ulong)flash_addr + CONFIG_ENV_SIZE, up_data);
+			addr + CONFIG_ENV_SIZE, up_data);
 		if (flash_write(saved_data,
-				(long)flash_addr + CONFIG_ENV_SIZE,
+				addr + CONFIG_ENV_SIZE,
 				up_data))
 			goto perror;
 	}
@@ -347,7 +349,7 @@ perror:
 done:
 	free(saved_data);
 	/* try to re-protect */
-	flash_sect_protect(1, (long)flash_addr, end_addr);
+	flash_sect_protect(1, addr, end);
 	return rc;
 }
 #endif /* CMD_SAVEENV */
@@ -355,7 +357,9 @@ done:
 #ifdef LOADENV
 static int env_flash_load(void)
 {
-	return env_import((char *)flash_addr, 1, H_EXTERNAL);
+	const char *flash_addr = (const char *)CONFIG_ENV_ADDR;
+
+	return env_import(flash_addr, 1, H_EXTERNAL);
 }
 #endif /* LOADENV */
 
