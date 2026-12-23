@@ -124,19 +124,21 @@ static int env_flash_save(void)
 	env_t	env_new;
 	char	*saved_data = NULL;
 	char	flag = ENV_REDUND_OBSOLETE, new_flag = ENV_REDUND_ACTIVE;
-	int	rc = 1;
+	int	rc;
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	ulong	up_data = 0;
 #endif
 
 	debug("Protect off %08lX ... %08lX\n", old_addr, old_end);
 
-	if (flash_sect_protect(0, old_addr, old_end))
+	rc = flash_sect_protect(0, old_addr, old_end);
+	if (rc)
 		goto done;
 
 	debug("Protect off %08lX ... %08lX\n", addr, end);
 
-	if (flash_sect_protect(0, addr, end))
+	rc = flash_sect_protect(0, addr, end);
+	if (rc)
 		goto done;
 
 	rc = env_export(&env_new);
@@ -152,6 +154,7 @@ static int env_flash_save(void)
 		if (saved_data == NULL) {
 			printf("Unable to save the rest of sector (%ld)\n",
 				up_data);
+			rc = -ENOMEM;
 			goto done;
 		}
 		memcpy(saved_data,
@@ -165,7 +168,8 @@ static int env_flash_save(void)
 	puts("Erasing Flash...");
 	debug(" %08lX ... %08lX ...", addr, end);
 
-	if (flash_sect_erase(addr, end))
+	rc = flash_sect_erase(addr, end);
+	if (rc)
 		goto done;
 
 	puts("Writing to Flash... ");
@@ -185,9 +189,10 @@ static int env_flash_save(void)
 	if (up_data) { /* restore the rest of sector */
 		debug("Restoring the rest of data to 0x%lX len 0x%lX\n",
 			addr + CONFIG_ENV_SIZE, up_data);
-		if (flash_write(saved_data,
-				addr + CONFIG_ENV_SIZE,
-				up_data))
+		rc = flash_write(saved_data,
+				 addr + CONFIG_ENV_SIZE,
+				 up_data);
+		if (rc)
 			goto perror;
 	}
 #endif
@@ -282,7 +287,7 @@ static int env_flash_save(void)
 	ulong	addr = CONFIG_ENV_ADDR;
 	ulong	end = addr + CONFIG_ENV_SECT_SIZE - 1;
 	env_t	env_new;
-	int	rc = 1;
+	int	rc;
 	char	*saved_data = NULL;
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	ulong	up_data = 0;
@@ -294,6 +299,7 @@ static int env_flash_save(void)
 		if (saved_data == NULL) {
 			printf("Unable to save the rest of sector (%ld)\n",
 				up_data);
+			rc = -ENOMEM;
 			goto done;
 		}
 		memcpy(saved_data,
@@ -307,7 +313,8 @@ static int env_flash_save(void)
 
 	debug("Protect off %08lX ... %08lX\n", addr, end);
 
-	if (flash_sect_protect(0, addr, end))
+	rc = flash_sect_protect(0, addr, end);
+	if (rc)
 		goto done;
 
 	rc = env_export(&env_new);
@@ -315,21 +322,23 @@ static int env_flash_save(void)
 		goto done;
 
 	puts("Erasing Flash...");
-	if (flash_sect_erase(addr, end))
+	rc = flash_sect_erase(addr, end);
+	if (rc)
 		goto done;
 
 	puts("Writing to Flash... ");
 	rc = flash_write((char *)&env_new, addr, CONFIG_ENV_SIZE);
-	if (rc != 0)
+	if (rc)
 		goto perror;
 
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	if (up_data) {	/* restore the rest of sector */
 		debug("Restoring the rest of data to 0x%lx len 0x%lx\n",
 			addr + CONFIG_ENV_SIZE, up_data);
-		if (flash_write(saved_data,
-				addr + CONFIG_ENV_SIZE,
-				up_data))
+		rc = flash_write(saved_data,
+				 addr + CONFIG_ENV_SIZE,
+				 up_data);
+		if (rc)
 			goto perror;
 	}
 #endif
