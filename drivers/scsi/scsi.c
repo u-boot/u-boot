@@ -404,6 +404,7 @@ static int scsi_read_capacity(struct udevice *dev, struct scsi_cmd *pccb,
 	memset(pccb->cmd, '\0', sizeof(pccb->cmd));
 	pccb->cmd[0] = SCSI_RD_CAPAC16;
 	pccb->cmd[1] = 0x10;
+	pccb->cmd[13] = 16;	/* allocation length */
 	pccb->cmdlen = 16;
 	pccb->msgout[0] = SCSI_IDENTIFY; /* NOT USED */
 
@@ -422,14 +423,10 @@ static int scsi_read_capacity(struct udevice *dev, struct scsi_cmd *pccb,
 		    ((uint64_t)pccb->pdata[7]);
 	*capacity += 1;
 
-	*blksz = ((uint64_t)pccb->pdata[8]  << 56) |
-		 ((uint64_t)pccb->pdata[9]  << 48) |
-		 ((uint64_t)pccb->pdata[10] << 40) |
-		 ((uint64_t)pccb->pdata[11] << 32) |
-		 ((uint64_t)pccb->pdata[12] << 24) |
-		 ((uint64_t)pccb->pdata[13] << 16) |
-		 ((uint64_t)pccb->pdata[14] << 8)  |
-		 ((uint64_t)pccb->pdata[15]);
+	*blksz = ((unsigned long)pccb->pdata[8]  << 24) |
+		 ((unsigned long)pccb->pdata[9]  << 16) |
+		 ((unsigned long)pccb->pdata[10] << 8)  |
+		 ((unsigned long)pccb->pdata[11]);
 
 	return 0;
 }

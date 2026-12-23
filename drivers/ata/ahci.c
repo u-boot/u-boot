@@ -786,7 +786,7 @@ static int ata_scsiop_read_capacity16(struct ahci_uc_priv *uc_priv,
 				      struct scsi_cmd *pccb)
 {
 	u64 cap;
-	u64 block_size;
+	u32 block_size;
 
 	if (!uc_priv->ataid[pccb->target]) {
 		printf("scsi_ahci: SCSI READ CAPACITY16 command failure. "
@@ -795,12 +795,14 @@ static int ata_scsiop_read_capacity16(struct ahci_uc_priv *uc_priv,
 		return -EPERM;
 	}
 
+	memset(pccb->pdata, 0, 16);
+
 	cap = ata_id_n_sectors(uc_priv->ataid[pccb->target]);
 	cap = cpu_to_be64(cap);
 	memcpy(pccb->pdata, &cap, sizeof(cap));
 
-	block_size = cpu_to_be64((u64)512);
-	memcpy(&pccb->pdata[8], &block_size, 8);
+	block_size = cpu_to_be32((u32)512);
+	memcpy(&pccb->pdata[8], &block_size, 4);
 
 	return 0;
 }
