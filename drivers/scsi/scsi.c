@@ -136,14 +136,7 @@ static void scsi_setup_erase_ext(struct scsi_cmd *pccb, lbaint_t start,
 	param[2] = SCSI_UNMAP_PARAM_RESERVED;
 	param[3] = SCSI_UNMAP_PARAM_DATA_LEN;
 
-	param[8]  = 0x0;
-	param[9]  = 0x0;
-	param[10] = 0x0;
-	param[11] = 0x0;
-	param[12] = (start >> 24) & 0xff;
-	param[13] = (start >> 16) & 0xff;
-	param[14] = (start >> 8) & 0xff;
-	param[15] = (start) & 0xff;
+	put_unaligned_be64(start, &param[8]);
 	param[16] = (blocks >> 24) & 0xff;
 	param[17] = (blocks >> 16) & 0xff;
 	param[18] = (blocks >> 8) & 0xff;
