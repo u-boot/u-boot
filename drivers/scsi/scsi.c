@@ -17,6 +17,7 @@
 #include <part.h>
 #include <pci.h>
 #include <scsi.h>
+#include <asm/unaligned.h>
 #include <dm/device-internal.h>
 #include <dm/uclass-internal.h>
 
@@ -26,7 +27,8 @@ DEFINE_CACHE_ALIGN_BUFFER(u8, tempbuff, 512);	/* temporary data buffer */
 
 /* almost the maximum amount of the scsi_ext command.. */
 #define SCSI_MAX_BLK 0xFFFF
-#define SCSI_LBA48_READ	0xFFFFFFF
+/* READ(10) and WRITE(10) have a 32-bit block number */
+#define SCSI_RW10_BLOCKS	(1ULL << 32)
 
 #define SCSI_UNMAP_PARAM_RESERVED 0
 #define SCSI_UNMAP_PARAM_LEN 22
@@ -37,35 +39,20 @@ static void scsi_print_error(struct scsi_cmd *pccb)
 	/* Dummy function that could print an error for debugging */
 }
 
-#ifdef CONFIG_SYS_64BIT_LBA
-void scsi_setup_read16(struct scsi_cmd *pccb, lbaint_t start,
-		       lbaint_t blocks)
+static void scsi_setup_rw16(struct scsi_cmd *pccb, u8 opcode, u8 flags,
+			    u64 start, u32 blocks)
 {
-	pccb->cmd[0] = SCSI_READ16;
-	pccb->cmd[1] = 0;
-	pccb->cmd[2] = (unsigned char)(start >> 56) & 0xff;
-	pccb->cmd[3] = (unsigned char)(start >> 48) & 0xff;
-	pccb->cmd[4] = (unsigned char)(start >> 40) & 0xff;
-	pccb->cmd[5] = (unsigned char)(start >> 32) & 0xff;
-	pccb->cmd[6] = (unsigned char)(start >> 24) & 0xff;
-	pccb->cmd[7] = (unsigned char)(start >> 16) & 0xff;
-	pccb->cmd[8] = (unsigned char)(start >> 8) & 0xff;
-	pccb->cmd[9] = (unsigned char)start & 0xff;
-	pccb->cmd[10] = (unsigned char)(blocks >> 24) & 0xff;
-	pccb->cmd[11] = (unsigned char)(blocks >> 16) & 0xff;
-	pccb->cmd[12] = (unsigned char)(blocks >> 8) & 0xff;
-	pccb->cmd[13] = (unsigned char)blocks & 0xff;
+	pccb->cmd[0] = opcode;
+	pccb->cmd[1] = flags;
+	put_unaligned_be64(start, &pccb->cmd[2]);
+	put_unaligned_be32(blocks, &pccb->cmd[10]);
 	pccb->cmd[14] = 0;
 	pccb->cmd[15] = 0;
 	pccb->cmdlen = 16;
 	pccb->msgout[0] = SCSI_IDENTIFY; /* NOT USED */
-	debug("scsi_setup_read16: cmd: %02X %02X startblk %02X%02X%02X%02X%02X%02X%02X%02X blccnt %02X%02X%02X%02X\n",
-	      pccb->cmd[0], pccb->cmd[1],
-	      pccb->cmd[2], pccb->cmd[3], pccb->cmd[4], pccb->cmd[5],
-	      pccb->cmd[6], pccb->cmd[7], pccb->cmd[8], pccb->cmd[9],
-	      pccb->cmd[10], pccb->cmd[11], pccb->cmd[12], pccb->cmd[13]);
+	debug("%s: cmd: %02X %02X startblk %llX blccnt %X\n",
+	      __func__, opcode, flags, start, blocks);
 }
-#endif
 
 static void scsi_setup_inquiry(struct scsi_cmd *pccb)
 {
@@ -85,6 +72,11 @@ static void scsi_setup_inquiry(struct scsi_cmd *pccb)
 static void scsi_setup_read_ext(struct scsi_cmd *pccb, lbaint_t start,
 				lbaint_t blocks)
 {
+	if ((u64)start + blocks > SCSI_RW10_BLOCKS) {
+		scsi_setup_rw16(pccb, SCSI_READ16, 0, start, blocks);
+		return;
+	}
+
 	pccb->cmd[0] = SCSI_READ10;
 	pccb->cmd[1] = 0;
 	pccb->cmd[2] = (unsigned char)(start >> 24) & 0xff;
@@ -106,8 +98,15 @@ static void scsi_setup_read_ext(struct scsi_cmd *pccb, lbaint_t start,
 static void scsi_setup_write_ext(struct scsi_cmd *pccb, lbaint_t start,
 				 lbaint_t blocks)
 {
+	const u8 flags = 0x08; /* Set FUA bit to bypass write cache */
+
+	if ((u64)start + blocks > SCSI_RW10_BLOCKS) {
+		scsi_setup_rw16(pccb, SCSI_WRITE16, flags, start, blocks);
+		return;
+	}
+
 	pccb->cmd[0] = SCSI_WRITE10;
-	pccb->cmd[1] = 0x08; /* Set FUA bit to bypass write cache */
+	pccb->cmd[1] = flags;
 	pccb->cmd[2] = (unsigned char)(start >> 24) & 0xff;
 	pccb->cmd[3] = (unsigned char)(start >> 16) & 0xff;
 	pccb->cmd[4] = (unsigned char)(start >> 8) & 0xff;
@@ -197,14 +196,6 @@ static ulong scsi_read(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 	do {
 		pccb->pdata = (unsigned char *)buf_addr;
 		pccb->dma_dir = DMA_FROM_DEVICE;
-#ifdef CONFIG_SYS_64BIT_LBA
-		if (start > SCSI_LBA48_READ) {
-			blocks = min_t(lbaint_t, blks, max_blks);
-			pccb->datalen = block_dev->blksz * blocks;
-			scsi_setup_read16(pccb, start, blocks);
-			start += blocks;
-		} else
-#endif
 		if (blks > max_blks) {
 			pccb->datalen = block_dev->blksz * max_blks;
 			blocks = max_blks;
