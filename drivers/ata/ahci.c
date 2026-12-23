@@ -650,19 +650,21 @@ static int ata_scsiop_inquiry(struct ahci_uc_priv *uc_priv,
 }
 
 /*
- * SCSI READ10/WRITE10 command operation.
+ * SCSI READ/WRITE (10) and (16) command operation.
  */
 static int ata_scsiop_read_write(struct ahci_uc_priv *uc_priv,
 				 struct scsi_cmd *pccb, u8 is_write)
 {
-	lbaint_t lba = 0;
+	bool is_16 = pccb->cmd[0] == SCSI_READ16 ||
+		     pccb->cmd[0] == SCSI_WRITE16;
+	u64 lba = 0;
 	u16 blocks = 0;
 	u8 fis[20];
 	u8 *user_buffer = pccb->pdata;
 	u32 user_buffer_size = pccb->datalen;
 
 	/* Retrieve the base LBA number from the ccb structure. */
-	if (pccb->cmd[0] == SCSI_READ16) {
+	if (is_16) {
 		memcpy(&lba, pccb->cmd + 2, 8);
 		lba = be64_to_cpu(lba);
 	} else {
@@ -682,12 +684,12 @@ static int ata_scsiop_read_write(struct ahci_uc_priv *uc_priv,
 	 *
 	 * WARNING: one or two older ATA drives treat 0 as 0...
 	 */
-	if (pccb->cmd[0] == SCSI_READ16)
+	if (is_16)
 		blocks = (((u16)pccb->cmd[12]) << 8) | ((u16) pccb->cmd[13]);
 	else
 		blocks = (((u16)pccb->cmd[7]) << 8) | ((u16) pccb->cmd[8]);
 
-	debug("scsi_ahci: %s %u blocks starting from lba 0x" LBAFU "\n",
+	debug("scsi_ahci: %s %u blocks starting from lba 0x%llx\n",
 	      is_write ?  "write" : "read", blocks, lba);
 
 	/* Preset the FIS */
@@ -710,21 +712,16 @@ static int ata_scsiop_read_write(struct ahci_uc_priv *uc_priv,
 		}
 
 		/*
-		 * LBA48 SATA command but only use 32bit address range within
-		 * that (unless we've enabled 64bit LBA support). The next
-		 * smaller command range (28bit) is too small.
+		 * LBA48 SATA command. The next smaller command range (28bit)
+		 * is too small.
 		 */
 		fis[4] = (lba >> 0) & 0xff;
 		fis[5] = (lba >> 8) & 0xff;
 		fis[6] = (lba >> 16) & 0xff;
 		fis[7] = 1 << 6; /* device reg: set LBA mode */
 		fis[8] = ((lba >> 24) & 0xff);
-#ifdef CONFIG_SYS_64BIT_LBA
-		if (pccb->cmd[0] == SCSI_READ16) {
-			fis[9] = ((lba >> 32) & 0xff);
-			fis[10] = ((lba >> 40) & 0xff);
-		}
-#endif
+		fis[9] = ((lba >> 32) & 0xff);
+		fis[10] = ((lba >> 40) & 0xff);
 
 		fis[3] = 0xe0; /* features */
 
@@ -736,7 +733,7 @@ static int ata_scsiop_read_write(struct ahci_uc_priv *uc_priv,
 		if (ahci_device_data_io(uc_priv, pccb->target, (u8 *)&fis,
 					sizeof(fis), user_buffer, transfer_size,
 					is_write)) {
-			debug("scsi_ahci: SCSI %s10 command failure.\n",
+			debug("scsi_ahci: SCSI %s command failure.\n",
 			      is_write ? "WRITE" : "READ");
 			return -EIO;
 		}
@@ -826,6 +823,7 @@ static int ahci_scsi_exec(struct udevice *dev, struct scsi_cmd *pccb)
 	case SCSI_READ10:
 		ret = ata_scsiop_read_write(uc_priv, pccb, 0);
 		break;
+	case SCSI_WRITE16:
 	case SCSI_WRITE10:
 		ret = ata_scsiop_read_write(uc_priv, pccb, 1);
 		break;
