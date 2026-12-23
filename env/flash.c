@@ -53,7 +53,7 @@ static env_t *env_ptr = (env_t *)CONFIG_ENV_ADDR;
 #endif
 
 #ifdef CMD_SAVEENV
-/* Erase the sector at addr and write env_new, keep the rest of the sector */
+/* Erase the sector at addr, write env_new if set, keep the rest of it */
 static int env_flash_rewrite_sect(ulong addr, env_t *env_new)
 {
 	ulong	end = addr + CONFIG_ENV_SECT_SIZE - 1;
@@ -93,11 +93,13 @@ static int env_flash_rewrite_sect(ulong addr, env_t *env_new)
 	if (rc)
 		goto done;
 
-	puts("Writing to Flash... ");
-	debug(" %08lX ... %08lX ...", addr, addr + CONFIG_ENV_SIZE);
-	rc = flash_write((char *)env_new, addr, CONFIG_ENV_SIZE);
-	if (rc)
-		goto perror;
+	if (env_new) {
+		puts("Writing to Flash... ");
+		debug(" %08lX ... %08lX ...", addr, addr + CONFIG_ENV_SIZE);
+		rc = flash_write((char *)env_new, addr, CONFIG_ENV_SIZE);
+		if (rc)
+			goto perror;
+	}
 
 #if CONFIG_ENV_SECT_SIZE > CONFIG_ENV_SIZE
 	if (up_data) { /* restore the rest of sector */
@@ -236,6 +238,17 @@ static int env_flash_save(void)
 
 	return 0;
 }
+
+static int env_flash_erase(void)
+{
+	int rc;
+
+	rc = env_flash_rewrite_sect((ulong)flash_addr_new, NULL);
+	if (rc)
+		return rc;
+
+	return env_flash_rewrite_sect((ulong)flash_addr, NULL);
+}
 #endif /* CMD_SAVEENV */
 
 #ifdef LOADENV
@@ -297,6 +310,11 @@ static int env_flash_save(void)
 
 	return env_flash_rewrite_sect(CONFIG_ENV_ADDR, &env_new);
 }
+
+static int env_flash_erase(void)
+{
+	return env_flash_rewrite_sect(CONFIG_ENV_ADDR, NULL);
+}
 #endif /* CMD_SAVEENV */
 
 #ifdef LOADENV
@@ -318,6 +336,7 @@ U_BOOT_ENV_LOCATION(flash) = {
 #endif
 #ifdef CMD_SAVEENV
 	.save		= env_save_ptr(env_flash_save),
+	.erase		= ENV_ERASE_PTR(env_flash_erase),
 #endif
 #ifdef INITENV
 	.init		= env_flash_init,
