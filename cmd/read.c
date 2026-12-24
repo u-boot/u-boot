@@ -18,8 +18,8 @@ do_rw(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
 	struct blk_desc *dev_desc = NULL;
 	struct disk_partition part_info;
-	ulong offset, limit;
-	uint blk, cnt, res;
+	lbaint_t offset, limit, blk;
+	ulong cnt, res;
 	void *ptr;
 	int part;
 
@@ -34,7 +34,7 @@ do_rw(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 		return 1;
 
 	ptr = map_sysmem(hextoul(argv[3], NULL), 0);
-	blk = hextoul(argv[4], NULL);
+	blk = hextoull(argv[4], NULL);
 	cnt = hextoul(argv[5], NULL);
 
 	if (part > 0) {
