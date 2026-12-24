@@ -47,7 +47,7 @@ struct xgmac_mac_regs {
 	u32 address0_low;			/* 0x304 */
 };
 
-#define XGMAC_TIMEOUT_100MS			100000
+#define XGMAC_TIMEOUT_100MS			100
 #define XGMAC_MAC_CONF_SS_SHIFT			29
 #define XGMAC_MAC_CONF_SS_10G_XGMII		0
 #define XGMAC_MAC_CONF_SS_2_5G_GMII		2

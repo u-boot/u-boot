@@ -454,13 +454,6 @@ static void tftp_handler(uchar *pkt, unsigned dest, struct in_addr sip,
 	u16 timeout_val_rcvd;
 	u16 rx_block;
 
-	if (dest != tftp_our_port) {
-			return;
-	}
-	if (tftp_state != STATE_SEND_RRQ && src != tftp_remote_port &&
-	    tftp_state != STATE_RECV_WRQ && tftp_state != STATE_SEND_WRQ)
-		return;
-
 	if (len < 2)
 		return;
 	len -= 2;
@@ -468,6 +461,26 @@ static void tftp_handler(uchar *pkt, unsigned dest, struct in_addr sip,
 	s = (__be16 *)pkt;
 	proto = *s++;
 	pkt = (uchar *)s;
+	if (tftp_state == STATE_RECV_WRQ) {
+		if (tftp_our_port == WELL_KNOWN_PORT) {
+			if (dest != WELL_KNOWN_PORT || ntohs(proto) != TFTP_WRQ)
+				return;
+		} else {
+			if (sip.s_addr != tftp_remote_ip.s_addr ||
+			    src != tftp_remote_port)
+				return;
+			if (dest != tftp_our_port &&
+			    (dest != WELL_KNOWN_PORT || ntohs(proto) != TFTP_WRQ))
+				return;
+		}
+	} else {
+		if (dest != tftp_our_port)
+			return;
+		if (tftp_state != STATE_SEND_RRQ &&
+		    src != tftp_remote_port && tftp_state != STATE_SEND_WRQ)
+			return;
+	}
+
 	switch (ntohs(proto)) {
 	case TFTP_RRQ:
 		break;
@@ -512,7 +525,10 @@ static void tftp_handler(uchar *pkt, unsigned dest, struct in_addr sip,
 		debug("Got WRQ\n");
 		tftp_remote_ip = sip;
 		tftp_remote_port = src;
-		tftp_our_port = 1024 + (get_timer(0) % 3072);
+		if (tftp_our_port == WELL_KNOWN_PORT)
+			tftp_our_port = 1024 + (get_timer(0) % 3072);
+		timeout_count = 0;
+		net_set_timeout_handler(timeout_ms, tftp_timeout_handler);
 		new_transfer();
 		time_start = get_timer(0);
 		tftp_send(); /* Send ACK(0) */
