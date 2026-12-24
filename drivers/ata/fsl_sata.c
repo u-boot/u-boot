@@ -12,6 +12,7 @@
 #include <cpu_func.h>
 #include <dm.h>
 #include <dm/device-internal.h>
+#include <errno.h>
 #include <log.h>
 #include <asm/io.h>
 #include <asm/processor.h>
@@ -285,12 +286,13 @@ static int fsl_ata_exec_ata_cmd(struct fsl_sata *sata, struct sata_fis_h2d *cfis
 	u32 val32;
 	u32 ttl;
 	fsl_sata_reg_t __iomem *reg = sata->reg_base;
+	int ret = 0;
 	int i;
 
 	/* Check xfer length */
 	if (len > SATA_HC_MAX_XFER_LEN) {
 		printf("max transfer length is 64MB\n\r");
-		return 0;
+		return -EINVAL;
 	}
 
 	/* Setup the command descriptor */
@@ -403,6 +405,7 @@ static int fsl_ata_exec_ata_cmd(struct fsl_sata *sata, struct sata_fis_h2d *cfis
 			printf("Non-NCQ command time out\n\r");
 		else
 			printf("NCQ command time out\n\r");
+		ret = -ETIMEDOUT;
 	}
 
 	val32 = in_le32(&reg->cer);
@@ -415,13 +418,14 @@ static int fsl_ata_exec_ata_cmd(struct fsl_sata *sata, struct sata_fis_h2d *cfis
 		der = in_le32(&reg->der);
 		out_le32(&reg->cer, val32);
 		out_le32(&reg->der, der);
+		ret = -EIO;
 	}
 
 	/* Clear complete flags */
 	val32 = in_le32(&reg->ccr);
 	out_le32(&reg->ccr, val32);
 
-	return len;
+	return ret;
 }
 
 static int fsl_ata_exec_reset_cmd(struct fsl_sata *sata, struct sata_fis_h2d *cfis,
@@ -519,7 +523,10 @@ static u32 fsl_sata_rw_cmd(fsl_sata_t *sata, u32 start, u32 blkcnt, u8 *buffer,
 	cfis->lba_low = block & 0xff;
 	cfis->sector_count = (u8)(blkcnt & 0xff);
 
-	fsl_sata_exec_cmd(sata, cfis, CMD_ATA, 0, buffer, ATA_SECT_SIZE * blkcnt);
+	if (fsl_sata_exec_cmd(sata, cfis, CMD_ATA, 0, buffer,
+			      ATA_SECT_SIZE * blkcnt))
+		return 0;
+
 	return blkcnt;
 }
 
@@ -562,7 +569,10 @@ static u32 fsl_sata_rw_cmd_ext(fsl_sata_t *sata, lbaint_t start, u32 blkcnt,
 	cfis->sector_count_exp = (blkcnt >> 8) & 0xff;
 	cfis->sector_count = blkcnt & 0xff;
 
-	fsl_sata_exec_cmd(sata, cfis, CMD_ATA, 0, buffer, ATA_SECT_SIZE * blkcnt);
+	if (fsl_sata_exec_cmd(sata, cfis, CMD_ATA, 0, buffer,
+			      ATA_SECT_SIZE * blkcnt))
+		return 0;
+
 	return blkcnt;
 }
 
@@ -575,7 +585,7 @@ static u32 fsl_sata_rw_ncq_cmd(fsl_sata_t *sata, lbaint_t start, u32 blkcnt,
 
 	if (sata->lba48 != 1) {
 		printf("execute FPDMA command on non-LBA48 hard disk\n\r");
-		return -1;
+		return 0;
 	}
 
 	block = (u64)start;
@@ -605,7 +615,10 @@ static u32 fsl_sata_rw_ncq_cmd(fsl_sata_t *sata, lbaint_t start, u32 blkcnt,
 		ncq_channel = sata->queue_depth - 1;
 
 	/* Use the latest queue */
-	fsl_sata_exec_cmd(sata, cfis, CMD_NCQ, ncq_channel, buffer, ATA_SECT_SIZE * blkcnt);
+	if (fsl_sata_exec_cmd(sata, cfis, CMD_NCQ, ncq_channel, buffer,
+			      ATA_SECT_SIZE * blkcnt))
+		return 0;
+
 	return blkcnt;
 }
 
@@ -637,7 +650,7 @@ static u32 ata_low_level_rw_lba48(fsl_sata_t *sata, lbaint_t blknr,
 				  int is_write)
 {
 	lbaint_t start;
-	u32 blks;
+	u32 blks, done;
 	u8 *addr;
 	int max_blks;
 
@@ -649,21 +662,25 @@ static u32 ata_low_level_rw_lba48(fsl_sata_t *sata, lbaint_t blknr,
 	do {
 		if (blks > max_blks) {
 			if (sata->dma_flag != FLAGS_FPDMA)
-				fsl_sata_rw_cmd_ext(sata, start, max_blks, addr,
-						    is_write);
+				done = fsl_sata_rw_cmd_ext(sata, start, max_blks,
+							   addr, is_write);
 			else
-				fsl_sata_rw_ncq_cmd(sata, start, max_blks, addr,
-						    is_write);
+				done = fsl_sata_rw_ncq_cmd(sata, start, max_blks,
+							   addr, is_write);
+			if (!done)
+				return 0;
 			start += max_blks;
 			blks -= max_blks;
 			addr += ATA_SECT_SIZE * max_blks;
 		} else {
 			if (sata->dma_flag != FLAGS_FPDMA)
-				fsl_sata_rw_cmd_ext(sata, start, blks, addr,
-						    is_write);
+				done = fsl_sata_rw_cmd_ext(sata, start, blks,
+							   addr, is_write);
 			else
-				fsl_sata_rw_ncq_cmd(sata, start, blks, addr,
-						    is_write);
+				done = fsl_sata_rw_ncq_cmd(sata, start, blks,
+							   addr, is_write);
+			if (!done)
+				return 0;
 			start += blks;
 			blks = 0;
 			addr += ATA_SECT_SIZE * blks;
@@ -687,12 +704,15 @@ static u32 ata_low_level_rw_lba28(fsl_sata_t *sata, u32 blknr, u32 blkcnt,
 	max_blks = ATA_MAX_SECTORS;
 	do {
 		if (blks > max_blks) {
-			fsl_sata_rw_cmd(sata, start, max_blks, addr, is_write);
+			if (!fsl_sata_rw_cmd(sata, start, max_blks, addr,
+					     is_write))
+				return 0;
 			start += max_blks;
 			blks -= max_blks;
 			addr += ATA_SECT_SIZE * max_blks;
 		} else {
-			fsl_sata_rw_cmd(sata, start, blks, addr, is_write);
+			if (!fsl_sata_rw_cmd(sata, start, blks, addr, is_write))
+				return 0;
 			start += blks;
 			blks = 0;
 			addr += ATA_SECT_SIZE * blks;
