@@ -750,6 +750,15 @@ static int gpt_enumerate(struct blk_desc *desc)
 	return env_set("gpt_partition_list", part_list);
 }
 
+static int gpt_setenv_lba(const char *name, lbaint_t value)
+{
+	char str[17];
+
+	snprintf(str, sizeof(str), LBAF, value);
+
+	return env_set(name, str);
+}
+
 /**
  * gpt_setenv_part_variables() - setup partition environmental variables
  *
@@ -765,11 +774,11 @@ static int gpt_setenv_part_variables(struct disk_partition *pinfo, int i)
 {
 	int ret;
 
-	ret = env_set_hex("gpt_partition_addr", pinfo->start);
+	ret = gpt_setenv_lba("gpt_partition_addr", pinfo->start);
 	if (ret)
 		goto fail;
 
-	ret = env_set_hex("gpt_partition_size", pinfo->size);
+	ret = gpt_setenv_lba("gpt_partition_size", pinfo->size);
 	if (ret)
 		goto fail;
 
