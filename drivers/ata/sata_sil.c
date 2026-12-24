@@ -336,7 +336,7 @@ static ulong sil_sata_rw_cmd(struct sil_sata *sata, ulong start, ulong blkcnt,
 		printf("Err: rw cmd(0x%08x).\n",
 				readl(sata->port + PORT_SERROR));
 		sil_sata_dump_fis(&fis);
-		return 1;
+		return 0;
 	}
 
 	return blkcnt;
@@ -383,7 +383,7 @@ static ulong sil_sata_rw_cmd_ext(struct sil_sata *sata, lbaint_t start,
 		printf("Err: rw ext cmd(0x%08x).\n",
 				readl(sata->port + PORT_SERROR));
 		sil_sata_dump_fis(&fis);
-		return 1;
+		return 0;
 	}
 
 	return blkcnt;
@@ -403,12 +403,15 @@ static ulong sil_sata_rw_lba28(struct sil_sata *sata, ulong blknr,
 	max_blks = ATA_MAX_SECTORS;
 	do {
 		if (blks > max_blks) {
-			sil_sata_rw_cmd(sata, start, max_blks, addr, is_write);
+			if (!sil_sata_rw_cmd(sata, start, max_blks, addr,
+					     is_write))
+				return 0;
 			start += max_blks;
 			blks -= max_blks;
 			addr += ATA_SECT_SIZE * max_blks;
 		} else {
-			sil_sata_rw_cmd(sata, start, blks, addr, is_write);
+			if (!sil_sata_rw_cmd(sata, start, blks, addr, is_write))
+				return 0;
 			start += blks;
 			blks = 0;
 			addr += ATA_SECT_SIZE * blks;
@@ -433,14 +436,16 @@ static ulong sil_sata_rw_lba48(struct sil_sata *sata, lbaint_t blknr,
 	max_blks = ATA_MAX_SECTORS_LBA48;
 	do {
 		if (blks > max_blks) {
-			sil_sata_rw_cmd_ext(sata, start, max_blks,
-					    addr, is_write);
+			if (!sil_sata_rw_cmd_ext(sata, start, max_blks,
+						 addr, is_write))
+				return 0;
 			start += max_blks;
 			blks -= max_blks;
 			addr += ATA_SECT_SIZE * max_blks;
 		} else {
-			sil_sata_rw_cmd_ext(sata, start, blks,
-					    addr, is_write);
+			if (!sil_sata_rw_cmd_ext(sata, start, blks,
+						 addr, is_write))
+				return 0;
 			start += blks;
 			blks = 0;
 			addr += ATA_SECT_SIZE * blks;
