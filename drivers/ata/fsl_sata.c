@@ -536,7 +536,7 @@ static void fsl_sata_flush_cache(fsl_sata_t *sata)
 	fsl_sata_exec_cmd(sata, cfis, CMD_ATA, 0, NULL, 0);
 }
 
-static u32 fsl_sata_rw_cmd_ext(fsl_sata_t *sata, u32 start, u32 blkcnt,
+static u32 fsl_sata_rw_cmd_ext(fsl_sata_t *sata, lbaint_t start, u32 blkcnt,
 			       u8 *buffer, int is_write)
 {
 	struct sata_fis_h2d h2d, *cfis = &h2d;
@@ -566,7 +566,7 @@ static u32 fsl_sata_rw_cmd_ext(fsl_sata_t *sata, u32 start, u32 blkcnt,
 	return blkcnt;
 }
 
-static u32 fsl_sata_rw_ncq_cmd(fsl_sata_t *sata, u32 start, u32 blkcnt,
+static u32 fsl_sata_rw_ncq_cmd(fsl_sata_t *sata, lbaint_t start, u32 blkcnt,
 			       u8 *buffer, int is_write)
 {
 	struct sata_fis_h2d h2d, *cfis = &h2d;
@@ -632,10 +632,12 @@ static void fsl_sata_init_wcache(fsl_sata_t *sata, u16 *id)
 		sata->flush_ext = 1;
 }
 
-static u32 ata_low_level_rw_lba48(fsl_sata_t *sata, u32 blknr, lbaint_t blkcnt,
-				  const void *buffer, int is_write)
+static u32 ata_low_level_rw_lba48(fsl_sata_t *sata, lbaint_t blknr,
+				  lbaint_t blkcnt, const void *buffer,
+				  int is_write)
 {
-	u32 start, blks;
+	lbaint_t start;
+	u32 blks;
 	u8 *addr;
 	int max_blks;
 
