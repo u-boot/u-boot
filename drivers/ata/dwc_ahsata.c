@@ -597,7 +597,7 @@ static void dwc_ahsata_flush_cache(struct ahci_uc_priv *uc_priv)
 	ahci_exec_ata_cmd(uc_priv, port, cfis, NULL, 0, 0);
 }
 
-static u32 dwc_ahsata_rw_cmd_ext(struct ahci_uc_priv *uc_priv, u32 start,
+static u32 dwc_ahsata_rw_cmd_ext(struct ahci_uc_priv *uc_priv, lbaint_t start,
 				 lbaint_t blkcnt, u8 *buffer, int is_write)
 {
 	struct sata_fis_h2d h2d __aligned(ARCH_DMA_MINALIGN);
@@ -657,11 +657,12 @@ static void dwc_ahsata_init_wcache(struct ahci_uc_priv *uc_priv, u16 *id)
 		uc_priv->flags |= SATA_FLAG_FLUSH_EXT;
 }
 
-static u32 ata_low_level_rw_lba48(struct ahci_uc_priv *uc_priv, u32 blknr,
+static u32 ata_low_level_rw_lba48(struct ahci_uc_priv *uc_priv, lbaint_t blknr,
 				  lbaint_t blkcnt, const void *buffer,
 				  int is_write)
 {
-	u32 start, blks;
+	lbaint_t start;
+	u32 blks;
 	u8 *addr;
 	int max_blks;
 
@@ -813,7 +814,7 @@ static int dwc_ahsata_scan_common(struct ahci_uc_priv *uc_priv,
  * SATA interface between low level driver and command layer
  */
 static ulong sata_read_common(struct ahci_uc_priv *uc_priv,
-			      struct blk_desc *desc, ulong blknr,
+			      struct blk_desc *desc, lbaint_t blknr,
 			      lbaint_t blkcnt, void *buffer)
 {
 	u32 rc;
@@ -829,7 +830,7 @@ static ulong sata_read_common(struct ahci_uc_priv *uc_priv,
 }
 
 static ulong sata_write_common(struct ahci_uc_priv *uc_priv,
-			       struct blk_desc *desc, ulong blknr,
+			       struct blk_desc *desc, lbaint_t blknr,
 			       lbaint_t blkcnt, const void *buffer)
 {
 	u32 rc;
