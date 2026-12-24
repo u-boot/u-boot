@@ -342,7 +342,7 @@ static ulong sil_sata_rw_cmd(struct sil_sata *sata, ulong start, ulong blkcnt,
 	return blkcnt;
 }
 
-static ulong sil_sata_rw_cmd_ext(struct sil_sata *sata, ulong start,
+static ulong sil_sata_rw_cmd_ext(struct sil_sata *sata, lbaint_t start,
 				 ulong blkcnt, u8 *buffer, int is_write)
 {
 	struct sil_cmd_block cmdb, *pcmd = &cmdb;
@@ -418,11 +418,12 @@ static ulong sil_sata_rw_lba28(struct sil_sata *sata, ulong blknr,
 	return blkcnt;
 }
 
-static ulong sil_sata_rw_lba48(struct sil_sata *sata, ulong blknr,
+static ulong sil_sata_rw_lba48(struct sil_sata *sata, lbaint_t blknr,
 			       lbaint_t blkcnt, const void *buffer,
 			       int is_write)
 {
-	ulong start, blks, max_blks;
+	ulong blks, max_blks;
+	lbaint_t start;
 	u8 *addr;
 
 	start = blknr;
