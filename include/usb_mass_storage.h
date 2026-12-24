@@ -18,7 +18,7 @@ struct ums {
 			   ulong start, lbaint_t blkcnt, void *buf);
 	int (*write_sector)(struct ums *ums_dev,
 			    ulong start, lbaint_t blkcnt, const void *buf);
-	unsigned int start_sector;
+	lbaint_t start_sector;
 	unsigned int num_sectors;
 	const char *name;
 	struct blk_desc block_dev;

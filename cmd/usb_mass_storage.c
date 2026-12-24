@@ -68,6 +68,7 @@ static int ums_init(const char *devtype, const char *devnums_part_str)
 	char *s, *t, *devnum_part_str, *name;
 	struct blk_desc *block_dev;
 	struct disk_partition info;
+	lbaint_t size;
 	int partnum;
 	int ret = -1;
 	struct ums *ums_new;
@@ -105,11 +106,13 @@ static int ums_init(const char *devtype, const char *devnums_part_str)
 		/* if partnum = 0, expose all partitions */
 		if (partnum == 0) {
 			ums[ums_count].start_sector = 0;
-			ums[ums_count].num_sectors = block_dev->lba;
+			size = block_dev->lba;
 		} else {
 			ums[ums_count].start_sector = info.start;
-			ums[ums_count].num_sectors = info.size;
+			size = info.size;
 		}
+		/* The gadget has no 16-byte commands */
+		ums[ums_count].num_sectors = min_t(u64, size, U32_MAX);
 
 		ums[ums_count].read_sector = ums_read_sector;
 		ums[ums_count].write_sector = ums_write_sector;
@@ -122,7 +125,7 @@ static int ums_init(const char *devtype, const char *devnums_part_str)
 		ums[ums_count].block_dev = *block_dev;
 		ums[ums_count].hwpart = block_dev->hwpart;
 
-		printf("UMS: LUN %d, dev %s %d, hwpart %d, sector %#x, count %#x\n",
+		printf("UMS: LUN %d, dev %s %d, hwpart %d, sector 0x" LBAF ", count %#x\n",
 		       ums_count, devtype, ums[ums_count].block_dev.devnum,
 		       ums[ums_count].block_dev.hwpart,
 		       ums[ums_count].start_sector,
