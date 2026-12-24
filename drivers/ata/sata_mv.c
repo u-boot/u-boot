@@ -576,9 +576,9 @@ static void process_responses(struct udevice *dev, int port)
 	}
 }
 
-static void mv_ata_exec_ata_cmd(struct udevice *dev, int port,
-				struct sata_fis_h2d *cfis,
-				u8 *buffer, lbaint_t len, u32 iswrite)
+static int mv_ata_exec_ata_cmd(struct udevice *dev, int port,
+			       struct sata_fis_h2d *cfis,
+			       u8 *buffer, lbaint_t len, u32 iswrite)
 {
 	struct mv_priv *priv = dev_get_plat(dev);
 	struct crqb *req;
@@ -587,7 +587,7 @@ static void mv_ata_exec_ata_cmd(struct udevice *dev, int port,
 
 	if (len >= 64 * 1024) {
 		printf("We only support <64K transfers for now\n");
-		return;
+		return -EINVAL;
 	}
 
 	/* Initialize request */
@@ -651,7 +651,7 @@ static void mv_ata_exec_ata_cmd(struct udevice *dev, int port,
 	/* Wait for completion */
 	if (wait_dma_completion(dev, port, slot, 10000)) {
 		printf("ATA operation timed out\n");
-		return;
+		return -ETIMEDOUT;
 	}
 
 	process_responses(dev, port);
@@ -662,11 +662,13 @@ static void mv_ata_exec_ata_cmd(struct udevice *dev, int port,
 		invalidate_dcache_range(start,
 					start + ALIGN(len, ARCH_DMA_MINALIGN));
 	}
+
+	return 0;
 }
 
-static void mv_sata_rw_cmd_ext(struct udevice *dev, int port, lbaint_t start,
-			       lbaint_t blkcnt,
-			       u8 *buffer, int is_write)
+static int mv_sata_rw_cmd_ext(struct udevice *dev, int port, lbaint_t start,
+			      lbaint_t blkcnt,
+			      u8 *buffer, int is_write)
 {
 	struct sata_fis_h2d cfis;
 	u64 block;
@@ -688,12 +690,12 @@ static void mv_sata_rw_cmd_ext(struct udevice *dev, int port, lbaint_t start,
 	cfis.sector_count_exp = (blkcnt >> 8) & 0xff;
 	cfis.sector_count = blkcnt & 0xff;
 
-	mv_ata_exec_ata_cmd(dev, port, &cfis, buffer,
-			    ATA_SECT_SIZE * blkcnt, is_write);
+	return mv_ata_exec_ata_cmd(dev, port, &cfis, buffer,
+				   ATA_SECT_SIZE * blkcnt, is_write);
 }
 
-static void mv_sata_rw_cmd(struct udevice *dev, int port, lbaint_t start,
-			   lbaint_t blkcnt, u8 *buffer, int is_write)
+static int mv_sata_rw_cmd(struct udevice *dev, int port, lbaint_t start,
+			  lbaint_t blkcnt, u8 *buffer, int is_write)
 {
 	struct sata_fis_h2d cfis;
 	lbaint_t block;
@@ -712,8 +714,8 @@ static void mv_sata_rw_cmd(struct udevice *dev, int port, lbaint_t start,
 	cfis.lba_low = block & 0xff;
 	cfis.sector_count = (u8)(blkcnt & 0xff);
 
-	mv_ata_exec_ata_cmd(dev, port, &cfis, buffer,
-			    ATA_SECT_SIZE * blkcnt, is_write);
+	return mv_ata_exec_ata_cmd(dev, port, &cfis, buffer,
+				   ATA_SECT_SIZE * blkcnt, is_write);
 }
 
 static u32 ata_low_level_rw(struct udevice *dev, int port, lbaint_t blknr,
@@ -722,6 +724,7 @@ static u32 ata_low_level_rw(struct udevice *dev, int port, lbaint_t blknr,
 	struct blk_desc *desc = dev_get_uclass_plat(dev);
 	lbaint_t start, blks, max_blks;
 	u8 *addr;
+	int ret;
 
 	debug("%s: " LBAFU " " LBAFU "\n", __func__, blknr, blkcnt);
 
@@ -733,23 +736,28 @@ static u32 ata_low_level_rw(struct udevice *dev, int port, lbaint_t blknr,
 	do {
 		if (blks > max_blks) {
 			if (desc->lba48) {
-				mv_sata_rw_cmd_ext(dev, port, start, max_blks,
-						   addr, is_write);
+				ret = mv_sata_rw_cmd_ext(dev, port, start,
+							 max_blks, addr,
+							 is_write);
 			} else {
-				mv_sata_rw_cmd(dev, port, start, max_blks,
-					       addr, is_write);
+				ret = mv_sata_rw_cmd(dev, port, start, max_blks,
+						     addr, is_write);
 			}
+			if (ret)
+				return 0;
 			start += max_blks;
 			blks -= max_blks;
 			addr += ATA_SECT_SIZE * max_blks;
 		} else {
 			if (desc->lba48) {
-				mv_sata_rw_cmd_ext(dev, port, start, blks, addr,
-						   is_write);
+				ret = mv_sata_rw_cmd_ext(dev, port, start, blks,
+							 addr, is_write);
 			} else {
-				mv_sata_rw_cmd(dev, port, start, blks, addr,
-					       is_write);
+				ret = mv_sata_rw_cmd(dev, port, start, blks,
+						     addr, is_write);
 			}
+			if (ret)
+				return 0;
 			start += blks;
 			blks = 0;
 			addr += ATA_SECT_SIZE * blks;
