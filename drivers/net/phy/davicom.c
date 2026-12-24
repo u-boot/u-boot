@@ -9,6 +9,7 @@
 
 #define MIIM_DM9161_SCR                0x10
 #define MIIM_DM9161_SCR_INIT   0x0610
+#define MIIM_DM9161_SCR_RMII   0x0100
 
 /* DM9161 Specified Configuration and Status Register */
 #define MIIM_DM9161_SCSR       0x11
@@ -24,17 +25,35 @@
 /* Davicom DM9161E */
 static int dm9161_config(struct phy_device *phydev)
 {
-	phy_write(phydev, MDIO_DEVAD_NONE, MII_BMCR, BMCR_ISOLATE);
+	int ret, temp;
+
+	ret = phy_write(phydev, MDIO_DEVAD_NONE, MII_BMCR, BMCR_ISOLATE);
+	if (ret < 0)
+		return ret;
+
+	switch (phydev->interface) {
+	case PHY_INTERFACE_MODE_MII:
+		temp = MIIM_DM9161_SCR_INIT;
+		break;
+	case PHY_INTERFACE_MODE_RMII:
+		temp = MIIM_DM9161_SCR_INIT | MIIM_DM9161_SCR_RMII;
+		break;
+	default:
+		return -EINVAL;
+	}
+
 	/* Do not bypass the scrambler/descrambler */
-	phy_write(phydev, MDIO_DEVAD_NONE, MIIM_DM9161_SCR,
-			MIIM_DM9161_SCR_INIT);
+	ret = phy_write(phydev, MDIO_DEVAD_NONE, MIIM_DM9161_SCR, temp);
+	if (ret < 0)
+		return ret;
+
 	/* Clear 10BTCSR to default */
-	phy_write(phydev, MDIO_DEVAD_NONE, MIIM_DM9161_10BTCSR,
+	ret = phy_write(phydev, MDIO_DEVAD_NONE, MIIM_DM9161_10BTCSR,
 			MIIM_DM9161_10BTCSR_INIT);
+	if (ret < 0)
+		return ret;
 
-	genphy_config_aneg(phydev);
-
-	return 0;
+	return genphy_config_aneg(phydev);
 }
 
 static int dm9161_parse_status(struct phy_device *phydev)
@@ -70,6 +89,17 @@ static int dm9161_startup(struct phy_device *phydev)
 U_BOOT_PHY_DRIVER(dm9161) = {
 	.name = "Davicom DM9161E",
 	.uid = 0x181b880,
+	.mask = 0xffffff0,
+	.features = PHY_BASIC_FEATURES,
+	.config = &dm9161_config,
+	.startup = &dm9161_startup,
+	.shutdown = &genphy_shutdown,
+};
+
+/* Davicom DM9161B/C */
+U_BOOT_PHY_DRIVER(dm9161bc) = {
+	.name = "Davicom DM9161B/C",
+	.uid = 0x0181b8b0,
 	.mask = 0xffffff0,
 	.features = PHY_BASIC_FEATURES,
 	.config = &dm9161_config,

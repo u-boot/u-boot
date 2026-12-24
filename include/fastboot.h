@@ -179,6 +179,27 @@ u32 fastboot_get_boot_image(void **buf);
 void fastboot_handle_boot(int command, bool success);
 
 /**
+ * fastboot_is_boot_command() - Check whether a command ends the Fastboot session
+ *
+ * @command: Command ID returned by fastboot_handle_command()
+ * Return: true if successful completion boots, continues, or reboots the device
+ */
+static inline bool fastboot_is_boot_command(int command)
+{
+	switch (command) {
+	case FASTBOOT_COMMAND_BOOT:
+	case FASTBOOT_COMMAND_CONTINUE:
+	case FASTBOOT_COMMAND_REBOOT:
+	case FASTBOOT_COMMAND_REBOOT_BOOTLOADER:
+	case FASTBOOT_COMMAND_REBOOT_FASTBOOTD:
+	case FASTBOOT_COMMAND_REBOOT_RECOVERY:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/**
  * fastboot_handle_command() - Handle fastboot command
  *
  * @cmd_string: Pointer to command string

@@ -2,6 +2,7 @@
 /* Copyright (C) 2024-2025 Linaro Ltd. */
 
 #include <command.h>
+#include <efi_loader.h>
 #include <env.h>
 #include <image.h>
 #include <mapmem.h>
@@ -18,7 +19,7 @@
 #include <linux/sizes.h>
 #endif
 
-U_BOOT_CMD(wget, 9, 1, do_wget,
+U_BOOT_CMD(wget, 11, 1, do_wget,
 	   "boot image via network using HTTP/HTTPS protocol"
 #if defined(CONFIG_WGET_CACERT)
 	   "\nwget cacert - configure wget root certificates"
@@ -29,11 +30,14 @@ U_BOOT_CMD(wget, 9, 1, do_wget,
 	   "    - load file"
 #if defined(CONFIG_WGET_STREAM)
 	   "\nwget -o <interface> <dev>[.<hwpart>][:<part>|#<name>]\n"
-	   "     [-s offs] [-b wbuf] url\n"
+	   "     [-s offs] [-b wbuf] [-d format] url\n"
 	   "    - write the file to a block device while it arrives;\n"
 	   "      without a partition to the whole device; offs is a byte\n"
 	   "      offset (hex) into the device or partition; wbuf is the\n"
 	   "      write buffer size (hex, default 100000)"
+	   "\nwget -d format [loadAddress] url\n"
+	   "    - decompress the file into memory while it arrives;\n"
+	   "      format is none, gz or zstd, as the build supports"
 #endif
 #if defined(CONFIG_WGET_CACERT)
 	   "\nwget cacert <address> <length>\n"
@@ -135,70 +139,61 @@ static int set_cacert(char * const saddr, char * const ssz)
 }
 #endif
 
+static bool server_has_port(const char *server)
+{
+	if (*server == '[') {
+		const char *end = strchr(server, ']');
+
+		return end && end[1] == ':';
+	}
+
+	return strchr(server, ':');
+}
+
 /*
  * Legacy syntax support
  * Convert [<server_name_or_ip>:]filename into a URL if needed
  */
-static int parse_legacy_arg(char *arg, char *nurl, size_t rem)
+static int parse_legacy_arg(const char *arg, char *nurl, size_t size)
 {
-	char *p = nurl;
-	size_t n;
-	char *col = strchr(arg, ':');
-	char *env;
-	char *server;
-	char *path;
+	const char *col = strchr(arg, ':');
+	const char *port, *server, *path;
+	size_t hostlen;
+	unsigned int value;
+	int n;
 
-	if (strstr(arg, "http") == arg) {
-		n = snprintf(nurl, rem, "%s", arg);
-		if (n < 0 || n > rem)
-			return -1;
-		return 0;
-	}
+	if (!strncasecmp(arg, "http:", 5) ||
+	    !strncasecmp(arg, "https:", 6) ||
+	    strstr(arg, "://"))
+		return strlcpy(nurl, arg, size) >= size ? -ENOSPC : 0;
 
-	n = snprintf(p, rem, "%s", "http://");
-	if (n < 0 || n > rem)
-		return -1;
-	p += n;
-	rem -= n;
-
+	port = env_get("httpdstp");
 	if (col) {
-		n = col - arg;
+		hostlen = col - arg;
 		server = arg;
 		path = col + 1;
 	} else {
-		env = env_get("httpserverip");
-		if (!env)
-			env = env_get("serverip");
-		if (!env) {
-			log_err("error: httpserver/serverip has to be set\n");
-			return -1;
+		server = env_get("httpserverip");
+		if (!server)
+			server = env_get("serverip");
+		if (!server) {
+			log_err("error: httpserverip/serverip has to be set\n");
+			return -EINVAL;
 		}
-		n = strlen(env);
-		server = env;
+		hostlen = strlen(server);
 		path = arg;
+		if (server_has_port(server))
+			port = NULL;
 	}
 
-	if (rem < n)
-		return -1;
-	strncpy(p, server, n);
-	p += n;
-	rem -= n;
-	if (rem < 1)
-		return -1;
-	*p = '/';
-	p++;
-	rem--;
-	n = strlen(path);
-	if (rem < n)
-		return -1;
-	strncpy(p, path, n);
-	p += n;
-	rem -= n;
-	if (rem < 1)
-		return -1;
-	*p = '\0';
+	if (port && (net_lwip_parse_decimal(port, strlen(port), U16_MAX, &value) || !value)) {
+		log_err("Invalid httpdstp\n");
+		return -EINVAL;
+	}
 
-	return 0;
+	n = snprintf(nurl, size, "http://%.*s%s%s%s%s", (int)hostlen, server,
+		     port ? ":" : "", port ?: "", *path == '/' ? "" : "/", path);
+	return n < 0 || n >= size ? -ENOSPC : 0;
 }
 
 #if CONFIG_IS_ENABLED(WGET_STREAM)
@@ -225,9 +220,13 @@ static int parse_hex_u64(const char *str, u64 *val)
 	return 0;
 }
 
-/* Download @url and write it to a block device while it arrives. */
+/*
+ * Download @url and write it, decoded from @format, while it arrives: to a
+ * block device when @ifname is set, else into memory at @dst_addr.
+ */
 static int wget_stream(const char *ifname, const char *dev_part, u64 offs,
-		       ulong wbuf, char *url)
+		       ulong wbuf, enum sink_format format, ulong dst_addr,
+		       char *url, u64 *written)
 {
 	struct wget_http_info info = {
 		.method = WGET_HTTP_METHOD_GET,
@@ -240,15 +239,29 @@ static int wget_stream(const char *ifname, const char *dev_part, u64 offs,
 	u64 outlen;
 	int ret;
 
-	if (sink_blk_area(ifname, dev_part, offs, &dev, &start, &count))
-		return CMD_RET_FAILURE;
-	s = sink_to_blk(dev, start, count, wbuf);
+	if (ifname) {
+		if (sink_blk_area(ifname, dev_part, offs, &dev, &start, &count))
+			return CMD_RET_FAILURE;
+		s = sink_to_blk(dev, start, count, wbuf);
+	} else {
+		/* as far as LMB lets the output go, as for any download */
+		s = sink_to_mem(dst_addr, ULONG_MAX - dst_addr);
+	}
 	if (!s)
 		return CMD_RET_FAILURE;
+	if (sink_set_format(s, format)) {
+		sink_abort(s);
+		return CMD_RET_FAILURE;
+	}
 
-	/* refuse a file that cannot fit before any of it is written */
-	info.buffer_size = (u64)count * dev->blksz;
-	info.check_buffer_size = true;
+	/*
+	 * Refuse a file that cannot fit before any of it is written. The
+	 * length of compressed data does not tell the length of the output.
+	 */
+	if (ifname && format == SINK_RAW) {
+		info.buffer_size = (u64)count * dev->blksz;
+		info.check_buffer_size = true;
+	}
 	info.sink_priv = s;
 	ret = wget_request(0, url, &info);
 	wget_info = &default_wget_info;
@@ -261,13 +274,21 @@ static int wget_stream(const char *ifname, const char *dev_part, u64 offs,
 	if (sink_finish(s, &outlen))
 		return CMD_RET_FAILURE;
 
-	/* the file is not in memory: no fileaddr goes with this filesize */
 	snprintf(size, sizeof(size), "%llx", outlen);
-	if (env_set("filesize", size) || env_set("fileaddr", NULL)) {
-		log_err("Could not set filesize or delete fileaddr\n");
+	if (ifname) {
+		/* the file is not in memory: no fileaddr goes with this filesize */
+		ret = env_set("filesize", size) || env_set("fileaddr", NULL);
+	} else {
+		ret = env_set("filesize", size) ||
+		      env_set_hex("fileaddr", dst_addr);
+	}
+	if (ret) {
+		log_err("Could not set filesize or fileaddr\n");
 		return CMD_RET_FAILURE;
 	}
 	printf("%llu bytes written\n", outlen);
+	if (written)
+		*written = outlen;
 
 	return CMD_RET_SUCCESS;
 }
@@ -284,6 +305,8 @@ int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 	u64 offs = 0, val;
 	ulong wbuf = SZ_1M;
 	bool has_offs = false, has_wbuf = false;
+	int format = -1;
+	u64 written;
 #endif
 
 	wget_info = &default_wget_info;
@@ -308,8 +331,14 @@ int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 			has_wbuf = true;
 			argc -= 2;
 			argv += 2;
+		} else if (!strcmp(argv[1], "-d") && argc > 2 && format < 0) {
+			format = sink_format_parse(argv[2]);
+			if (format < 0)
+				return CMD_RET_USAGE;
+			argc -= 2;
+			argv += 2;
 		} else if (!strcmp(argv[1], "-o") || !strcmp(argv[1], "-s") ||
-			   !strcmp(argv[1], "-b")) {
+			   !strcmp(argv[1], "-b") || !strcmp(argv[1], "-d")) {
 			return CMD_RET_USAGE;
 		} else {
 			/* a path that starts with '-' */
@@ -320,6 +349,13 @@ int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 	if ((has_offs || has_wbuf) && !ifname)
 		return CMD_RET_USAGE;
 	if (ifname && argc != 2)
+		return CMD_RET_USAGE;
+	/*
+	 * -d downloads a file: it does not go with the cacert subcommand,
+	 * which takes the forms that the checks below take
+	 */
+	if (format >= 0 && (argc == 3 || argc == 4) &&
+	    !strncmp(argv[1], "cacert", strlen("cacert")))
 		return CMD_RET_USAGE;
 	/* an empty line must not write the device again */
 	if (ifname && (flag & CMD_FLAG_REPEAT))
@@ -362,7 +398,21 @@ int do_wget(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 
 #if CONFIG_IS_ENABLED(WGET_STREAM)
 	if (ifname)
-		return wget_stream(ifname, dev_part, offs, wbuf, nurl);
+		return wget_stream(ifname, dev_part, offs, wbuf,
+				   format < 0 ? SINK_RAW : format, 0, nurl, NULL);
+	if (format >= 0) {
+		if (wget_stream(NULL, NULL, 0, 0, format, dst_addr, nurl,
+				&written))
+			return CMD_RET_FAILURE;
+		/* the EFI boot device must not describe an earlier download */
+		efi_clear_bootdev();
+		/* nothing to boot, as for an empty plain download */
+		if (!written)
+			return CMD_RET_SUCCESS;
+		image_load_addr = dst_addr;
+		/* argv[0] is past the options here */
+		return bootm_maybe_autostart(cmdtp, cmdtp->name);
+	}
 #endif
 
 	if (wget_do_request(dst_addr, nurl))

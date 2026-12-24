@@ -181,6 +181,8 @@ typedef enum {
 #define PBUF_FLAG_LLMCAST   0x10U
 /** indicates this pbuf includes a TCP FIN flag */
 #define PBUF_FLAG_TCP_FIN   0x20U
+/** Do not retain this packet while resolving a link-layer address */
+#define PBUF_FLAG_NO_NEIGHBOR_QUEUE 0x40U
 
 /** Main packet buffer struct */
 struct pbuf {

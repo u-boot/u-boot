@@ -1101,12 +1101,31 @@ config SPL_ZSTD
 endmenu
 
 config STREAM_SINK
-	bool "Write a stream to a block device"
+	bool "Write a stream to a block device or to memory"
 	depends on BLK && PARTITIONS
 	help
 	  Write data piece by piece as it arrives, for example from wget,
-	  to a block device. Memory use does not grow with the data: the
-	  sink needs only its write buffer.
+	  to a block device, or with LMB to memory. Memory use does not
+	  grow with the data: the sink needs its write buffer, and a
+	  decoder its own state and window.
+
+config STREAM_SINK_GZIP
+	bool "Decompress gzip in a stream sink"
+	depends on STREAM_SINK
+	select GZIP
+	help
+	  Let a stream sink take gzip input and write it out
+	  decompressed, as "wget -d gz" does.
+
+config STREAM_SINK_ZSTD
+	bool "Decompress zstd in a stream sink"
+	depends on STREAM_SINK
+	select ZSTD
+	help
+	  Let a stream sink take zstd input and write it out
+	  decompressed, as "wget -d zstd" does. The decoder window comes
+	  from malloc() or else from LMB: up to 1 GiB, as large as the
+	  stream asks for.
 
 config ERRNO_STR
 	bool "Enable function for getting errno-related string message"

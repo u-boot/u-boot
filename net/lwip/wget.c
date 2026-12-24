@@ -75,7 +75,7 @@ static void wget_lwip_fill_info(struct pbuf *hdr, u16_t hdr_len, u64_t hdr_cont_
 
 static void wget_lwip_set_file_size(u64_t rx_content_len)
 {
-	wget_info->file_size = (ulong)rx_content_len;
+	wget_info->file_size = rx_content_len;
 }
 
 bool wget_validate_uri(char *uri);
@@ -331,7 +331,7 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 	}
 
 	/* Print hash marks for the last packet received */
-	if (!wget_info->silent &&
+	if (!wget_info->silent && ctx->content_len &&
 	    ctx->content_len != HTTPC_CONTENT_LEN_INVALID) {
 		while (ctx->hash_count < 49) {
 			putc('#');
@@ -339,13 +339,13 @@ static void httpc_result_cb(void *arg, httpc_result_t httpc_result,
 		}
 	}
 
-	elapsed = get_timer(ctx->start_time);
+	elapsed = ctx->start_time ? get_timer(ctx->start_time) : 1;
 	if (!elapsed)
 		elapsed = 1;
 	if (!wget_info->silent) {
 		printf("\n%llu bytes transferred in %lu ms (", rx_content_len,
 		       elapsed);
-		print_size(div_u64(rx_content_len, elapsed) * 1000, "/s)\n");
+		print_size(div64_u64(rx_content_len, elapsed) * 1000, "/s)\n");
 		printf("Bytes transferred = %llu (%llx hex)\n", ctx->size,
 		       ctx->size);
 	}

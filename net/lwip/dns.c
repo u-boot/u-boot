@@ -46,7 +46,10 @@ static void dns_cb(const char *name, const ip_addr_t *ipaddr, void *arg)
 {
 	struct dns_result *result = arg;
 
-	ip_addr_set(&result->addr, ipaddr);
+	if (ipaddr)
+		ip_addr_set(&result->addr, ipaddr);
+	else
+		ip_addr_set_zero(&result->addr);
 	result->done = true;
 }
 

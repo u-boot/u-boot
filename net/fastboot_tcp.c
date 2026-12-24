@@ -10,8 +10,6 @@
 #include <net/tcp.h>
 #include <linux/kernel.h>
 
-#define FASTBOOT_TCP_PORT	5554
-
 static const unsigned short handshake_length = 4;
 static const uchar *handshake = "FB01";
 

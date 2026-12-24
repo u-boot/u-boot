@@ -16,7 +16,8 @@ Synopsis
     wget cacert none|optional|required  # lwIP only
     wget cacert <address> <size>        # lwIP only
     wget -o <interface> <dev>[.<hwpart>][:<part>|#<name>]
-         [-s offs] [-b wbuf] url        # lwIP only
+         [-s offs] [-b wbuf] [-d format] url  # lwIP only
+    wget -d format [address] url        # lwIP only
 
 
 Description
@@ -33,8 +34,8 @@ as well as by the lwIP base network stack (CONFIG_NET_LWIP=y). It supports HTTP
 only.
 
 By default the destination port is 80 and the source port is pseudo-random.
-On the legacy nework stack the environment variable *httpdstp* can be used to
-set the destination port
+The environment variable *httpdstp* can be used to set the destination port
+with either network stack.
 
 address
     memory address for the data downloaded
@@ -120,6 +121,43 @@ bytes written and deletes fileaddr. Each option may be given once.
     (1 MiB) by default. A larger buffer gives fewer, longer writes.
 
 -s and -b need -o; a download into memory goes to the address given.
+
+Decompressing while downloading (lwIP only)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With -d, wget decompresses the file as it arrives and writes out only the
+result, to the block device that -o names or else into memory. The
+compressed file is never kept: with -o neither it nor the output has to fit
+in RAM, and in memory only the output has to.
+
+\-d format
+    format of the file: none, gz or zstd. gz takes one or more gzip members
+    and zstd one or more zstd frames, one after the other. none writes the
+    file as it is. A format that the build cannot decode is refused.
+
+Output stops with an error where it would not fit: at the end of the target
+area of -o, or in memory where it reaches memory that LMB does not let a
+download take, such as U-Boot itself, or the end of RAM. It may take memory
+that a previous download used. A file that stops before the end of its last
+member or frame
+fails, and so does one whose checksum does not match, where the file carries
+one; what was written before the error stays.
+With -o, the length of a compressed file does not bound its output, so such
+a file is not refused before the download begins.
+
+On success wget sets filesize to the number of bytes written; in memory it
+sets fileaddr to the address, and with -o it deletes fileaddr. A file
+decompressed into memory is not an EFI boot source: boot it with
+"bootefi <address>:<size>". zstd needs a window as large as the first frame
+asks for, up to 1 GiB; one that malloc() cannot hold comes from memory that
+is free in LMB. A later frame that needs a larger window may fail.
+
+Writing a compressed disk image to an eMMC, and a gzip file into memory:
+
+::
+
+   => wget -d zstd -o mmc 0 http://192.168.1.65/disk.img.zst
+   => wget -d gz ${loadaddr} http://192.168.1.65/Image.gz
 
 
 Examples
@@ -272,7 +310,9 @@ To enable lwIP support set CONFIG_NET_LWIP=y. In this case, root certificates
 support can be enabled via CONFIG_WGET_BUILTIN_CACERT=y
 CONFIG_WGET_BUILTIN_CACERT_PATH=<some path> (for built-in certificates) and/or
 CONFIG_WGET_CACERT=y (for the wget cacert command). CONFIG_WGET_STREAM=y adds
-the -o, -s and -b options.
+the -o, -s, -b and -d options; CONFIG_STREAM_SINK_GZIP=y and
+CONFIG_STREAM_SINK_ZSTD=y let -d decode gz and zstd, and -d into memory needs
+CONFIG_LMB=y.
 
 TCP Selective Acknowledgments in the legacy network stack can be enabled via
 CONFIG_PROT_TCP_SACK=y. This will improve the download speed. Selective

@@ -631,6 +631,9 @@ restart:
 		 *	errors that may have happened.
 		 */
 		eth_rx();
+		if (CONFIG_IS_ENABLED(UDP_FUNCTION_FASTBOOT) &&
+		    protocol == FASTBOOT_UDP)
+			fastboot_udp_poll();
 #if defined(CONFIG_PROT_TCP)
 		tcp_streams_poll();
 #endif
