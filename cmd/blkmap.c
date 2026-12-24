@@ -36,7 +36,7 @@ static int do_blkmap_map_linear(struct map_ctx *ctx, int argc,
 		return CMD_RET_USAGE;
 
 	ldevnum = dectoul(argv[2], NULL);
-	lblknr = dectoul(argv[3], NULL);
+	lblknr = simple_strtoull(argv[3], NULL, 10);
 
 	lbd = blk_get_devnum_by_uclass_idname(argv[1], ldevnum);
 	if (!lbd) {
@@ -108,8 +108,8 @@ static int do_blkmap_map(struct cmd_tbl *cmdtp, int flag,
 		return CMD_RET_FAILURE;
 	}
 
-	ctx.blknr = hextoul(argv[2], NULL);
-	ctx.blkcnt = hextoul(argv[3], NULL);
+	ctx.blknr = hextoull(argv[2], NULL);
+	ctx.blkcnt = hextoull(argv[3], NULL);
 	argc -= 4;
 	argv += 4;
 
