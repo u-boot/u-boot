@@ -59,9 +59,6 @@ static int dm_test_scsi_large(struct unit_test_state *uts)
 	bool ok;
 	int fd, ret;
 
-	if (sizeof(lbaint_t) < sizeof(u64))
-		return -EAGAIN;
-
 	node = ofnode_find_subnode(oftree_root(oftree_default()), "scsi-large");
 	ut_assert(ofnode_valid(node));
 	ut_assertok(lists_bind_fdt(dm_root(), node, &dev, NULL, false));

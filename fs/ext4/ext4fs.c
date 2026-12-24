@@ -113,9 +113,7 @@ int ext4fs_read_file(struct ext2fs_node *node, loff_t pos,
 			return -1;
 		}
 
-		/* Block number could becomes very large when CONFIG_SYS_64BIT_LBA is enabled
-		 * and wrap around at max long int
-		 */
+		/* Widen first, the shifted number may not fit in a long */
 		blknr = (lbaint_t)blknr_and_status << log2_fs_blocksize;
 
 		/* Last block.  */

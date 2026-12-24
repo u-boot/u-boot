@@ -11,13 +11,8 @@
 #include <dm/uclass-id.h>
 #include <efi.h>
 
-#ifdef CONFIG_SYS_64BIT_LBA
 typedef uint64_t lbaint_t;
 #define LBAFlength "ll"
-#else
-typedef ulong lbaint_t;
-#define LBAFlength "l"
-#endif
 #define LBAF "%" LBAFlength "x"
 #define LBAFU "%" LBAFlength "u"
 

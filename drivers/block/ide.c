@@ -801,13 +801,8 @@ static ulong ide_read(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 			/* write high bits */
 			ide_outb(device, ATA_SECT_CNT, 0);
 			ide_outb(device, ATA_LBA_LOW, (blknr >> 24) & 0xff);
-#ifdef CONFIG_SYS_64BIT_LBA
 			ide_outb(device, ATA_LBA_MID, (blknr >> 32) & 0xff);
 			ide_outb(device, ATA_LBA_HIGH, (blknr >> 40) & 0xff);
-#else
-			ide_outb(device, ATA_LBA_MID, 0);
-			ide_outb(device, ATA_LBA_HIGH, 0);
-#endif
 		}
 		ide_outb(device, ATA_SECT_CNT, 1);
 		ide_outb(device, ATA_LBA_LOW, (blknr >> 0) & 0xff);
@@ -883,13 +878,8 @@ static ulong ide_write(struct udevice *dev, lbaint_t blknr, lbaint_t blkcnt,
 			/* write high bits */
 			ide_outb(device, ATA_SECT_CNT, 0);
 			ide_outb(device, ATA_LBA_LOW, (blknr >> 24) & 0xff);
-#ifdef CONFIG_SYS_64BIT_LBA
 			ide_outb(device, ATA_LBA_MID, (blknr >> 32) & 0xff);
 			ide_outb(device, ATA_LBA_HIGH, (blknr >> 40) & 0xff);
-#else
-			ide_outb(device, ATA_LBA_MID, 0);
-			ide_outb(device, ATA_LBA_HIGH, 0);
-#endif
 		}
 		ide_outb(device, ATA_SECT_CNT, 1);
 		ide_outb(device, ATA_LBA_LOW, (blknr >> 0) & 0xff);
