@@ -162,6 +162,20 @@ phys_size_t lmb_get_free_size(phys_addr_t addr);
 int lmb_is_reserved_flags(phys_addr_t addr, int flags);
 
 /**
+ * lmb_is_range_fully_reserved() - Test if a range is reserved with given flags
+ * @base: Base address of the range
+ * @size: Size of the range
+ * @flags: Memory region attributes
+ *
+ * The function checks if a single reserved region covers the whole range and
+ * has exactly @flags. Adjacent reservations with the same flags are merged, so
+ * a range reserved in several parts is found as well.
+ *
+ * Return: true if such a reservation exists, false otherwise.
+ */
+bool lmb_is_range_fully_reserved(phys_addr_t base, phys_size_t size, u32 flags);
+
+/**
  * lmb_free() - Free up a region of memory
  * @base: Base Address of region to be freed
  * @size: Size of the region to be freed
