@@ -7,8 +7,7 @@
 #include <linux/types.h>
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-#include "mbedtls_options.h"
-#include <mbedtls/sha256.h>
+#include <psa/crypto.h>
 #endif
 
 #define SHA224_SUM_LEN	28
@@ -21,7 +20,7 @@ extern const uint8_t sha256_der_prefix[];
 #define CHUNKSZ_SHA256	(64 * 1024)
 
 #if CONFIG_IS_ENABLED(MBEDTLS_LIB_CRYPTO)
-typedef mbedtls_sha256_context sha256_context;
+typedef psa_hash_operation_t sha256_context;
 #else
 typedef struct {
 	uint32_t total[2];

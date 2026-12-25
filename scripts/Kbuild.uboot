@@ -4,6 +4,18 @@
 
 include $(srctree)/scripts/Kbuild.include
 
+# Evaluate the crypto configuration separately for each boot phase.
+mbedtls-includes = $(if $(CONFIG_$(PHASE_)MBEDTLS_LIB), \
+	"-DMBEDTLS_CONFIG_FILE=\"mbedtls_def_config.h\"" \
+	"-DTF_PSA_CRYPTO_CONFIG_FILE=\"crypto_def_config.h\"" \
+	-I$(srctree)/lib/mbedtls/external/mbedtls/tf-psa-crypto/include \
+	$(if $(CONFIG_$(PHASE_)MBEDTLS_LIB_HASHING_ALT),-I$(srctree)/lib/mbedtls/port/alt) \
+	-I$(srctree)/lib/mbedtls/external/mbedtls/tf-psa-crypto/drivers/builtin/include \
+	-I$(srctree)/lib/mbedtls \
+	-I$(srctree)/lib/mbedtls/port \
+	-I$(srctree)/lib/mbedtls/external/mbedtls \
+	-I$(srctree)/lib/mbedtls/external/mbedtls/include)
+
 # Prefix -I with $(srctree) if it is not an absolute path.
 # skip if -I has no parameter
 addtree = $(if $(patsubst -I%,%,$(1)), \

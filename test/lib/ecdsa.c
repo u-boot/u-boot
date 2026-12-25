@@ -33,7 +33,8 @@ struct ecdsa_test_vector_s {
 
 static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	/*
-	 * secp192r1
+	 * TF-PSA-Crypto 1.x rejects both secp192r1 and secp224r1.
+	 * Keep their vectors to check that the backend fails explicitly.
 	 */
 	{
 	.test_name = "secp192r1 sha1",
@@ -45,7 +46,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "98C6BD12B23EAF5E2A2045132086BE3EB8EBD62ABF6698FF",
 	.s = "57A22B07DEA9530F8DE9471B1DC6624472E8E2844BC25B64",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp192r1 sha256",
@@ -57,7 +58,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "4B0B8CE98A92866A2820E20AA6B75B56382E0F9BFD5ECB55",
 	.s = "CCDB006926EA9565CBADC840829D8C384E06DE1F1E381B85",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp192r1 sha384",
@@ -69,7 +70,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "DA63BF0B9ABCF948FBB1E9167F136145F7A20426DCC287D5",
 	.s = "C3AA2C960972BD7A2003A57E1C4C77F0578F8AE95E31EC5E",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp192r1 sha512",
@@ -81,7 +82,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "4D60C5AB1996BD848343B31C00850205E2EA6922DAC2E4B8",
 	.s = "3F6E837448F027A1BF4B34E796E32A811CBB4050908D8F67",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp192r1 sha512 error",
@@ -93,7 +94,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "4D60C5AB1996BD848343B31C00850205E2EA6922DAC2E4B8",
 	.s = "0F6E837448F027A1BF4B34E796E32A811CBB4050908D8F67",
-	.expected = -EINVAL,
+	.expected = -EOPNOTSUPP,
 	},
 	/*
 	 * secp224r1
@@ -108,7 +109,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "22226F9D40A96E19C4A301CE5B74B115303C0F3A4FD30FC257FB57AC",
 	.s = "66D1CDD83E3AF75605DD6E2FEFF196D30AA7ED7A2EDF7AF475403D69",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp224r1 sha256",
@@ -120,7 +121,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "61AA3DA010E8E8406C656BC477A7A7189895E7E840CDFE8FF42307BA",
 	.s = "BC814050DAB5D23770879494F9E0A680DC1AF7161991BDE692B10101",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp224r1 sha384",
@@ -132,7 +133,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "0B115E5E36F0F9EC81F1325A5952878D745E19D7BB3EABFABA77E953",
 	.s = "830F34CCDFE826CCFDC81EB4129772E20E122348A2BBD889A1B1AF1D",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp224r1 sha512",
@@ -144,7 +145,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "074BD1D979D5F32BF958DDC61E4FB4872ADCAFEB2256497CDAC30397",
 	.s = "A4CECA196C3D5A1FF31027B33185DC8EE43F288B21AB342E5D8EB084",
-	.expected = 0,
+	.expected = -EOPNOTSUPP,
 	},
 	{
 	.test_name = "secp224r1 sha512 error",
@@ -156,7 +157,7 @@ static const struct ecdsa_test_vector_s ecdsa_test_vector[] = {
 	.hash_message = "sample",
 	.r = "074BD1D979D5F32BF958DDC61E4FB4872ADCAFEB2256497CDAC30397",
 	.s = "04CECA196C3D5A1FF31027B33185DC8EE43F288B21AB342E5D8EB084",
-	.expected = -EINVAL,
+	.expected = -EOPNOTSUPP,
 	},
 	/*
 	 * secp256r1

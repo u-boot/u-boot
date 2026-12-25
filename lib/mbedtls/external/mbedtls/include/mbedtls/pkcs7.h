@@ -20,17 +20,19 @@
  *    DER only.
  *  - The RFC specifies that multiple digest algorithms can be specified
  *    in the Signed Data type. Only one digest algorithm is supported in Mbed TLS.
- *  - The RFC specifies the Signed Data type can contain multiple X.509 or PKCS #6 extended
- *    certificates. In Mbed TLS, this list can only contain 0 or 1 certificates
- *    and they must be in X.509 format.
+ *  - U-Boot supports multiple X.509 certificates.
  *  - The RFC specifies the Signed Data type can contain
  *    certificate-revocation lists (CRLs). This implementation has no support
  *    for CRLs so it is assumed to be an empty list.
- *  - The RFC allows for SignerInfo structure to optionally contain
- *    unauthenticatedAttributes and authenticatedAttributes. In Mbed TLS it is
- *    assumed these fields are empty.
- *  - The RFC allows for the signed Data type to contain contentInfo. This
- *    implementation assumes the type is DATA and the content is empty.
+ *  - U-Boot retains authenticated attributes and Authenticode content
+ *    for verification by the EFI loader. Unauthenticated attributes
+ *    are unsupported.
+ *  - The RFC doesn't put any constrain on the hash algorithm to be used, but
+ *    this implementation by default rejects weak hash algorithms (i.e. RIPEMD160,
+ *    MD5, SHA-1, SHA-224, SHA3-224). In general accepted hash algorithms
+ *    are the ones belonging to ::mbedtls_x509_crt_profile_default.
+ *    #MBEDTLS_PKCS7_ALLOW_WEAK_SIGNATURES can be enabled to accept all
+ *    supported hash algorithms.
  */
 
 #ifndef MBEDTLS_PKCS7_H
@@ -55,9 +57,9 @@
 #define MBEDTLS_ERR_PKCS7_INVALID_CERT                     -0x5580  /**< The certificate tag or value is invalid or cannot be parsed. */
 #define MBEDTLS_ERR_PKCS7_INVALID_SIGNATURE                -0x5600  /**< Error parsing the signature */
 #define MBEDTLS_ERR_PKCS7_INVALID_SIGNER_INFO              -0x5680  /**< Error parsing the signer's info */
-#define MBEDTLS_ERR_PKCS7_BAD_INPUT_DATA                   -0x5700  /**< Input invalid. */
-#define MBEDTLS_ERR_PKCS7_ALLOC_FAILED                     -0x5780  /**< Allocation of memory failed. */
-#define MBEDTLS_ERR_PKCS7_VERIFY_FAIL                      -0x5800  /**< Verification Failed */
+#define MBEDTLS_ERR_PKCS7_BAD_INPUT_DATA                   PSA_ERROR_INVALID_ARGUMENT  /**< Input invalid. */
+#define MBEDTLS_ERR_PKCS7_ALLOC_FAILED                     PSA_ERROR_INSUFFICIENT_MEMORY  /**< Allocation of memory failed. */
+#define MBEDTLS_ERR_PKCS7_VERIFY_FAIL                      PSA_ERROR_INVALID_SIGNATURE  /**< Verification Failed */
 #define MBEDTLS_ERR_PKCS7_CERT_DATE_INVALID                -0x5880  /**< The PKCS #7 date issued/expired dates are invalid */
 /* \} name */
 
@@ -117,14 +119,14 @@ mbedtls_pkcs7_authattrs;
  */
 typedef struct mbedtls_pkcs7_signer_info {
     int MBEDTLS_PRIVATE(version);
-    mbedtls_x509_buf MBEDTLS_PRIVATE(serial);
+    mbedtls_x509_buf serial;
     mbedtls_x509_name MBEDTLS_PRIVATE(issuer);
-    mbedtls_x509_buf MBEDTLS_PRIVATE(issuer_raw);
-    mbedtls_x509_buf MBEDTLS_PRIVATE(alg_identifier);
+    mbedtls_x509_buf issuer_raw;
+    mbedtls_x509_buf alg_identifier;
     mbedtls_x509_buf MBEDTLS_PRIVATE(sig_alg_identifier);
-    mbedtls_x509_buf MBEDTLS_PRIVATE(sig);
+    mbedtls_x509_buf sig;
     mbedtls_pkcs7_authattrs authattrs;
-    struct mbedtls_pkcs7_signer_info *MBEDTLS_PRIVATE(next);
+    struct mbedtls_pkcs7_signer_info *next;
 }
 mbedtls_pkcs7_signer_info;
 
@@ -134,12 +136,12 @@ mbedtls_pkcs7_signer_info;
 typedef struct mbedtls_pkcs7_signed_data {
     int MBEDTLS_PRIVATE(version);
     mbedtls_pkcs7_buf MBEDTLS_PRIVATE(digest_alg_identifiers);
-    int MBEDTLS_PRIVATE(no_of_certs);
-    mbedtls_x509_crt MBEDTLS_PRIVATE(certs);
+    int no_of_certs;
+    mbedtls_x509_crt certs;
     int MBEDTLS_PRIVATE(no_of_crls);
     mbedtls_x509_crl MBEDTLS_PRIVATE(crl);
-    int MBEDTLS_PRIVATE(no_of_signers);
-    mbedtls_pkcs7_signer_info MBEDTLS_PRIVATE(signers);
+    int no_of_signers;
+    mbedtls_pkcs7_signer_info signers;
 }
 mbedtls_pkcs7_signed_data;
 
@@ -157,7 +159,7 @@ mbedtls_pkcs7_conten_data;
  */
 typedef struct mbedtls_pkcs7 {
     mbedtls_pkcs7_buf MBEDTLS_PRIVATE(raw);
-    mbedtls_pkcs7_signed_data MBEDTLS_PRIVATE(signed_data);
+    mbedtls_pkcs7_signed_data signed_data;
     mbedtls_pkcs7_conten_data content_data;
 }
 mbedtls_pkcs7;
@@ -211,6 +213,9 @@ int mbedtls_pkcs7_parse_der(mbedtls_pkcs7 *pkcs7, const unsigned char *buf,
  * \note           This function internally calculates the hash on the supplied
  *                 plain data for signature verification.
  *
+ * \note           For limitation on the supported hash algorithms, please refer
+ *                 to the note at the top of this document.
+ *
  * \return         0 if the signature verifies, or a negative error code on failure.
  */
 int mbedtls_pkcs7_signed_data_verify(mbedtls_pkcs7 *pkcs7,
@@ -239,6 +244,9 @@ int mbedtls_pkcs7_signed_data_verify(mbedtls_pkcs7 *pkcs7,
  *
  * \note           This function is different from mbedtls_pkcs7_signed_data_verify()
  *                 in that it is directly passed the hash of the data.
+ *
+ * \note           For limitation on the supported hash algorithms, please refer
+ *                 to the note at the top of this document.
  *
  * \return         0 if the signature verifies, or a negative error code on failure.
  */

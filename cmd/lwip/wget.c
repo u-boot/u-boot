@@ -4,6 +4,7 @@
 #include <command.h>
 #include <env.h>
 #include <image.h>
+#include <mapmem.h>
 #include <net.h>
 #include <lwip/altcp_tls.h>
 
@@ -45,36 +46,35 @@ static int _set_cacert(const void *addr, size_t sz)
 	void *p;
 	int ret;
 
-	if (cacert)
-		free(cacert);
-
 	if (!addr) {
+		free(cacert);
 		cacert = NULL;
 		cacert_size = 0;
 		return CMD_RET_SUCCESS;
 	}
 
+	if (psa_crypto_init())
+		return CMD_RET_FAILURE;
+
 	p = malloc(sz);
 	if (!p)
 		return CMD_RET_FAILURE;
-	cacert = p;
-	cacert_size = sz;
-
-	memcpy(cacert, (void *)addr, sz);
+	memcpy(p, addr, sz);
 
 	mbedtls_x509_crt_init(&crt);
-	ret = mbedtls_x509_crt_parse(&crt, cacert, cacert_size);
+	ret = mbedtls_x509_crt_parse(&crt, p, sz);
 	if (ret) {
 		if (!wget_info->silent)
 			printf("Could not parse certificates (%d)\n", ret);
 		mbedtls_x509_crt_free(&crt);
-		free(cacert);
-		cacert = NULL;
-		cacert_size = 0;
+		free(p);
 		return CMD_RET_FAILURE;
 	}
 
 	mbedtls_x509_crt_free(&crt);
+	free(cacert);
+	cacert = p;
+	cacert_size = sz;
 
 #if CONFIG_IS_ENABLED(WGET_BUILTIN_CACERT)
 	cacert_initialized = true;
@@ -102,11 +102,23 @@ static int set_auth(enum auth_mode auth)
 static int set_cacert(char * const saddr, char * const ssz)
 {
 	ulong addr, sz;
+	void *cert;
+	int ret;
 
 	addr = hextoul(saddr, NULL);
 	sz = hextoul(ssz, NULL);
 
-	return _set_cacert((void *)addr, sz);
+	if (!addr && !sz)
+		return _set_cacert(NULL, 0);
+
+	cert = map_sysmem(addr, sz);
+	if (!cert)
+		return CMD_RET_FAILURE;
+
+	ret = _set_cacert(cert, sz);
+	unmap_sysmem(cert);
+
+	return ret;
 }
 #endif
 

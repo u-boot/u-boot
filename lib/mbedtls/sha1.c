@@ -10,6 +10,7 @@
 #endif /* USE_HOSTCC */
 #include <string.h>
 #include <u-boot/sha1.h>
+#include "hash.h"
 
 const u8 sha1_der_prefix[SHA1_DER_LEN] = {
 	0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e,
@@ -18,20 +19,18 @@ const u8 sha1_der_prefix[SHA1_DER_LEN] = {
 
 void sha1_starts(sha1_context *ctx)
 {
-	mbedtls_sha1_init(ctx);
-	mbedtls_sha1_starts(ctx);
+	hash_start(ctx, PSA_ALG_SHA_1);
 }
 
 void sha1_update(sha1_context *ctx, const unsigned char *input,
 		 unsigned int length)
 {
-	mbedtls_sha1_update(ctx, input, length);
+	hash_check(ctx, psa_hash_update(ctx, input, length));
 }
 
 void sha1_finish(sha1_context *ctx, unsigned char output[SHA1_SUM_LEN])
 {
-	mbedtls_sha1_finish(ctx, output);
-	mbedtls_sha1_free(ctx);
+	hash_finish(ctx, output, SHA1_SUM_LEN);
 }
 
 void sha1_csum_wd(const unsigned char *input, unsigned int ilen,

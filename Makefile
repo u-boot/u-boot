@@ -513,12 +513,7 @@ USERINCLUDE    := \
 UBOOTINCLUDE    := \
 	-Iinclude \
 	$(if $(building_out_of_srctree), -I$(srctree)/include) \
-	$(if $(CONFIG_$(XPL_)MBEDTLS_LIB), \
-		"-DMBEDTLS_CONFIG_FILE=\"mbedtls_def_config.h\"" \
-		-I$(srctree)/lib/mbedtls \
-		-I$(srctree)/lib/mbedtls/port \
-		-I$(srctree)/lib/mbedtls/external/mbedtls \
-		-I$(srctree)/lib/mbedtls/external/mbedtls/include) \
+	$(mbedtls-includes) \
 	$(if $(CONFIG_$(PHASE_)SYS_THUMB_BUILD), \
 		$(if $(CONFIG_HAS_THUMB2), \
 			$(if $(CONFIG_CPU_V7M_V8M), \
@@ -1047,12 +1042,7 @@ KBUILD_HOSTCFLAGS += $(if $(CONFIG_TOOLS_DEBUG),-g)
 UBOOTINCLUDE    := \
 	-Iinclude \
 	$(if $(building_out_of_srctree), -I$(srctree)/include) \
-	$(if $(CONFIG_$(XPL_)MBEDTLS_LIB), \
-		"-DMBEDTLS_CONFIG_FILE=\"mbedtls_def_config.h\"" \
-		-I$(srctree)/lib/mbedtls \
-		-I$(srctree)/lib/mbedtls/port \
-		-I$(srctree)/lib/mbedtls/external/mbedtls \
-		-I$(srctree)/lib/mbedtls/external/mbedtls/include) \
+	$(mbedtls-includes) \
 	$(if $(CONFIG_$(PHASE_)SYS_THUMB_BUILD), \
 		$(if $(CONFIG_HAS_THUMB2), \
 			$(if $(CONFIG_CPU_V7M_V8M), \
