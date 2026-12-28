@@ -973,6 +973,7 @@ config ARCH_MX23
 	select ARCH_MISC_INIT
 	select CPU_ARM926EJS
 	select GPIO_EXTRA_HEADER
+	select LTO
 	select MACH_IMX
 	select SUPPORT_SPL
 
@@ -981,6 +982,7 @@ config ARCH_MX28
 	select ARCH_MISC_INIT
 	select CPU_ARM926EJS
 	select GPIO_EXTRA_HEADER
+	select LTO
 	select MACH_IMX
 	select SUPPORT_SPL
 
