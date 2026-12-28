@@ -12,6 +12,7 @@ Synopsis
 ::
 
     button list
+    button monitor [timeout_ms]
     button <name>
 
 Description
@@ -43,6 +44,23 @@ A list of all available buttons and their status can be displayed using
 If a button device has not been probed yet, its status will be shown as
 *<inactive>* in the list.
 
+To watch the buttons live, for example to check the wiring of a device, use
+
+::
+
+    button monitor [timeout_ms]
+
+This probes all buttons, clears the screen and shows a table of their status
+in the same format as *button list*: *on*, *off*, *<inactive>* if a button
+failed to probe, or *Error* followed by the error code. The table is redrawn
+every 100ms, together with the time left. The console must understand ANSI
+escape sequences.
+
+The command ends when *timeout_ms* milliseconds have elapsed or when Ctrl-C
+is pressed. *timeout_ms* is a decimal number of milliseconds and defaults to
+5000. A value of 0 means that there is no timeout, so the command runs until
+Ctrl-C is pressed.
+
 Configuration
 -------------
 
@@ -60,6 +78,8 @@ The variable *$?* takes the following values
 | 1 | OFF, the button is released |
 +---+-----------------------------+
 | 0 | button list was shown       |
++---+-----------------------------+
+| 0 | button monitor ended        |
 +---+-----------------------------+
 | 1 | button not found            |
 +---+-----------------------------+
