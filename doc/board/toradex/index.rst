@@ -12,6 +12,8 @@ Toradex
    colibri_imx7
    colibri-imx8x
    colibri_vf
+   osm-imx91
+   osm-imx93
    osm-imx95
    smarc-imx8mp
    smarc-imx95

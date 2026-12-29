@@ -1,0 +1,15 @@
+Toradex OSM iMX91
+F:	arch/arm/dts/imx91-toradex-osm.dtsi
+F:	arch/arm/dts/imx91-toradex-osm-dev.dts
+F:	arch/arm/dts/imx91-toradex-osm-dev-u-boot.dtsi
+F:	arch/arm/dts/imx93-imx91-toradex-osm-common.dtsi
+F:	arch/arm/dts/imx93-imx91-toradex-osm-dev-common.dtsi
+F:	arch/arm/dts/imx93-imx91-toradex-osm-dev-common-u-boot.dtsi
+F:	board/toradex/osm-imx91/
+F:	configs/toradex-osm-imx91_defconfig
+F:	doc/board/toradex/osm-imx91.rst
+F:	include/configs/toradex-osm-imx91.h
+M:	Francesco Dolcini <francesco.dolcini@toradex.com>
+L:	linux-bsp@toradex.com
+S:	Maintained
+W:	https://www.toradex.com/computer-on-modules/osm-arm-family/nxp-imx91
