@@ -39,3 +39,31 @@ source "board/phytec/common/Kconfig"
 source "board/phytec/common/k3/Kconfig"
 
 endif
+
+config PHYCORE_AM68X_RAM_SIZE_FIX
+	bool "Set phyCORE-AM68x RAM size fix instead of detecting"
+	depends on TARGET_PHYCORE_AM68X_R5
+	default n
+	help
+	  The RAM size is automatically detected with the help of
+	  the EEPROM introspection data. Set the RAM size to a fixed value
+	  instead.
+
+choice
+	prompt "phyCORE-AM68x RAM size"
+	depends on PHYCORE_AM68X_RAM_SIZE_FIX
+	default PHYCORE_AM68X_RAM_SIZE_2X2GB
+
+config PHYCORE_AM68X_RAM_SIZE_2X2GB
+	bool "2x2GB RAM"
+	help
+	  Set the RAM size to a fixed 4GB in 2x2GB configuration for
+	  phyCORE-AM68x.
+
+config PHYCORE_AM68X_RAM_SIZE_2X4GB
+	bool "2x4GB RAM"
+	help
+	  Set the RAM size to a fixed 8GB in 2x4GB configuration for
+	  phyCORE-AM68x.
+
+endchoice

@@ -60,6 +60,17 @@ config PHYTEC_AM64_SOM_DETECTION
 	  Support of I2C EEPROM based SoM detection. Supported
 	  for PHYTEC AM64x boards.
 
+config PHYTEC_AM68_SOM_DETECTION
+	bool "Support SoM detection for AM68x PHYTEC platforms"
+	depends on (TARGET_PHYCORE_AM68X_A72 || TARGET_PHYCORE_AM68X_R5) && \
+		   PHYTEC_SOM_DETECTION
+	select PHYTEC_SOM_DETECTION_BLOCKS
+	depends on SPL_I2C && DM_I2C
+	default y
+	help
+	  Support of I2C EEPROM based SoM detection. Supported
+	  for PHYTEC AM68x boards.
+
 config PHYTEC_EEPROM_BUS
 	int "Board EEPROM's I2C bus number"
 	range 0 8

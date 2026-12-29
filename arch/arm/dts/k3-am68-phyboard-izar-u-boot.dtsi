@@ -9,6 +9,7 @@
 #include "k3-am68-phycore-som-binman.dtsi"
 
 &wkup_pmx2 {
+	bootph-all;
 	mcu_i2c0_pins_default: mcu-i2c0-default-pins {
 		pinctrl-single,pins = <
 			J721S2_WKUP_IOPAD(0x0a0, PIN_INPUT, 0) /* (G24) MCU_I2C0_SCL */
