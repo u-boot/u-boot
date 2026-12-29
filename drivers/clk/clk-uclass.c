@@ -631,6 +631,7 @@ ulong clk_set_rate(struct clk *clk, ulong rate)
 int clk_set_parent(struct clk *clk, struct clk *parent)
 {
 	const struct clk_ops *ops;
+	struct clk *clkp;
 	int ret;
 
 	debug("%s(clk=%p, parent=%p)\n", __func__, clk, parent);
@@ -640,6 +641,14 @@ int clk_set_parent(struct clk *clk, struct clk *parent)
 
 	if (!ops->set_parent)
 		return -ENOSYS;
+
+	/*
+	 * The provider of a consumer handle calls back with the registered
+	 * clock, which is the one to reparent.
+	 */
+	clk_get_priv(clk, &clkp);
+	if (CONFIG_IS_ENABLED(CLK_CCF) && clkp != clk)
+		return ops->set_parent(clk, parent);
 
 	if (clk->enable_count) {
 		ret = clk_enable(parent);

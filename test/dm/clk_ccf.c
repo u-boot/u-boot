@@ -244,4 +244,38 @@ static int dm_test_clk_ccf_critical(struct unit_test_state *uts)
 	return 0;
 }
 DM_TEST(dm_test_clk_ccf_critical, UTF_SCAN_FDT);
+
+/* A consumer handle is reparented through its registered clock */
+static int dm_test_clk_ccf_set_parent_handle(struct unit_test_state *uts)
+{
+	struct clk *clk, *p60, *p80;
+	struct clk clk_h, p60_h, p80_h;
+	struct udevice *dev, *parent;
+
+	ut_assertok(uclass_get_device_by_name(UCLASS_CLK, "clk-ccf", &dev));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_USDHC1_SEL), &clk));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_60M), &p60));
+	ut_assertok(clk_get_by_id(CLK_ID(dev, SANDBOX_CLK_PLL3_80M), &p80));
+
+	parent = dev_get_parent(dev);
+	ut_asserteq_ptr(p60, clk_get_parent(clk));
+
+	clk_h.dev = dev;
+	clk_h.id = clk->id;
+	p60_h.dev = dev;
+	p60_h.id = p60->id;
+	p80_h.dev = dev;
+	p80_h.id = p80->id;
+
+	ut_assertok(clk_set_parent(&clk_h, &p80_h));
+	ut_asserteq_ptr(p80, clk_get_parent(clk));
+	ut_asserteq_ptr(parent, dev_get_parent(dev));
+
+	ut_assertok(clk_set_parent(&clk_h, &p60_h));
+	ut_asserteq_ptr(p60, clk_get_parent(clk));
+	ut_asserteq_ptr(parent, dev_get_parent(dev));
+
+	return 0;
+}
+DM_TEST(dm_test_clk_ccf_set_parent_handle, UTF_SCAN_FDT);
 #endif
