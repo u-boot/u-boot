@@ -231,6 +231,19 @@ int scene_box(struct scene *scn, const char *name, uint id, uint width,
 	return box->obj.id;
 }
 
+int scene_box_set_rgb(struct scene *scn, uint id, u32 rgb)
+{
+	struct scene_obj_box *box;
+
+	box = scene_obj_find(scn, id, SCENEOBJT_BOX);
+	if (!box)
+		return log_msg_ret("find", -ENOENT);
+	box->has_rgb = true;
+	box->rgb = rgb;
+
+	return 0;
+}
+
 int scene_txt_set_font(struct scene *scn, uint id, const char *font_name,
 		       uint font_size)
 {
@@ -241,6 +254,32 @@ int scene_txt_set_font(struct scene *scn, uint id, const char *font_name,
 		return log_msg_ret("find", -ENOENT);
 	txt->gen.font_name = font_name;
 	txt->gen.font_size = font_size;
+
+	return 0;
+}
+
+int scene_txt_set_colour(struct scene *scn, uint id, enum colour_idx colour)
+{
+	struct scene_obj_txt *txt;
+
+	txt = scene_obj_find(scn, id, SCENEOBJT_TEXT);
+	if (!txt)
+		return log_msg_ret("find", -ENOENT);
+	txt->gen.colour_type = SCENECOL_INDEX;
+	txt->gen.colour = colour;
+
+	return 0;
+}
+
+int scene_txt_set_rgb(struct scene *scn, uint id, u32 rgb)
+{
+	struct scene_obj_txt *txt;
+
+	txt = scene_obj_find(scn, id, SCENEOBJT_TEXT);
+	if (!txt)
+		return log_msg_ret("find", -ENOENT);
+	txt->gen.colour_type = SCENECOL_RGB;
+	txt->gen.colour = rgb;
 
 	return 0;
 }
@@ -465,6 +504,53 @@ int scene_obj_get_hw(struct scene *scn, uint id, int *widthp)
 	return 0;
 }
 
+static void scene_rot_rect(const struct video_priv *priv, int *x0, int *y0,
+			   int *x1, int *y1)
+{
+	const int w = priv->xsize;
+	const int h = priv->ysize;
+	const int cx0 = *x0, cy0 = *y0, cx1 = *x1, cy1 = *y1;
+
+	switch (priv->rot % 4) {
+	case 1:
+		*x0 = w - cy1;
+		*x1 = w - cy0;
+		*y0 = cx0;
+		*y1 = cx1;
+		break;
+	case 2:
+		*x0 = w - cx1;
+		*x1 = w - cx0;
+		*y0 = h - cy1;
+		*y1 = h - cy0;
+		break;
+	case 3:
+		*x0 = cy0;
+		*x1 = cy1;
+		*y0 = h - cx1;
+		*y1 = h - cx0;
+		break;
+	}
+}
+
+/** scene_fill_part() - video_fill_part() for console coordinates */
+static int scene_fill_part(struct udevice *dev, int x0, int y0, int x1, int y1,
+			   u32 colour)
+{
+	scene_rot_rect(dev_get_uclass_priv(dev), &x0, &y0, &x1, &y1);
+
+	return video_fill_part(dev, x0, y0, x1, y1, colour);
+}
+
+/** scene_draw_box() - video_draw_box() for console coordinates */
+static int scene_draw_box(struct udevice *dev, int x0, int y0, int x1, int y1,
+			  int width, u32 colour)
+{
+	scene_rot_rect(dev_get_uclass_priv(dev), &x0, &y0, &x1, &y1);
+
+	return video_draw_box(dev, x0, y0, x1, y1, width, colour);
+}
+
 /**
  * scene_render_background() - Render the background for an object
  *
@@ -505,12 +591,12 @@ static void scene_render_background(struct scene_obj *obj, bool box_only,
 		return;
 
 	vidconsole_push_colour(cons, fore, back, &old);
-	video_fill_part(dev, sel->x0 - inset, sel->y0 - inset,
+	scene_fill_part(dev, sel->x0 - inset, sel->y0 - inset,
 			sel->x1 + inset, sel->y1 + inset,
 			vid_priv->colour_fg);
 	vidconsole_pop_colour(cons, &old);
 	if (box_only) {
-		video_fill_part(dev, sel->x0, sel->y0, sel->x1, sel->y1,
+		scene_fill_part(dev, sel->x0, sel->y0, sel->x1, sel->y1,
 				vid_priv->colour_bg);
 	}
 }
@@ -526,6 +612,7 @@ static int scene_txt_render(struct expo *exp, struct udevice *dev,
 	enum colour_idx fore, back;
 	struct scene_obj_dims dims;
 	struct scene_obj_bbox bbox;
+	bool tinted = false;
 	const char *str;
 	int ret;
 
@@ -558,9 +645,26 @@ static int scene_txt_render(struct expo *exp, struct udevice *dev,
 
 		inset = exp->popup ? menu_inset : 0;
 		vidconsole_push_colour(cons, fore, back, &old);
-		video_fill_part(dev, x - inset, y,
+		if (exp->has_hl_rgb) {
+			vid_priv->colour_fg = video_rgb_to_colour(vid_priv,
+								  exp->hl_fg_rgb);
+			vid_priv->colour_bg = video_rgb_to_colour(vid_priv,
+								  exp->hl_bg_rgb);
+		}
+		scene_fill_part(dev, x - inset, y,
 				obj->bbox.x1, obj->bbox.y1,
 				vid_priv->colour_bg);
+	} else if (gen->colour_type != SCENECOL_NONE) {
+		tinted = true;
+		vidconsole_push_colour(cons, fore, back, &old);
+		if (gen->colour_type == SCENECOL_RGB)
+			vid_priv->colour_fg = video_rgb_to_colour(vid_priv,
+								  gen->colour);
+		else
+			vid_priv->colour_fg = video_index_to_colour(vid_priv,
+								    gen->colour);
+		/* only the foreground is changed */
+		vid_priv->colour_bg = old.colour_bg;
 	}
 
 	mline = alist_get(&gen->lines, 0, typeof(*mline));
@@ -592,7 +696,7 @@ static int scene_txt_render(struct expo *exp, struct udevice *dev,
 		vidconsole_set_cursor_pos(cons, x, y);
 		vidconsole_put_stringn(cons, str + mline->start, mline->len);
 	}
-	if (obj->flags & SCENEOF_POINT)
+	if ((obj->flags & SCENEOF_POINT) || tinted)
 		vidconsole_pop_colour(cons, &old);
 
 	return 0;
@@ -675,9 +779,12 @@ static int scene_obj_render(struct scene_obj *obj, bool text_mode)
 		break;
 	case SCENEOBJT_BOX: {
 		struct scene_obj_box *box = (struct scene_obj_box *)obj;
+		u32 colour = vid_priv->colour_fg;
 
-		video_draw_box(dev, obj->bbox.x0, obj->bbox.y0, obj->bbox.x1,
-			       obj->bbox.y1, box->width, vid_priv->colour_fg);
+		if (box->has_rgb)
+			colour = video_rgb_to_colour(vid_priv, box->rgb);
+		scene_draw_box(dev, obj->bbox.x0, obj->bbox.y0, obj->bbox.x1,
+			       obj->bbox.y1, box->width, colour);
 		break;
 	}
 	case SCENEOBJT_TEXTEDIT: {
@@ -749,8 +856,14 @@ int scene_arrange(struct scene *scn)
 	if (dev) {
 		struct video_priv *priv = dev_get_uclass_priv(dev);
 
-		xsize = priv->xsize;
-		ysize = priv->ysize;
+		/* the layout is in the coordinates of the rotated console */
+		if (priv->rot % 2) {
+			xsize = priv->ysize;
+			ysize = priv->xsize;
+		} else {
+			xsize = priv->xsize;
+			ysize = priv->ysize;
+		}
 	}
 
 	ret = scene_calc_arrange(scn, &arr);

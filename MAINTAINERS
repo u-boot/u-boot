@@ -1040,6 +1040,17 @@ F:	scripts/event_dump.py
 F:	test/common/event.c
 F:	test/py/tests/test_event_dump.py
 
+EXPO
+M:	Petr Hodina <petr.hodina@protonmail.com>
+S:	Maintained
+F:	boot/expo.c
+F:	boot/expo_build*.c
+F:	boot/scene*.c
+F:	boot/scene_internal.h
+F:	doc/develop/expo.rst
+F:	include/expo.h
+F:	test/boot/expo.c
+
 EXTENSION
 M:	Kory Maincent <kory.maincent@bootlin.com>
 S:	Maintained

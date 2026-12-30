@@ -277,7 +277,7 @@ int scene_menu_arrange(struct scene *scn, struct expo_arrange_info *arr,
 			y += height;
 
 		/* select an item if not done already */
-		if (!sel_id)
+		if (!sel_id && !(item->flags & SCENEMIF_HEADER))
 			sel_id = item->id;
 
 		selected = sel_id == item->id;
@@ -377,6 +377,41 @@ static struct scene_menitem *scene_menu_find_key(struct scene *scn,
 	return NULL;
 }
 
+/**
+ * menu_step() - find the next selectable item above or below the current one
+ *
+ * Section headers are skipped. If the menu wraps, the search continues from the
+ * other end, stopping at @cur so that a menu with nothing else selectable
+ * does not loop forever.
+ *
+ * @menu: Menu to search
+ * @cur: Current item
+ * @down: true to search downwards, false to search upwards
+ * Return: next selectable item, or NULL if there is none in that direction
+ */
+static struct scene_menitem *menu_step(const struct scene_obj_menu *menu,
+				       const struct scene_menitem *cur, bool down)
+{
+	const struct list_head *head = &menu->item_head;
+	const struct list_head *pos = &cur->sibling;
+
+	for (;;) {
+		struct scene_menitem *item;
+
+		pos = down ? pos->next : pos->prev;
+		if (pos == head) {
+			if (!menu->wrap)
+				return NULL;
+			pos = down ? head->next : head->prev;
+		}
+		item = list_entry(pos, struct scene_menitem, sibling);
+		if (item == cur)
+			return NULL;
+		if (!(item->flags & SCENEMIF_HEADER))
+			return item;
+	}
+}
+
 int scene_menu_send_key(struct scene *scn, struct scene_obj_menu *menu, int key,
 			struct expo_action *event)
 {
@@ -401,27 +436,27 @@ int scene_menu_send_key(struct scene *scn, struct scene_obj_menu *menu, int key,
 
 	switch (key) {
 	case BKEY_UP:
-		if (item != list_first_entry(&menu->item_head,
-					     struct scene_menitem, sibling)) {
-			item = list_entry(item->sibling.prev,
-					  struct scene_menitem, sibling);
+		item = menu_step(menu, cur, false);
+		if (item) {
 			event->type = EXPOACT_POINT_ITEM;
 			event->select.id = item->id;
 			log_debug("up to item %d\n", event->select.id);
 		}
 		break;
 	case BKEY_DOWN:
-		if (!list_is_last(&item->sibling, &menu->item_head)) {
-			item = list_entry(item->sibling.next,
-					  struct scene_menitem, sibling);
+		item = menu_step(menu, cur, true);
+		if (item) {
 			event->type = EXPOACT_POINT_ITEM;
 			event->select.id = item->id;
 			log_debug("down to item %d\n", event->select.id);
 		}
 		break;
 	case BKEY_SELECT:
+		/* a section header is never selected */
+		if (cur->flags & SCENEMIF_HEADER)
+			break;
 		event->type = EXPOACT_SELECT;
-		event->select.id = item->id;
+		event->select.id = cur->id;
 		log_debug("select item %d\n", event->select.id);
 		break;
 	case BKEY_QUIT:
@@ -455,6 +490,10 @@ int scene_menuitem(struct scene *scn, uint menu_id, const char *name, uint id,
 	menu = scene_obj_find(scn, menu_id, SCENEOBJT_MENU);
 	if (!menu)
 		return log_msg_ret("find", -ENOENT);
+
+	/* a header is never selected, so a key would never fire */
+	if ((flags & SCENEMIF_HEADER) && key_id)
+		return log_msg_ret("hky", -EINVAL);
 
 	/* Check that the text ID is valid */
 	if (!scene_obj_find(scn, label_id, SCENEOBJT_TEXT))
@@ -529,11 +568,16 @@ int scene_menu_set_pointer(struct scene *scn, uint id, uint pointer_id)
 int scene_menu_select_item(struct scene *scn, uint id, uint cur_item_id)
 {
 	struct scene_obj_menu *menu;
+	const struct scene_menitem *item;
 	int ret;
 
 	menu = scene_obj_find(scn, id, SCENEOBJT_MENU);
 	if (!menu)
 		return log_msg_ret("menu", -ENOENT);
+
+	item = scene_menuitem_find(menu, cur_item_id);
+	if (item && (item->flags & SCENEMIF_HEADER))
+		return log_msg_ret("hdr", -EINVAL);
 
 	ret = menu_point_to_item(menu, cur_item_id);
 	if (ret)
@@ -619,6 +663,19 @@ int scene_menu_render_deps(struct scene *scn, struct scene_obj_menu *menu)
 		scene_render_deps(scn, item->label_id);
 		scene_render_deps(scn, item->desc_id);
 	}
+
+	return 0;
+}
+
+int scene_menu_set_wrap(struct scene *scn, uint id, bool wrap)
+{
+	struct scene_obj_menu *menu;
+
+	menu = scene_obj_find(scn, id, SCENEOBJT_MENU);
+	if (!menu)
+		return log_msg_ret("menu", -ENOENT);
+
+	menu->wrap = wrap;
 
 	return 0;
 }

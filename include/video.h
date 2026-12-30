@@ -212,6 +212,16 @@ enum colour_idx {
 u32 video_index_to_colour(struct video_priv *priv, enum colour_idx idx);
 
 /**
+ * video_rgb_to_colour() - convert an RGB value to a pixel's internal format
+ *
+ * @priv	private data of the video device (UCLASS_VIDEO)
+ * @rgb		colour as 0xRRGGBB
+ * Return:	colour value, suitable for @priv->colour_fg / @priv->colour_bg
+ *		or video_fill()
+ */
+u32 video_rgb_to_colour(struct video_priv *priv, u32 rgb);
+
+/**
  * video_reserve() - Reserve frame-buffer memory for video devices
  *
  * Note: This function is for internal use.
