@@ -28,6 +28,7 @@ SECTIONS
 		. = ALIGN(8);
 		CPUDIR/start.o (.text*)
 		*(.text*)
+		__text_end = .;
 	} >.sram
 
 	.rodata : {

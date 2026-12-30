@@ -27,7 +27,7 @@ ifeq ($(CONFIG_ARM64),y)
 PLATFORM_RELFLAGS += $(call cc-option,-mgeneral-regs-only)
 endif
 
-ifeq ($(CONFIG_FRAMEPOINTER)$(CONFIG_XPL_BUILD),y)
+ifeq ($(CONFIG_$(PHASE_)FRAMEPOINTER),y)
 PLATFORM_RELFLAGS += -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer \
 		     -fno-optimize-sibling-calls
 endif

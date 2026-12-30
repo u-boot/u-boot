@@ -4,7 +4,7 @@
 
 #include <linux/kconfig.h>
 
-#if defined(CONFIG_ARM64) && !defined(CONFIG_XPL_BUILD) && CONFIG_IS_ENABLED(FRAMEPOINTER)
+#if defined(CONFIG_ARM64) && CONFIG_IS_ENABLED(FRAMEPOINTER)
 /**
  * dump_stack() - Print the current U-Boot call trace
  */

@@ -54,8 +54,6 @@
  *    RAM (for SPL moving the stack and GD into RAM is optional - see
  *    CONFIG_SPL_STACK_R). GD has retained values set by board_init_f().
  *
- * TODO: For SPL, implement stack relocation on AArch64.
- *
  * 6. For U-Boot proper (not SPL), some CPUs have some work left to do
  *    at this point regarding memory, so call c_runtime_cpu_setup.
  *
@@ -83,6 +81,9 @@ ENTRY(_main)
 	ldr	x0, =(SYS_INIT_SP_ADDR)
 #endif
 	bic	sp, x0, #0xf	/* 16-byte alignment for ABI compliance */
+#if CONFIG_IS_ENABLED(FRAMEPOINTER)
+	mov	x29, xzr			/* end of the initial frame chain */
+#endif
 	mov	x0, sp
 	bl	board_init_f_alloc_reserve
 	mov	sp, x0
@@ -171,7 +172,7 @@ clear_loop:
 	mov	x0, x18				/* gd_t */
 	ldr	x1, [x18, #GD_RELOCADDR]	/* dest_addr */
 	mov	x29, 0				/* frame pointer */
-#if !defined(CONFIG_XPL_BUILD) && CONFIG_IS_ENABLED(FRAMEPOINTER)
+#if CONFIG_IS_ENABLED(FRAMEPOINTER)
 	mov	x30, xzr			/* board_init_r has no caller */
 #endif
 	b	board_init_r			/* PC relative jump */

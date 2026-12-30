@@ -95,7 +95,7 @@ void show_regs(struct pt_regs *regs)
 		printf("x%-2d: %016lx x%-2d: %016lx\n",
 		       i, regs->regs[i], i+1, regs->regs[i+1]);
 	printf("\n");
-	if (!IS_ENABLED(CONFIG_XPL_BUILD) && CONFIG_IS_ENABLED(FRAMEPOINTER))
+	if (CONFIG_IS_ENABLED(FRAMEPOINTER))
 		dump_exception_stack(regs);
 	dump_instr(regs);
 }

@@ -22,20 +22,28 @@ static bool print_stack_pc(ulong pc)
 	if (!IS_ALIGNED(pc, 4) || pc < start || pc >= (ulong)__text_end)
 		return false;
 
-	printf("  %016lx\n", pc - start + (ulong)CONFIG_TEXT_BASE);
+	printf("  %016lx\n", pc - start + (ulong)CONFIG_VAL(TEXT_BASE));
 	return true;
+}
+
+static ulong stack_top(void)
+{
+	if (!gd)
+		return 0;
+
+	/* AArch64 SPL sets SP and GD to the same address on both stacks. */
+	if (IS_ENABLED(CONFIG_SPL_BUILD))
+		return (ulong)gd;
+
+	return gd->flags & GD_FLG_RELOC ? gd->start_addr_sp : 0;
 }
 
 static void unwind_stack(ulong sp, ulong fp)
 {
-	ulong top;
+	ulong top = stack_top();
 	int depth;
 
-	if (!gd || !(gd->flags & GD_FLG_RELOC))
-		return;
-
-	top = gd->start_addr_sp;
-	if (sp > top || top - sp > CONFIG_STACK_SIZE)
+	if (!top || sp > top || top - sp > CONFIG_STACK_SIZE)
 		return;
 
 	for (depth = 0; fp && depth < 32; depth++) {
