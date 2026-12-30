@@ -171,6 +171,9 @@ clear_loop:
 	mov	x0, x18				/* gd_t */
 	ldr	x1, [x18, #GD_RELOCADDR]	/* dest_addr */
 	mov	x29, 0				/* frame pointer */
+#if !defined(CONFIG_XPL_BUILD) && CONFIG_IS_ENABLED(FRAMEPOINTER)
+	mov	x30, xzr			/* board_init_r has no caller */
+#endif
 	b	board_init_r			/* PC relative jump */
 
 	/* NOTREACHED - board_init_r() does not return */
