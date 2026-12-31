@@ -302,6 +302,12 @@ static const struct onboard_hub_data tusb8020b_data = {
 	.supply_names = { "vdd-supply" },
 };
 
+static const struct onboard_hub_data wch_ch334_data = {
+	.reset_us = 14000,
+	.num_supplies = 2,
+	.supply_names = { "vdd33-supply", "v5-supply" },
+};
+
 static const struct onboard_hub_data vialab_vl817_data = {
 	.reset_us = 10,
 	.num_supplies = 1,
@@ -345,6 +351,9 @@ static const struct udevice_id usb_onboard_hub_ids[] = {
 	}, {
 		.compatible = "usb4b4,6506",	/* Cypress HX3 USB 2.0 */
 		.data = (ulong)&usbhx3_data,
+	}, {
+		.compatible = "usb1a86,8091",	/* WCH CH334 USB 2.0 */
+		.data = (ulong)&wch_ch334_data,
 	},
 	{ /* sentinel */ }
 };
