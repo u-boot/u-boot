@@ -348,7 +348,7 @@ static int renesas_v3msk_sysreset_probe(struct udevice *dev)
 	return 0;
 }
 
-static struct sysreset_ops renesas_v3msk_sysreset = {
+static const struct sysreset_ops renesas_v3msk_sysreset = {
 	.request	= renesas_v3msk_sysreset_request,
 };
 
