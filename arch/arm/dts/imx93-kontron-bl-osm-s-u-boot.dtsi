@@ -32,14 +32,6 @@
 	bootph-all;
 };
 
-&reg_vdd_carrier {
-	bootph-all;
-};
-
-&pinctrl_reg_vdd_carrier {
-	bootph-all;
-};
-
 &aips1 {
 	bootph-all;
 };

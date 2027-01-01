@@ -17,6 +17,9 @@ properties:
   compatible:
     oneOf:
       - items:
+          - const: arduino,monza-sndcard
+          - const: qcom,qcs8275-sndcard
+      - items:
           - enum:
               - lenovo,yoga-c630-sndcard
               - qcom,db845c-sndcard
@@ -36,8 +39,10 @@ properties:
           - ayaneo,pocket-s2-sndcard
           - fairphone,fp4-sndcard
           - fairphone,fp5-sndcard
+          - motorola,dubai-sndcard
           - qcom,apq8096-sndcard
           - qcom,glymur-sndcard
+          - qcom,nord-sndcard
           - qcom,qcm6490-idp-sndcard
           - qcom,qcs615-sndcard
           - qcom,qcs6490-rb3gen2-sndcard
@@ -54,6 +59,7 @@ properties:
           - qcom,sm8250-sndcard
           - qcom,sm8450-sndcard
           - qcom,x1e80100-sndcard
+          - thundercomm,qcs6490-rubikpi3-sndcard
 
   audio-routing:
     $ref: /schemas/types.yaml#/definitions/non-unique-string-array

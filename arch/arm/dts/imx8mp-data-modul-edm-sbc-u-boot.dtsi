@@ -36,11 +36,11 @@
 	};
 };
 
-&buck4 {
+&buck4_reg {
 	bootph-pre-ram;
 };
 
-&buck5 {
+&buck5_reg {
 	bootph-pre-ram;
 };
 
