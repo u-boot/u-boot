@@ -27,6 +27,11 @@ ifeq ($(CONFIG_ARM64),y)
 PLATFORM_RELFLAGS += $(call cc-option,-mgeneral-regs-only)
 endif
 
+ifeq ($(CONFIG_$(PHASE_)FRAMEPOINTER),y)
+PLATFORM_RELFLAGS += -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer \
+		     -fno-optimize-sibling-calls
+endif
+
 # LLVM support
 LLVM_RELFLAGS		:= $(call cc-option,-mllvm,)
 PLATFORM_CPPFLAGS += -D__ARM__

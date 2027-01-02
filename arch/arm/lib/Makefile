@@ -72,6 +72,7 @@ endif
 obj-$(CONFIG_DRIVER_GICV2)	+= gic-v2.o
 obj-$(CONFIG_GIC_V3_ITS)	+= gic-v3-its.o
 obj-y	+= interrupts_64.o
+obj-$(CONFIG_$(PHASE_)FRAMEPOINTER) += stacktrace.o
 else
 obj-y	+= interrupts.o
 endif

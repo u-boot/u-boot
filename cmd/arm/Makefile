@@ -2,6 +2,7 @@
 
 ifdef CONFIG_ARM64
 obj-$(CONFIG_CMD_EXCEPTION) += exception64.o
+obj-$(CONFIG_FRAMEPOINTER) += stacktrace.o
 else
 obj-$(CONFIG_CMD_EXCEPTION) += exception.o
 endif
